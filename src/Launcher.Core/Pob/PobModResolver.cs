@@ -687,7 +687,7 @@ internal sealed class ModText
     }
 
     // Essence-only affixes have no spawn weights; the Essences table names the ones each item class can have.
-    IReadOnlySet<int> EssenceMods(ItemCatalog.BaseType type)
+    internal IReadOnlySet<int> EssenceMods(ItemCatalog.BaseType type)
     {
         var byClass = _ctx.Shared("essence-mods-by-class", static ctx =>
         {
