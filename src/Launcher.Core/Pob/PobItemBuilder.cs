@@ -756,6 +756,9 @@ internal static class PobItemBuilder
             l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
         bool canBeReflected = rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
         bool reflected = canBeReflected && item.Mirrored;
+        // Trust an exported flag. Only infer a missing one on a plausible Mist target.
+        bool inferReflection = canBeReflected && !reflected && !item.NativeMods && directMods.Count == 0
+            && item.Influences == PobItemInfluence.None && !item.Exarch && !item.Eater && !item.Corrupted && !item.Synthesised;
         var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
         IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
             reflected || baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
@@ -763,7 +766,8 @@ internal static class PobItemBuilder
         if (unnamedCatalystQuality is int unnamedQuality && found.Count > 0)
         {
             var inferred = WithInferredCatalyst(item with { Mods = [.. mods.Select(m => m.Mod), .. found.Select(f => f.Mod)] },
-                unnamedQuality, type, catalog, ctx, baseMagnitudes, directMods.Select(d => d.Mod), warnings);
+                unnamedQuality, type, catalog, ctx, baseMagnitudes, directMods.Select(d => d.Mod), warnings,
+                reflected || inferReflection && found.Any(f => f.OutsideRoll && IsReversedAffix(f.Mod)));
             if (inferred.AlternateQualityType is not null)
             {
                 item = item with { Quality = inferred.Quality, AlternateQualityType = inferred.AlternateQualityType };
@@ -779,21 +783,15 @@ internal static class PobItemBuilder
             catalystDisplay = scaled;
             found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll);
         }
-        if (canBeReflected && !reflected && !item.NativeMods && directMods.Count == 0)
+        if (inferReflection)
         {
             var ordinaryLines = found.Where(f => !f.OutsideRoll).SelectMany(f => f.Lines).ToHashSet();
             bool NeedsReflection(int i) => texts[i].Section == PobModSection.Explicit && !ordinaryLines.Contains(i);
-            // Three independently oversized positive affixes can also identify an all-positive reflection.
-            bool amplified = item.Influences == PobItemInfluence.None && !item.Corrupted && !item.Synthesised
-                && item.Sockets.Count == 0 && found.Where(f => f.OutsideRoll && f.Lines.All(NeedsReflection)
-                    && catalog.Mods.ByHash(f.Mod.Hash) is { } row && IsReflectionEvidence(f.Mod, row)
-                    && NativeAffixRoll(f.Mod, row).Values.Zip(row.Stats)
-                        .Any(pair => pair.Second.Scalable && pair.Second.Min > 0 && pair.First > pair.Second.Max))
-                    .Select(f => f.Mod.Hash).Distinct().Take(3).Count() == 3;
             if (Enumerable.Range(0, texts.Length).Any(NeedsReflection))
             {
                 var reflectedMatches = ctx.ReflectedModText.Resolve(texts, type, item, catalog.Mods, unique, ScoreReflectedRoll);
-                if (amplified || reflectedMatches.Any(f => f.Lines.All(NeedsReflection) && IsReversedAffix(f.Mod)))
+                if (reflectedMatches.Any(f => f.Lines.All(NeedsReflection) && IsReversedAffix(f.Mod))
+                    || item.Sockets.Count == 0 && HasThreeAmplifiedAffixes(ordinaryLines))
                 {
                     item = item with { Mirrored = true };
                     reflected = true;
@@ -832,14 +830,11 @@ internal static class PobItemBuilder
         var nativeRolls = new Dictionary<ItemMod, ItemMod>(ReferenceEqualityComparer.Instance);
         var shown = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
         // Pairs are reconstructed in display units, so a Heist base's own magnitude is part of the display.
-        ItemModStats.ModifierValueRule? splitDisplay = baseMagnitudes == default ? shown
-            : (m, row, i, _) => DisplayValue(m, row, i, shown, baseMagnitudes.For(PobModSection.Explicit, row));
+        var splitDisplay = SplitDisplay(shown);
         var reconstructed = new HashSet<ItemMod>(ReferenceEqualityComparer.Instance);
         if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0)
         {
-            var natural = found.Where(f => f.Mod.Section == PobModSection.Explicit && f.Lines.All(i =>
-                !active[i].Crafted && !active[i].Fractured && active[i].Group is null)
-                && catalog.Mods.ByHash(f.Mod.Hash) is { GenerationType: 1 or 2, Domain: not 9 }).ToArray();
+            var natural = found.Where(IsNatural).ToArray();
             foreach (var match in natural.Where(f => f.OutsideRoll))
             {
                 if (!item.Mods.Any(m => ReferenceEquals(m, match.Mod))) continue;
@@ -947,6 +942,35 @@ internal static class PobItemBuilder
         string displayName = string.IsNullOrWhiteSpace(title) ? type.Name : title;
         return (type, item, displayName);
 
+        bool IsNatural(ModText.Found f) => f.Mod.Section == PobModSection.Explicit && f.Lines.All(i =>
+            !active[i].Crafted && !active[i].Fractured && active[i].Group is null)
+            && catalog.Mods.ByHash(f.Mod.Hash) is { GenerationType: 1 or 2, Domain: not 9 };
+
+        ItemModStats.ModifierValueRule? SplitDisplay(ItemModStats.ModifierValueRule? display) =>
+            baseMagnitudes == default ? display
+                : (m, row, i, _) => DisplayValue(m, row, i, display, baseMagnitudes.For(PobModSection.Explicit, row));
+
+        bool HasThreeAmplifiedAffixes(IReadOnlySet<int> ordinaryLines)
+        {
+            var oversized = found.Where(f => f.OutsideRoll && !f.Lines.Any(ordinaryLines.Contains)
+                && catalog.Mods.ByHash(f.Mod.Hash) is { } row && IsReflectionEvidence(f.Mod, row)
+                && NativeAffixRoll(f.Mod, row).Values.Zip(row.Stats).Any(pair => pair.Second.Scalable
+                    && Math.Min(pair.Second.Min, pair.Second.Max) > 0 && pair.First > Math.Max(pair.Second.Min, pair.Second.Max)))
+                .DistinctBy(f => f.Mod.Hash).ToArray();
+            if (oversized.Length < 3) return false;
+
+            // A reflected item skips ordinary reconstruction below. First exclude totals
+            // that a pair of natural affixes or an exact tier can already explain.
+            var candidate = item with { Mods = [.. found.Select(f => f.Mod)] };
+            var display = SplitDisplay(catalystDisplay);
+            var natural = found.Where(IsNatural).Select(f => f.Mod).ToArray();
+            bool Explained(ModText.Found f) => IsNatural(f) &&
+                (catalystDisplay is null && ExactAffixTier(f.Mod, item.ItemLevel, catalog.Mods, type) is not null
+                || natural.Where(m => !ReferenceEquals(m, f.Mod)).Cast<ItemMod?>().Prepend(null)
+                    .Any(other => SplitAffixes(candidate, type, catalog.Mods, f.Mod, other, display) is not null));
+            return oversized.Where(f => !Explained(f)).Take(3).Count() == 3;
+        }
+
         bool IsReversedAffix(ItemMod mod)
         {
             if (catalog.Mods.ByHash(mod.Hash) is not { } row || !IsReflectionEvidence(mod, row))
@@ -959,7 +983,8 @@ internal static class PobItemBuilder
 
         bool IsReflectionEvidence(ItemMod mod, ModCatalog.Mod row) =>
             CanReflectAffix(mod, row)
-            && (row.FitsCraft(type.ClassRow) || row.Domain == type.ModDomain && row.FitsAffixTags(type.Tags))
+            && (row.FitsCraft(type.ClassRow) || (row.Domain == type.ModDomain || row.Domain == 28)
+                && (row.EssenceOnly ? modText.EssenceMods(type).Contains(row.Row) : row.FitsAffixTags(type.Tags)))
             && (item.ItemLevel == 1 || row.Level <= item.ItemLevel);
 
         ItemMod NativeAffixRoll(ItemMod mod, ModCatalog.Mod row) =>
@@ -1194,7 +1219,7 @@ internal static class PobItemBuilder
     static int? DisplayValue(ItemMod mod, ModCatalog.Mod row, int index, ItemModStats.ModifierValueRule? shown, long ordinaryEffect)
         => shown?.Invoke(mod, row, index, ordinaryEffect)
             ?? (ordinaryEffect != 0 && !row.Unscalable && row.GrantedEffects == 0 && row.Stats[index].Scalable
-                ? (int)Math.Clamp(decimal.Floor((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
+                ? (int)Math.Clamp(decimal.Truncate((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
                 : (int?)null);
 
     static ItemMod NativeRoll(ItemMod mod, ModCatalog.Mod row, ItemModStats.ModifierValueRule? shown,
@@ -1238,31 +1263,31 @@ internal static class PobItemBuilder
     /// <summary>Picks the catalyst whose quality brings the most explicit rolls back into their ranges, for an export
     /// that gives the quality but not the catalyst. Without one that helps, the item keeps no catalyst quality.</summary>
     static NativeItem WithInferredCatalyst(NativeItem item, int quality, ItemCatalog.BaseType type, ItemCatalog catalog,
-        PobDataContext ctx, ExplicitMagnitudes baseMagnitudes, IEnumerable<ItemMod> direct, List<string> warnings)
+        PobDataContext ctx, ExplicitMagnitudes baseMagnitudes, IEnumerable<ItemMod> direct, List<string> warnings, bool reflected)
     {
         var exact = new HashSet<ItemMod>(direct, ReferenceEqualityComparer.Instance);
-        int Fitting(NativeItem candidate)
+        // A roll can fit both ranges. Break a tie in favour of the ordinary tier, as on an unmirrored item.
+        (int Total, int Ordinary) Fitting(NativeItem candidate)
         {
             var display = HeistModifierMagnitudes.For(candidate, catalog.Mods, ctx);
-            int fitting = 0;
+            int mist = 0, ordinary = 0;
             foreach (var mod in candidate.Mods)
             {
                 if (mod.Section != PobModSection.Explicit || exact.Contains(mod) || catalog.Mods.ByHash(mod.Hash) is not { } row) continue;
                 var native = NativeRoll(mod, row, display, baseMagnitudes.For(mod.Section, row), type.Name, warnings: null);
-                if (native.Values.Select((v, i) => i >= row.Stats.Count
-                        || v >= Math.Min(row.Stats[i].Min, row.Stats[i].Max) && v <= Math.Max(row.Stats[i].Min, row.Stats[i].Max)).All(ok => ok))
-                    fitting++;
+                if (RollDistance(native, row, allowReflection: false) == 0) ordinary++;
+                else if (reflected && RollDistance(native, row, allowReflection: true) == 0) mist++;
             }
-            return fitting;
+            return (ordinary + mist, ordinary);
         }
 
         var types = ctx.TableOrEmpty("AlternateQualityTypes");
-        int baseline = Fitting(item);
+        var baseline = Fitting(item);
         var best = Enumerable.Range(0, types.Count).Where(i => types[i].BoolOrFalse("IsCatalyst") && i <= byte.MaxValue)
             .Select(i => item with { Quality = checked((byte)quality), AlternateQualityType = (byte)i })
             .Select(candidate => (Item: candidate, Fitting: Fitting(candidate)))
             .OrderByDescending(c => c.Fitting).ThenBy(c => c.Item.AlternateQualityType).FirstOrDefault();
-        if (best.Item is not null && best.Fitting > baseline)
+        if (best.Item is not null && best.Fitting.CompareTo(baseline) > 0)
         {
             warnings.Add($"{type.Name}: the export names no catalyst for its {quality}% catalyst quality; " +
                 $"the rolls fit {types[best.Item.AlternateQualityType!.Value].TextOrNull("Description") ?? "one"}, which was used.");
