@@ -1171,7 +1171,7 @@ Mod names, descriptions and settings labels use the selected interface language 
 matches both the manifest text and its translation. Clicking a row opens the mod's page: its README (Overview,
 drawn as GitHub-flavoured Markdown with Markdig; images show their alt text, HTML is left out, relative links open
 the mod's folder on GitHub), its shared settings editor
-(all declared types below, with a search box when two or more settings are present to filter by key, label, description, unit, or option values—auto-expanding matching groups and restoring collapse state when cleared; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
+(all declared types below; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
 and a running Gateway reloads the mod), and its releases (Versions, each installable). The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
 row shows its actions; **Uninstall** asks first. A replaced or uninstalled mod is moved to `Mods/.replaced/<time>/`, never
@@ -1441,6 +1441,13 @@ older one remains read-only. No listing command or server startup is used to dis
 
 Mods, modules and leagues use the same editor on Windows and Linux. Each setting is a card, its name and description on the
 left and its control in a column on the right; in a card under 520 pixels wide the control moves under the text.
+
+**Search settings** appears for two or more declarations, counting groups and their children. Each word must occur in
+the same setting's key, label, description, unit or option labels and values. Search includes original and translated text,
+ignores case and treats punctuation literally. A matching group shows its eligible children. The count includes each
+matching list or map once. Conditions still apply, and if only advanced settings match, a hint points to **Show advanced
+settings**. **Clear** or Escape in the search box restores the previous expansion state. Filtering leaves edits intact.
+Save and Reset to defaults apply to the whole form, including hidden settings.
 
 - On/off switches; text with length and pattern checks; single and multiple choices, including typed game-value sources.
 - Numbers with exact-value boxes and sliders when bounded; percentages and multipliers are displayed in their declared units,

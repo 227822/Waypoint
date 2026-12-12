@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using A11y = System.Windows.Automation.AutomationProperties;
+using LiveSetting = System.Windows.Automation.AutomationLiveSetting;
 using Element = System.Windows.UIElement;
 #else
 using Avalonia;
@@ -13,6 +14,7 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using A11y = Avalonia.Automation.AutomationProperties;
+using LiveSetting = Avalonia.Automation.AutomationLiveSetting;
 using Element = Avalonia.Controls.Control;
 #endif
 
@@ -22,11 +24,11 @@ namespace Waypoint;
 /// its name and description on the left, its control on the right, in one column so they line up down the form.</summary>
 sealed class SettingsEditor : StackPanel
 {
-    sealed class SettingNode(ModSetting setting, StackPanel holder, Expander? expander, Func<bool> whenSatisfied)
+    sealed class SettingNode(ModSetting setting, StackPanel holder, Func<bool> whenSatisfied)
     {
         public ModSetting Setting { get; } = setting;
         public StackPanel Holder { get; } = holder;
-        public Expander? Expander { get; } = expander;
+        public Expander? Expander { get; set; }
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
@@ -37,7 +39,6 @@ sealed class SettingsEditor : StackPanel
     const double StackBelow = 520;
     readonly ModSettingsForm _form;
     readonly Dictionary<string, Func<JsonNode?>> _read = new(StringComparer.Ordinal);
-    readonly List<Action> _dynamicConditions = [];
     readonly List<SettingNode> _roots = [];
     readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 0, 16) };
     readonly TextBox _search = new() { VerticalAlignment = VerticalAlignment.Center };
@@ -45,7 +46,6 @@ sealed class SettingsEditor : StackPanel
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
     bool _building = true;
-    bool _wasSearching;
     public bool Dirty { get; private set; }
     public event Action? Edited;
 
@@ -65,7 +65,7 @@ sealed class SettingsEditor : StackPanel
 #else
         _search.PlaceholderText = L.Text("Search settings");
 #endif
-        _search.TextChanged += (_, _) => UpdateConditions();
+        OnTextChanged(_search, UpdateConditions);
         _search.KeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape && !string.IsNullOrEmpty(_search.Text))
@@ -78,6 +78,7 @@ sealed class SettingsEditor : StackPanel
         Themed(_matchCount, TextBlock.ForegroundProperty, "Shell.TextSecondary");
         _matchCount.Margin = new Thickness(10, 0, 0, 0);
         _matchCount.VerticalAlignment = VerticalAlignment.Center;
+        A11y.SetLiveSetting(_matchCount, LiveSetting.Polite);
         Show(_matchCount, false);
 
         if (ModSettingsForm.CountSettings(form.Settings) >= 2)
@@ -85,6 +86,13 @@ sealed class SettingsEditor : StackPanel
             var bar = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
             DockPanel.SetDock(_clear, Dock.Right);
             DockPanel.SetDock(_matchCount, Dock.Right);
+            // Leave room to type beside the translated Clear button in narrow module and league panels.
+            bar.SizeChanged += (_, e) =>
+            {
+                bool narrow = e.NewSize.Width < 360;
+                DockPanel.SetDock(_matchCount, narrow ? Dock.Bottom : Dock.Right);
+                _matchCount.Margin = narrow ? new Thickness(0, 4, 0, 0) : new Thickness(10, 0, 0, 0);
+            };
             bar.Children.Add(_clear);
             bar.Children.Add(_matchCount);
             bar.Children.Add(_search);
@@ -98,6 +106,7 @@ sealed class SettingsEditor : StackPanel
         BuildGroup(this, form.Settings, s => form.Current(s), _read, _roots);
 
         Themed(_empty, TextBlock.ForegroundProperty, "Shell.TextSecondary");
+        A11y.SetLiveSetting(_empty, LiveSetting.Polite);
         _empty.Margin = new Thickness(0, 8, 0, 8);
         Show(_empty, false);
         Children.Add(_empty);
@@ -114,85 +123,54 @@ sealed class SettingsEditor : StackPanel
     }
     void UpdateConditions()
     {
-        foreach (var update in _dynamicConditions) update();
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
         bool showAdvanced = _advanced.IsChecked == true;
-        int totalMatched = 0, totalHiddenAdv = 0;
+        bool hiddenMatch = false;
 
-        bool MatchesAnyHidden(SettingNode node, bool ancestorMatched)
+        // Visit even hidden groups so clearing the filter restores every expander, including groups
+        // that changed visibility during the search. A failed condition also rules out the advanced hint.
+        int Evaluate(SettingNode node, bool ancestorMatched, bool allowed, bool advanced)
         {
-            bool whenOk = node.WhenSatisfied();
-            if (!whenOk) return false;
-            bool self = ancestorMatched || ModSettingsForm.MatchesSearch(node.Setting, query, s => L.Text(s));
-            if (node.Setting.Type != "group") return self;
-            if (self && node.Children.Count == 0) return true;
-            return node.Children.Any(c => MatchesAnyHidden(c, self));
-        }
+            allowed &= node.WhenSatisfied();
+            advanced |= !showAdvanced && node.Setting.Advanced;
+            bool match = !searching || ancestorMatched || ModSettingsForm.MatchesSearch(node.Setting, query, s => L.Text(s));
+            int children = 0;
+            foreach (var child in node.Children)
+                children += Evaluate(child, match, allowed, advanced);
 
-        (bool Visible, int Matched, int HiddenAdv) Evaluate(SettingNode node, bool ancestorMatched)
-        {
-            bool whenOk = node.WhenSatisfied();
-            bool advOk = showAdvanced || !node.Setting.Advanced;
-            bool selfMatches = !searching || ancestorMatched || ModSettingsForm.MatchesSearch(node.Setting, query, s => L.Text(s));
-
-            if (node.Setting.Type == "group")
+            bool group = node.Setting.Type == "group";
+            bool hit = children > 0 || !group && match;
+            bool visible = allowed && !advanced && (!searching || hit);
+            if (allowed && advanced && match && !group) hiddenMatch = true;
+            Show(node.Holder, visible);
+            if (node.Expander is { } expander)
             {
-                bool childAncestor = searching && (ancestorMatched || selfMatches);
-                bool anyChildVisible = false;
-                int childMatched = 0, childHiddenAdv = 0;
-                foreach (var child in node.Children)
+                if (searching && visible)
                 {
-                    var res = Evaluate(child, childAncestor);
-                    anyChildVisible |= res.Visible;
-                    childMatched += res.Matched;
-                    childHiddenAdv += res.HiddenAdv;
+                    node.PreSearchExpanded ??= expander.IsExpanded;
+                    expander.IsExpanded = true;
                 }
-                if (!advOk)
+                else if (!searching && node.PreSearchExpanded is bool previous)
                 {
-                    Show(node.Holder, false);
-                    int hiddenAdv = searching && whenOk && MatchesAnyHidden(node, ancestorMatched) ? 1 : 0;
-                    return (false, 0, hiddenAdv);
+                    expander.IsExpanded = previous;
+                    node.PreSearchExpanded = null;
                 }
-                bool visible = whenOk && (!searching || selfMatches || anyChildVisible);
-                if (node.Expander is { } expander)
-                {
-                    if (!_wasSearching && searching)
-                        node.PreSearchExpanded = expander.IsExpanded;
-                    if (searching && visible)
-                        expander.IsExpanded = true;
-                    else if (_wasSearching && !searching && node.PreSearchExpanded is bool prev)
-                    {
-                        expander.IsExpanded = prev;
-                        node.PreSearchExpanded = null;
-                    }
-                }
-                Show(node.Holder, visible);
-                int matched = visible && searching ? (node.Children.Count == 0 ? 1 : childMatched) : 0;
-                int hidden = whenOk ? childHiddenAdv : 0;
-                return (visible, matched, hidden);
             }
-
-            bool scalarVisible = whenOk && advOk && selfMatches;
-            int scalarHiddenAdv = searching && whenOk && !advOk && selfMatches ? 1 : 0;
-            Show(node.Holder, scalarVisible);
-            return (scalarVisible, scalarVisible && searching ? 1 : 0, scalarHiddenAdv);
+            // A list or map is one setting regardless of how many rows the player has added.
+            return !visible ? 0 : group ? children : 1;
         }
 
+        int totalMatched = 0;
         foreach (var root in _roots)
-        {
-            var res = Evaluate(root, ancestorMatched: false);
-            totalMatched += res.Matched;
-            totalHiddenAdv += res.HiddenAdv;
-        }
+            totalMatched += Evaluate(root, ancestorMatched: false, allowed: true, advanced: false);
 
-        _wasSearching = searching;
         Show(_clear, searching);
         _matchCount.Text = searching ? L.Text("{0} matching", totalMatched) : "";
         Show(_matchCount, searching);
         if (searching && totalMatched == 0)
         {
-            _empty.Text = totalHiddenAdv > 0
+            _empty.Text = hiddenMatch
                 ? L.Text("No matching settings. Check \"Show advanced settings\" to include advanced options.")
                 : L.Text("No settings match your search.");
             Show(_empty, true);
@@ -214,13 +192,14 @@ sealed class SettingsEditor : StackPanel
         return _form.Values(edited);
     }
     void BuildGroup(StackPanel panel, IReadOnlyList<ModSetting> settings, Func<ModSetting, JsonNode?> current,
-        Dictionary<string, Func<JsonNode?>> readers, List<SettingNode>? nodes)
+        Dictionary<string, Func<JsonNode?>> readers, List<SettingNode> nodes)
     {
         foreach (var setting in settings)
         {
             var holder = new StackPanel { Margin = new Thickness(0, 0, 0, 8) };
-            var childNodes = new List<SettingNode>();
-            readers[setting.Name] = Field(holder, setting, current(setting), out var expander, childNodes);
+            var node = new SettingNode(setting, holder, WhenSatisfied);
+            nodes.Add(node);
+            readers[setting.Name] = Field(node, current(setting));
             panel.Children.Add(holder);
             bool WhenSatisfied()
             {
@@ -236,22 +215,12 @@ sealed class SettingsEditor : StackPanel
                     }
                 return true;
             }
-            if (nodes is not null)
-            {
-                var node = new SettingNode(setting, holder, expander, WhenSatisfied);
-                node.Children.AddRange(childNodes);
-                nodes.Add(node);
-            }
-            else
-            {
-                _dynamicConditions.Add(() => Show(holder, (!setting.Advanced || _advanced.IsChecked == true) && WhenSatisfied()));
-            }
         }
     }
-    Func<JsonNode?> Field(StackPanel panel, ModSetting setting, JsonNode? value) => Field(panel, setting, value, out _, []);
-    Func<JsonNode?> Field(StackPanel panel, ModSetting setting, JsonNode? value, out Expander? expanderOut, List<SettingNode> childNodes)
+    Func<JsonNode?> Field(SettingNode node, JsonNode? value)
     {
-        expanderOut = null;
+        var setting = node.Setting;
+        var panel = node.Holder;
         if (setting.Type is "group" or "list" or "map" or "choices" && (setting.Type != "choices" || setting.Options.Count == 0))
         {
             var inner = new StackPanel { Margin = new Thickness(14, 0, 14, 6) };
@@ -261,15 +230,15 @@ sealed class SettingsEditor : StackPanel
             MaterialDesignThemes.Wpf.ExpanderAssist.SetHorizontalHeaderPadding(expander, new Thickness(14, 10, 14, 10));
 #endif
             var frame = Card(expander); frame.Padding = new Thickness(0);
+            node.Expander = expander;
             panel.Children.Add(frame);
             Description(inner, setting);
             if (inner.Children.Count > 0) ((TextBlock)inner.Children[inner.Children.Count - 1]).Margin = new Thickness(0, 0, 0, 10);
             if (setting.Type == "group")
             {
-                expanderOut = expander;
                 var readers = new Dictionary<string, Func<JsonNode?>>(StringComparer.Ordinal);
                 var values = value as JsonObject;
-                BuildGroup(inner, setting.Children ?? [], s => ModSettingsForm.Merge(s, values?.FirstOrDefault(p => p.Key.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Value), readers, childNodes);
+                BuildGroup(inner, setting.Children ?? [], s => ModSettingsForm.Merge(s, values?.FirstOrDefault(p => p.Key.Equals(s.Name, StringComparison.OrdinalIgnoreCase)).Value), readers, node.Children);
                 var declared = readers.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase);
                 return () =>
                 {
@@ -281,7 +250,7 @@ sealed class SettingsEditor : StackPanel
                     return result;
                 };
             }
-            return Collection(inner, setting, value);
+            return Collection(inner, node, value);
         }
         var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
         text.Children.Add(Title(Heading(setting)));
@@ -321,7 +290,7 @@ sealed class SettingsEditor : StackPanel
             default:
                 var entry = new TextBox { Text = ModSettingsForm.Show(value) };
                 A11y.SetName(entry, L.Text(setting.Title));
-                entry.TextChanged += (_, _) => Change(); control.Children.Add(entry);
+                OnTextChanged(entry, Change); control.Children.Add(entry);
                 read = () => JsonValue.Create(entry.Text ?? ""); break;
         }
         panel.Children.Add(Card(Row(text, control)));
@@ -394,13 +363,13 @@ sealed class SettingsEditor : StackPanel
         }
         // Without a slider the box keeps its place at the right, not filling the column.
         line.LastChildFill = slider is not null;
-        text.TextChanged += (_, _) =>
+        OnTextChanged(text, () =>
         {
             if (updating) return;
             if (slider is not null && double.TryParse(text.Text?.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n))
             { updating = true; slider.Value = Math.Clamp(n, slider.Minimum, slider.Maximum); updating = false; }
             Change();
-        };
+        });
         return () =>
         {
             if (text.Text == initialText) return value?.DeepClone();
@@ -409,8 +378,9 @@ sealed class SettingsEditor : StackPanel
             return parsed;
         };
     }
-    Func<JsonNode?> Collection(StackPanel panel, ModSetting setting, JsonNode? value)
+    Func<JsonNode?> Collection(StackPanel panel, SettingNode node, JsonNode? value)
     {
+        var setting = node.Setting;
         var rows = new StackPanel(); panel.Children.Add(rows);
         var entries = new List<(StackPanel Row, Func<JsonNode?> Read, Func<string>? Key)>();
         var item = setting.Type == "choices" ? setting with { Type = "choice" } : setting.Type == "map" ? setting.Value! : setting.Item!;
@@ -434,12 +404,20 @@ sealed class SettingsEditor : StackPanel
                     // A map key is the mod's own data (an item name, a monster id): keep the canonical English key in
                     // the saved file while showing the localized label in the editor.
                     var keyBox = new TextBox { Text = key.Length > 0 ? L.Text(key) : key, Tag = key };
-                    row.Children.Add(keyBox); keyBox.TextChanged += (_, _) => Change();
+                    row.Children.Add(keyBox); OnTextChanged(keyBox, Change);
                     readKey = () => L.Source(keyBox.Text ?? "", keyBox.Tag as string ?? "");
                 }
             }
-            var read = Field(row, item, current);
-            var remove = Button(L.Text("Remove"), () => { rows.Children.Remove(row); entries.RemoveAll(e => e.Row == row); Change(); });
+            var entry = new SettingNode(item, row, () => true);
+            node.Children.Add(entry);
+            var read = Field(entry, current);
+            var remove = Button(L.Text("Remove"), () =>
+            {
+                rows.Children.Remove(row);
+                entries.RemoveAll(e => e.Row == row);
+                node.Children.Remove(entry);
+                Change();
+            });
             row.Children.Add(remove); entries.Add((row, read, readKey)); rows.Children.Add(row);
         }
         if (value is JsonArray list) foreach (var n in list) Add(n);
@@ -469,7 +447,7 @@ sealed class SettingsEditor : StackPanel
         "list" or "choices" => new JsonArray(), "map" or "group" => new JsonObject(),
         "choice" when setting.Options.Count > 0 => setting.Options[0].Value.DeepClone(), _ => JsonValue.Create(""),
     };
-    static string Heading(ModSetting s) => L.Text(s.Title) + (s.Format == "percent" ? " (%)" : s.Format == "duration" ? " (" + L.Text("seconds") + ")" : s.Format == "multiplier" ? " (×)" : s.Unit.Length > 0 ? " (" + L.Text(s.Unit) + ")" : "");
+    static string Heading(ModSetting s) => L.Text(s.Title) + (s.DisplayUnit.Length > 0 ? " (" + L.Text(s.DisplayUnit) + ")" : "");
     static void Description(StackPanel panel, ModSetting s)
     {
         void Add(string text)
@@ -497,6 +475,16 @@ sealed class SettingsEditor : StackPanel
     public static TextBlock Note(string text) => new() { Text = text, TextWrapping = TextWrapping.Wrap, FontSize = 12, Margin = new Thickness(0, 4, 0, 8) };
     public static Button Button(string text, Action action)
     { var button = new Button { Content = text, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 8, 4), Padding = new Thickness(12, 6, 12, 6) }; button.Click += (_, _) => action(); return button; }
+    static void OnTextChanged(TextBox box, Action action)
+    {
+#if WINDOWS
+        box.TextChanged += (_, _) => action();
+#else
+        // Avalonia posts TextChanged, including initial values, after construction. TextChanging
+        // runs synchronously with the new Text, while the build and slider guards still apply.
+        box.TextChanging += (_, _) => action();
+#endif
+    }
     static void CheckChanged(CheckBox box, Action action)
     {
 #if WINDOWS

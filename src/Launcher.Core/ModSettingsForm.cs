@@ -17,6 +17,7 @@ public sealed record ModSetting(string Name, string Type, JsonNode? Default, str
     /// <summary>A percent is kept as a fraction (0.15) and shown as 15.</summary>
     public bool IsPercent => Format == "percent" && Type is "number" or "integer";
     public double DisplayScale => Format == "percent" ? 100 : 1;
+    public string DisplayUnit => Format switch { "percent" => "%", "duration" => "seconds", "multiplier" => "×", _ => Unit };
 }
 
 /// <summary>A mod's settings as Waypoint edits them: the declarations in its <c>settings.json</c>, and the player's own values in
@@ -309,62 +310,26 @@ public sealed class ModSettingsForm
     public static bool MatchesSearch(ModSetting setting, string? query, Func<string, string>? localize = null)
     {
         if (string.IsNullOrWhiteSpace(query)) return true;
-        var tokens = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (tokens.Length == 0) return true;
-
-        var fragments = new List<string>(8) { setting.Name, setting.Title };
-        if (localize is not null)
+        var fragments = new List<string> { setting.Name };
+        void Add(string text)
         {
-            string localizedTitle = localize(setting.Title);
-            if (!string.IsNullOrWhiteSpace(localizedTitle)) fragments.Add(localizedTitle);
-        }
-        if (setting.Description.Length > 0)
-        {
-            fragments.Add(setting.Description);
-            if (localize is not null)
-            {
-                string localizedDesc = localize(setting.Description);
-                if (!string.IsNullOrWhiteSpace(localizedDesc)) fragments.Add(localizedDesc);
-            }
-        }
-        if (setting.Unit.Length > 0)
-        {
-            fragments.Add(setting.Unit);
-            if (localize is not null)
-            {
-                string localizedUnit = localize(setting.Unit);
-                if (!string.IsNullOrWhiteSpace(localizedUnit)) fragments.Add(localizedUnit);
-            }
-        }
-        foreach (var (optValue, optLabel) in setting.Options)
-        {
-            if (optLabel.Length > 0)
-            {
-                fragments.Add(optLabel);
-                if (localize is not null)
-                {
-                    string localizedOpt = localize(optLabel);
-                    if (!string.IsNullOrWhiteSpace(localizedOpt)) fragments.Add(localizedOpt);
-                }
-            }
-            string shown = Show(optValue);
-            if (shown.Length > 0) fragments.Add(shown);
+            if (text.Length == 0) return;
+            fragments.Add(text);
+            if (localize is not null && localize(text) is { Length: > 0 } shown && shown != text)
+                fragments.Add(shown);
         }
 
-        foreach (string token in tokens)
+        Add(setting.Title);
+        Add(setting.Description);
+        Add(setting.Unit);
+        if (setting.DisplayUnit != setting.Unit) Add(setting.DisplayUnit);
+        foreach (var (value, label) in setting.Options)
         {
-            bool hit = false;
-            foreach (string fragment in fragments)
-            {
-                if (fragment.Contains(token, StringComparison.CurrentCultureIgnoreCase))
-                {
-                    hit = true;
-                    break;
-                }
-            }
-            if (!hit) return false;
+            Add(label);
+            fragments.Add(Show(value));
         }
-        return true;
+
+        return query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .All(token => fragments.Any(text => text.Contains(token, StringComparison.OrdinalIgnoreCase)));
     }
-
 }

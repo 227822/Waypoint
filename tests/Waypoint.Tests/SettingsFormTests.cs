@@ -1,4 +1,6 @@
 using System.Text.Json.Nodes;
+using System.Windows;
+using System.Windows.Controls;
 using Waypoint;
 
 namespace Waypoint.Tests;
@@ -18,7 +20,7 @@ public class SettingsFormTests : IDisposable
           "weights":{"type":"list","default":[1],"item":{"type":"number","min":0,"max":5},"maxItems":3},
           "bonuses":{"type":"map","default":{"a":1},"options":["a","b"],"value":{"type":"integer","min":0}},
           "profiles":{"type":"map","default":{},"value":{"type":"group","settings":{
-            "enabled":{"type":"bool","default":true},"speed":{"type":"number","default":2,"min":0.25,"max":10}
+            "enabled":{"type":"bool","default":true},"speed":{"type":"number","default":2,"min":0.25,"max":10,"when":{"enabled":true}}
           }}},
           "advanced":{"type":"group","advanced":true,"when":{"enabled":true},"settings":{
             "delay":{"type":"number","default":2,"format":"duration","min":0},
@@ -124,12 +126,6 @@ public class SettingsFormTests : IDisposable
                 var values = editor.Values();
                 Assert.Empty(values);
                 Assert.False(editor.Dirty);
-                IEnumerable<System.Windows.DependencyObject> Walk(System.Windows.DependencyObject root)
-                {
-                    yield return root;
-                    foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<System.Windows.DependencyObject>())
-                        foreach (var nested in Walk(child)) yield return nested;
-                }
                 var controls = Walk(editor).ToArray();
                 var advanced = controls.OfType<System.Windows.Controls.CheckBox>().First();
                 advanced.IsChecked = true;
@@ -173,12 +169,6 @@ public class SettingsFormTests : IDisposable
             try
             {
                 var editor = new SettingsEditor(Load());
-                IEnumerable<System.Windows.DependencyObject> Walk(System.Windows.DependencyObject root)
-                {
-                    yield return root;
-                    foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<System.Windows.DependencyObject>())
-                        foreach (var nested in Walk(child)) yield return nested;
-                }
                 var row = Walk(editor).OfType<System.Windows.Controls.Grid>().First();
                 var control = row.Children.OfType<System.Windows.Controls.StackPanel>().Last();
                 void Lay(double width)
@@ -203,7 +193,8 @@ public class SettingsFormTests : IDisposable
     public void MatchesSearch_and_CountSettings_cover_metadata_options_and_groups()
     {
         var form = Load();
-        Assert.True(ModSettingsForm.CountSettings(form.Settings) > form.Settings.Count);
+        Assert.Equal(14, ModSettingsForm.CountSettings(form.Settings));
+        Assert.Equal(0, ModSettingsForm.CountSettings([]));
         var rate = form.Settings.Single(s => s.Name == "rate");
         var mode = form.Settings.Single(s => s.Name == "mode");
         var enabled = form.Settings.Single(s => s.Name == "enabled");
@@ -216,46 +207,120 @@ public class SettingsFormTests : IDisposable
         Assert.True(ModSettingsForm.MatchesSearch(enabled, "Включено", s => s == "enabled" ? "Включено" : s));
     }
     [Fact]
-    public void Editor_search_filters_cards_expands_groups_and_does_not_mark_dirty()
+    public void Search_uses_literal_tokens_across_original_and_translated_fields()
+    {
+        var mode = Load().Settings.Single(s => s.Name == "mode") with
+        {
+            Label = "Mode (v2)", Description = "Per-area", Unit = "points",
+            Options = [(JsonValue.Create("a.b+"), "First")]
+        };
+        static string Translate(string s) => s switch
+        {
+            "Mode (v2)" => "Режим", "Per-area" => "区域", "points" => "очки", "First" => "Первый", _ => s
+        };
+        Assert.True(ModSettingsForm.MatchesSearch(mode, null));
+        Assert.True(ModSettingsForm.MatchesSearch(mode, "  РЕЖИМ\t区域\u00a0очки  Первый a.b+ (v2)  ", Translate));
+        Assert.False(ModSettingsForm.MatchesSearch(mode, "a.b+ missing", Translate));
+        Assert.False(ModSettingsForm.MatchesSearch(mode, "a*b", Translate));
+        Assert.True(ModSettingsForm.MatchesSearch(mode with { Format = "duration" }, "seconds"));
+        Assert.True(ModSettingsForm.MatchesSearch(mode with { Format = "percent" }, "%"));
+        Assert.True(ModSettingsForm.MatchesSearch(mode with { Format = "multiplier" }, "×"));
+    }
+
+    static IEnumerable<DependencyObject> Walk(DependencyObject root)
+    {
+        yield return root;
+        foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
+            foreach (var nested in Walk(child)) yield return nested;
+    }
+    static void OnSta(Action test)
     {
         Exception? failure = null;
         var thread = new Thread(() =>
         {
-            try
-            {
-                var editor = new SettingsEditor(Load());
-                IEnumerable<System.Windows.DependencyObject> Walk(System.Windows.DependencyObject root)
-                {
-                    yield return root;
-                    foreach (var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<System.Windows.DependencyObject>())
-                        foreach (var nested in Walk(child)) yield return nested;
-                }
-                var search = Walk(editor).OfType<System.Windows.Controls.TextBox>().First();
-                var clear = Walk(editor).OfType<System.Windows.Controls.Button>().First();
-                var countHolder = editor.Children.OfType<System.Windows.Controls.StackPanel>().First(p =>
-                    Walk(p).OfType<System.Windows.Controls.Slider>().Any());
-                Assert.Equal(System.Windows.Visibility.Visible, countHolder.Visibility);
-                Assert.Equal(System.Windows.Visibility.Collapsed, clear.Visibility);
-
-                search.Text = "bonuses";
-                Assert.False(editor.Dirty);
-                Assert.Equal(System.Windows.Visibility.Visible, clear.Visibility);
-                Assert.Equal(System.Windows.Visibility.Collapsed, countHolder.Visibility);
-
-                search.Text = "nonexistent_setting_xyz";
-                var notes = editor.Children.OfType<System.Windows.Controls.TextBlock>().ToArray();
-                Assert.Contains(notes, n => n.Visibility == System.Windows.Visibility.Visible && n.Text.Contains("No settings match", StringComparison.Ordinal));
-
-                clear.RaiseEvent(new System.Windows.RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
-                Assert.Equal("", search.Text);
-                Assert.Equal(System.Windows.Visibility.Collapsed, clear.Visibility);
-                Assert.Equal(System.Windows.Visibility.Visible, countHolder.Visibility);
-                Assert.False(editor.Dirty);
-            }
+            try { test(); }
             catch (Exception e) { failure = e; }
         });
         thread.SetApartmentState(ApartmentState.STA); thread.Start(); thread.Join();
         Assert.Null(failure);
     }
+
+    [Fact]
+    public void Editor_search_restores_groups_even_when_advanced_visibility_changes() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        int edits = 0;
+        editor.Edited += () => edits++;
+        var bar = editor.Children.OfType<DockPanel>().Single();
+        var search = bar.Children.OfType<TextBox>().Single();
+        var clear = bar.Children.OfType<Button>().Single();
+        var count = bar.Children.OfType<TextBlock>().Single();
+        var note = editor.Children.OfType<TextBlock>().Single();
+        var advanced = editor.Children.OfType<CheckBox>().Single();
+        var group = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
+        var nested = Walk(group).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
+        var rate = editor.Children.OfType<StackPanel>().First(p => Walk(p).OfType<Slider>().Any());
+        nested.IsExpanded = false;
+        Assert.False(group.IsExpanded);
+        Assert.Equal(Visibility.Collapsed, clear.Visibility);
+
+        search.Text = "active";
+        Assert.Equal(Visibility.Visible, clear.Visibility);
+        Assert.Equal(Visibility.Collapsed, rate.Visibility);
+        Assert.Equal(Visibility.Visible, note.Visibility);
+        Assert.Contains(L.Text("Show advanced settings"), note.Text);
+        advanced.IsChecked = true;
+        Assert.True(group.IsExpanded && nested.IsExpanded);
+        Assert.Equal(L.Text("{0} matching", 1), count.Text);
+        search.Text = "advanced";
+        Assert.Equal(L.Text("{0} matching", 2), count.Text);
+        search.Text = "nonexistent_setting_xyz";
+        Assert.Equal(L.Text("No settings match your search."), note.Text);
+        clear.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.Equal("", search.Text);
+        Assert.False(group.IsExpanded);
+        Assert.False(nested.IsExpanded);
+        Assert.Equal(Visibility.Collapsed, clear.Visibility);
+        Assert.Equal(Visibility.Visible, rate.Visibility);
+
+        nested.IsExpanded = true;
+        search.Text = "delay";
+        advanced.IsChecked = false;
+        search.Text = "   ";
+        advanced.IsChecked = true;
+        Assert.False(group.IsExpanded);
+        Assert.True(nested.IsExpanded);
+        Assert.False(editor.Dirty);
+        Assert.Equal(0, edits);
+    });
+
+    [Fact]
+    public void Search_respects_conditions_and_keeps_hidden_edits_for_save_and_reset() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load("""{"enabled":false,"advanced":{"delay":6,"future":42},"profiles":{"Player":{"enabled":false,"speed":3}}}"""));
+        var search = Walk(editor).OfType<TextBox>().First();
+        var note = editor.Children.OfType<TextBlock>().Single();
+        search.Text = "delay";
+        Assert.Equal(L.Text("No settings match your search."), note.Text);
+        search.Text = "speed";
+        Assert.Equal(Visibility.Visible, note.Visibility);
+        search.Text = "profiles";
+        var profiles = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "profiles"));
+        Assert.True(profiles.IsExpanded);
+        Walk(profiles).OfType<CheckBox>().Single().IsChecked = true;
+        search.Text = "speed";
+        Assert.Equal(Visibility.Collapsed, note.Visibility);
+        Walk(profiles).OfType<Slider>().Single().Value = 4;
+        search.Text = "rate";
+        Assert.True(editor.Dirty);
+        var saved = editor.Values();
+        Assert.Equal(4, saved["profiles"]!["Player"]!["speed"]!.GetValue<double>());
+        Assert.Equal(6, saved["advanced"]!["delay"]!.GetValue<int>());
+        Assert.False(saved["enabled"]!.GetValue<bool>());
+        var reset = editor.Values(defaults: true);
+        Assert.Null(reset["profiles"]);
+        Assert.Null(reset["advanced"]!["delay"]);
+        Assert.Equal(42, reset["advanced"]!["future"]!.GetValue<int>());
+    });
     public void Dispose() { if (Directory.Exists(_root)) Directory.Delete(_root, true); }
 }
