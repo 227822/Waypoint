@@ -1624,8 +1624,8 @@ The build preview uses each exported modifier's section, crafting tags, and the 
 choose its native modifier. It reads Eldritch influence headers, Foulborn replacements, anointed passives, and jewel
 radii. It keeps the Mirrored flag from the export or unique catalogue. On a rare ring or amulet without that flag,
 it can infer reflection from a reversed explicit affix that no ordinary roll explains. On unsocketed jewellery,
-three distinct oversized positive affixes can also qualify, after checking for combined rolls. Corrupted, influenced
-and synthesised items are excluded from inference. Implicits and anointments never count.
+three distinct oversized positive affixes can also qualify, after checking for combined rolls including unveiled affixes.
+Corrupted, influenced and synthesised items are excluded from inference. Implicits and anointments never count.
 
 After accounting for base and catalyst scaling, the preview checks reflected affixes against the ordinary tier
 range extended up to an estimated ×1.596 in either direction. This estimate is for the 3.29 Reflecting Mist
@@ -1637,18 +1637,23 @@ Elevated affixes are matched using the client's influence upgrade table and the 
 stat on an elevated hybrid or a roll above the ordinary tier can identify the upgrade.
 For unscaled single-stat affixes, an exported roll can also identify a tier outside the base's normal spawn pool when
 it fits exactly one tier in the same family and cannot be explained by overlapping natural affixes.
-When two compatible natural affixes share a stat and one affix cannot explain the total, the preview reports the pair
-it reconstructed. Both rolls must reproduce the exported totals after magnitude scaling. Several distributions can give
-the same total.
+When two compatible affixes share a stat and one affix cannot explain the total, the preview reports the pair
+it reconstructed. It tries ordinary pairs first, then pairs with unveiled affixes. Both rolls must reproduce the
+exported totals after magnitude scaling. Several distributions can give the same total. Explicit lines tagged
+`{unveiled}` or `{crafted}` stay separate, even if an ordinary affix has the same wording.
 
-A modifier is only taken from the kind of item it can appear on: jewel and abyss jewel affixes never go on equipment,
-talisman enchantments only on talismans, and unique-only modifiers never on a normal, magic or rare item. Unveiled
+The importer excludes jewel and abyss jewel affixes from ordinary equipment, restricts talisman enchantments to
+talismans and excludes unique-only explicit modifiers from normal, magic and rare items. Unveiled
 affixes count as natural affixes, and so do essence-only affixes on the item classes the client's Essences table gives
 them. An elevated affix is matched whatever the item level, because it comes from an upgrade. A hybrid whose rolls do
 not fit is not preferred over separate affixes that do. When catalyst quality, a Heist base or an enchantment such as
 "increased Explicit Defence Modifier magnitudes" scales the item's affixes, the tier is chosen from the native roll, not
 the value PoB shows. A unique that scales its own explicit modifiers, such as Subsume the Source, is imported with the
-native rolls instead of being skipped. A Foulborn modifier that wraps over two lines keeps its tag on both.
+native rolls instead of being skipped. Subsume the Source's retained abyss jewel modifiers are imported as those
+affixes. The importer can recover up to four across the item, including several combined on one line. On a corrupted
+unique, a scalable explicit roll within the Volatile Vaal range (0.78 to 1.22 times a native roll, rounded) does not
+trigger a range warning. A Foulborn modifier that wraps over two lines keeps its tag on both. A synthesis implicit
+whose roll fits is preferred to a unique-only modifier of the same wording.
 
 Bases of one name (the three Two-Stone Rings, a legacy and a current quiver) are told apart by the exported implicit,
 by its wording when catalyst quality pushes its value past the roll range; when that cannot decide, the one current base
@@ -1658,6 +1663,11 @@ is worded as the item shows it: a stat fixed at zero has no line, a `local_displ
 stat it describes, and the client's value handlers (per-minute, millisecond and the `divide_by_…` ones) are applied. The
 Hungry Loop's consumed supports, a Foulborn unique whose artwork id ends in `_`, "Global" in a cluster jewel theme and
 Path of Building's "This item can be anointed by Cassia" are recognized. Jewel corruption implicits fit cluster jewels.
+
+Pearl of Tsoatha keeps its selected one-support or two-support variant. When `world.db` lists random modifiers for a
+unique and its base, the importer prefers those matches. It can still use the fixed modifiers and base information
+from older catalogues without roll options. Cane of Kulemak's unveiled modifiers are matched and saved at their
+native rolls, including modifiers that grant a skill.
 
 For tinctures with a shared name, the offline importer looks up the usable base in the client's Tinctures table.
 It preserves the flask slot and quality, and recovers native rolls for supported base modifiers and affixes using

@@ -765,7 +765,8 @@ internal sealed class UniqueCatalog
         bool Corrupted = false,
         bool OwnImplicits = false,
         string[]? Implicits = null,
-        bool Mirrored = false, RadiusDefinition? Jewel = null);
+        bool Mirrored = false, RadiusDefinition? Jewel = null,
+        IReadOnlySet<string>? RollOptions = null);
 
     readonly Dictionary<string, HashSet<string>> _basesByName;
     readonly Dictionary<(string Name, string BaseTypeId), UniqueDefinition> _byKey;
@@ -794,7 +795,7 @@ internal sealed class UniqueCatalog
         {
             using var db = PobDataContext.OpenReadOnly(ctx.WorldDbPath);
             using var check = db.CreateCommand();
-            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries', 'radius_jewels', 'radius_jewel_variants')";
+            check.CommandText = "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('unique_items', 'catalog_entries', 'radius_jewels', 'radius_jewel_variants', 'unique_item_roll_options')";
             var tables = new HashSet<string>(StringComparer.Ordinal);
             using (var r = check.ExecuteReader())
                 while (r.Read()) tables.Add(r.GetString(0));
@@ -844,6 +845,32 @@ internal sealed class UniqueCatalog
                     }
                 }
 
+                var rollOptions = new Dictionary<(string, string), HashSet<string>>();
+                if (tables.Contains("unique_item_roll_options"))
+                {
+                    try
+                    {
+                        using var oCmd = db.CreateCommand();
+                        oCmd.CommandText = """
+                            SELECT name, base_type, mod FROM unique_item_roll_options
+                            WHERE name IS NOT NULL AND base_type IS NOT NULL AND mod IS NOT NULL
+                            """;
+                        using var or = oCmd.ExecuteReader();
+                        while (or.Read())
+                        {
+                            var key = (or.GetString(0), or.GetString(1));
+                            if (!rollOptions.TryGetValue(key, out var options))
+                                rollOptions[key] = options = new HashSet<string>(StringComparer.Ordinal);
+                            options.Add(or.GetString(2));
+                        }
+                    }
+                    catch (SqliteException)
+                    {
+                        // Partial extracts can lack the option columns. Keep the base and fixed modifiers.
+                        rollOptions.Clear();
+                    }
+                }
+
                 using var uCmd = db.CreateCommand();
                 using var columns = db.CreateCommand();
                 columns.CommandText = "SELECT COUNT(*) FROM pragma_table_info('unique_items') WHERE name='mirrored'";
@@ -871,7 +898,8 @@ internal sealed class UniqueCatalog
                         corrupted,
                         ownImplicits,
                         ownImplicits ? (implicitMods.TryGetValue(key, out var imp) ? [.. imp] : []) : null,
-                        ur.GetInt64(5) != 0);
+                        ur.GetInt64(5) != 0,
+                        RollOptions: rollOptions.GetValueOrDefault(key));
                 }
             }
             else if (tables.Contains("catalog_entries"))
@@ -947,6 +975,8 @@ internal sealed class UniqueCatalog
         foreach (string id in unique.Mods)
         {
             if (Has(id) || item.Foulborn) continue;
+            // Pearl of Tsoatha drops with one support or two; world.db lists only the two-support variant.
+            if (id == "UniquePearlSupportTwo" && Has("UniquePearlSupportOne")) continue;
             var mod = mods.ById(id) ?? throw new ArgumentException($"Native unique modifier '{id}' is unavailable.");
             if (parsed.Any(m => m.Hash == mod.Hash && m.Section == PobModSection.Hidden)) continue;
             if (jewel is not null && hasConversion && (mod.Stats.Any(s => s.Name == "local_jewel_effect_base_radius")

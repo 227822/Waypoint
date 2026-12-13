@@ -25,7 +25,8 @@ internal static class PobItemBuilder
         int? Eldritch = null,
         bool Vestigial = false,
         bool Mutated = false,
-        string? Group = null);
+        string? Group = null,
+        bool Unveiled = false);
     sealed record StatValue(string Id, int Value);
 
     static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -598,7 +599,8 @@ internal static class PobItemBuilder
                 Eldritch: tags.Contains("exarch") ? 28 : tags.Contains("eater") ? 29 : null,
                 Vestigial: tags.Contains("vestigial"),
                 Mutated: tags.Contains("mutated") && rarity == PobItemRarity.Unique,
-                Group: Tags.Matches(raw).FirstOrDefault(t => t.Groups[1].Value == "modGroup")?.Groups[2].Value));
+                Group: Tags.Matches(raw).FirstOrDefault(t => t.Groups[1].Value == "modGroup")?.Groups[2].Value,
+                Unveiled: tags.Contains("unveiled")));
 
             if (tags.Contains("mutated") && rarity == PobItemRarity.Unique) item = item with { Foulborn = true, TaggedMutations = true };
 
@@ -739,6 +741,26 @@ internal static class PobItemBuilder
                     active.Remove(line);
                 }
 
+        // Subsume the Source keeps one modifier of each abyss jewel it consumed, up to four, and scales them.
+        var consumedJewelMods = new List<ItemMod>();
+        if (unique is not null && directMods.Count == 0 && unique.Mods.Contains("ConsumeAbyssJewelUnique__1"))
+        {
+            var explicitLines = active.Where(l => l.Section == PobModSection.Explicit);
+            long magnitude = explicitLines.Select(l => Regex.Match(l.Text, @"^(\d+)% increased Explicit Modifier magnitudes$"))
+                .Where(m => m.Success).Sum(m => (long)Number(m.Groups[1].Value, "explicit modifier magnitude", 0, int.MaxValue));
+            var retained = explicitLines.Where(l => !l.Crafted && !l.Unveiled && !l.Mutated)
+                .Select(l => (Line: l, Affixes: ctx.ModText.AbyssJewelAffixes(l.Text, catalog.Mods)))
+                .Where(l => l.Affixes.Count > 0).ToArray();
+            for (int i = 0; i < retained.Length; i++)
+            {
+                int limit = 4 - consumedJewelMods.Count - (retained.Length - 1 - i);
+                if (ConsumedJewelMods(retained[i].Affixes, magnitude, limit) is not { } consumed) continue;
+                consumedJewelMods.AddRange(consumed);
+                mods.AddRange(consumed.Select(m => (m, false)));
+                active.Remove(retained[i].Line);
+            }
+        }
+
         if (item.Influences != PobItemInfluence.None && ctx.HasTable("InfluenceTags"))
         {
             var influenceTags = ctx.Shared("item-influence-tags", static c =>
@@ -753,13 +775,14 @@ internal static class PobItemBuilder
         }
 
         var texts = active.Select(l => new ModText.Line(l.Section, l.Text, l.Eldritch, l.Vestigial,
-            l.Crafted, l.Fractured, l.Mutated, l.Group)).ToArray();
+            l.Crafted, l.Fractured, l.Mutated, l.Group, l.Unveiled)).ToArray();
         bool canBeReflected = rarity == PobItemRarity.Rare && type.Class is "Ring" or "Amulet";
         bool reflected = canBeReflected && item.Mirrored;
         // Trust an exported flag. Only infer a missing one on a plausible Mist target.
         bool inferReflection = canBeReflected && !reflected && !item.NativeMods && directMods.Count == 0
             && item.Influences == PobItemInfluence.None && !item.Exarch && !item.Eater && !item.Corrupted && !item.Synthesised;
         var modText = reflected ? ctx.ReflectedModText : ctx.ModText;
+        long unveiledMagnitude = 0;
         IReadOnlyList<ModText.Found> found = texts.Length == 0 ? [] : modText.Resolve(texts, type, item, catalog.Mods, unique,
             reflected || baseMagnitudes != default || catalystDisplay is not null ? ScoreNativeRoll : null);
         // An unnamed catalyst is told by the matched rolls; then match again on native rolls.
@@ -783,6 +806,13 @@ internal static class PobItemBuilder
             catalystDisplay = scaled;
             found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll);
         }
+        // Cane of Kulemak scales its own unveiled modifiers: match again on their native rolls.
+        unveiledMagnitude = item.Rarity == PobItemRarity.Unique && directMods.Count == 0
+            ? found.Sum(f => catalog.Mods.ByHash(f.Mod.Hash) is { } row
+                ? row.Stats.Select((s, i) => s.Name == "unveiled_mod_effect_+%" ? (long)f.Mod.Values[i] : 0).Sum() : 0)
+            : 0;
+        if (unveiledMagnitude != 0)
+            found = modText.Resolve(texts, type, item, catalog.Mods, unique, ScoreNativeRoll, scaledUnveils: true);
         if (inferReflection)
         {
             var ordinaryLines = found.Where(f => !f.OutsideRoll).SelectMany(f => f.Lines).ToHashSet();
@@ -831,7 +861,7 @@ internal static class PobItemBuilder
         var shown = HeistModifierMagnitudes.For(item, catalog.Mods, ctx);
         // Pairs are reconstructed in display units, so a Heist base's own magnitude is part of the display.
         var splitDisplay = SplitDisplay(shown);
-        var reconstructed = new HashSet<ItemMod>(ReferenceEqualityComparer.Instance);
+        var reconstructed = new HashSet<ItemMod>(consumedJewelMods, ReferenceEqualityComparer.Instance);
         if (item.Rarity == PobItemRarity.Rare && !reflected && directMods.Count == 0)
         {
             var natural = found.Where(IsNatural).ToArray();
@@ -868,13 +898,13 @@ internal static class PobItemBuilder
                 ? row.Stats.Select((s, i) => s.Name == ExplicitMagnitudes.ExplicitEffect && i < m.Values.Count ? (long)m.Values[i] : 0).Sum()
                 : 0)
             : 0;
-        if (!item.NativeMods && (shown is not null || baseMagnitudes != default || ownMagnitude != 0))
+        if (!item.NativeMods && (shown is not null || baseMagnitudes != default || ownMagnitude != 0 || unveiledMagnitude != 0))
         {
             var exact = new HashSet<ItemMod>(directMods.Select(d => d.Mod), ReferenceEqualityComparer.Instance);
             foreach (var mod in item.Mods)
                 if (!exact.Contains(mod) && !reconstructed.Contains(mod) && catalog.Mods.ByHash(mod.Hash) is { } row)
                 {
-                    long effect = baseMagnitudes.For(mod.Section, row);
+                    long effect = AffixEffect(mod, row);
                     if (mod.Section == PobModSection.Explicit && !ExplicitMagnitudes.IsMagnitudeModifier(row)) effect += ownMagnitude;
                     nativeRolls[mod] = NativeRoll(mod, row, shown, effect, type.Name, warnings);
                 }
@@ -889,7 +919,8 @@ internal static class PobItemBuilder
                 continue;
 
             var native = nativeRolls.GetValueOrDefault(mod, mod);
-            if (RollDistance(native, row, reflected) > 0)
+            bool volatileVaal = item.Corrupted && item.Rarity == PobItemRarity.Unique && mod.Section == PobModSection.Explicit;
+            if (RollDistance(native, row, reflected, volatileVaal) > 0)
                 warnings.Add(reflected && CanReflectAffix(mod, row)
                     ? $"{type.Name}: kept a value beyond the Reflecting Mist roll of '{text}'."
                     : $"{type.Name}: kept a value beyond the native roll of '{text}'.");
@@ -943,8 +974,10 @@ internal static class PobItemBuilder
         return (type, item, displayName);
 
         bool IsNatural(ModText.Found f) => f.Mod.Section == PobModSection.Explicit && f.Lines.All(i =>
-            !active[i].Crafted && !active[i].Fractured && active[i].Group is null)
-            && catalog.Mods.ByHash(f.Mod.Hash) is { GenerationType: 1 or 2, Domain: not 9 };
+            !active[i].Crafted && !active[i].Unveiled && !active[i].Fractured && active[i].Group is null)
+            && catalog.Mods.ByHash(f.Mod.Hash) is { Domain: not 9 } row
+            // A companion line can match a non-affix until we reconstruct the hybrid.
+            && (row.GenerationType is 1 or 2 || f.OutsideRoll);
 
         ItemModStats.ModifierValueRule? SplitDisplay(ItemModStats.ModifierValueRule? display) =>
             baseMagnitudes == default ? display
@@ -987,15 +1020,18 @@ internal static class PobItemBuilder
                 && (row.EssenceOnly ? modText.EssenceMods(type).Contains(row.Row) : row.FitsAffixTags(type.Tags)))
             && (item.ItemLevel == 1 || row.Level <= item.ItemLevel);
 
+        long AffixEffect(ItemMod mod, ModCatalog.Mod row) => baseMagnitudes.For(mod.Section, row)
+            + (mod.Section == PobModSection.Explicit && row.Domain == 28 ? unveiledMagnitude : 0);
+
         ItemMod NativeAffixRoll(ItemMod mod, ModCatalog.Mod row) =>
-            NativeRoll(mod, row, catalystDisplay, baseMagnitudes.For(mod.Section, row), type.Name, warnings: null);
+            NativeRoll(mod, row, catalystDisplay, AffixEffect(mod, row), type.Name, warnings: null);
 
         (bool Outside, double Distance) ScoreNativeRoll(ItemMod mod, ModCatalog.Mod row) => ScoreRoll(mod, row, reflected);
         (bool Outside, double Distance) ScoreReflectedRoll(ItemMod mod, ModCatalog.Mod row) => ScoreRoll(mod, row, allowReflection: true);
 
         (bool Outside, double Distance) ScoreRoll(ItemMod mod, ModCatalog.Mod row, bool allowReflection)
         {
-            long effect = baseMagnitudes.For(mod.Section, row);
+            long effect = AffixEffect(mod, row);
             var native = NativeAffixRoll(mod, row);
             double outsideBy = RollDistance(native, row, allowReflection);
             double distance = outsideBy;
@@ -1013,7 +1049,7 @@ internal static class PobItemBuilder
             { GenerationType: 1 or 2, Domain: 1 or 9 or 28, Unscalable: false, GrantedEffects: 0 }
         && row.Stats.Any(stat => stat.Scalable);
 
-    static double RollDistance(ItemMod mod, ModCatalog.Mod row, bool allowReflection)
+    static double RollDistance(ItemMod mod, ModCatalog.Mod row, bool allowReflection, bool volatileVaal = false)
     {
         double ordinary = Distance(scale: false, invert: false);
         if (ordinary == 0 || !allowReflection || !CanReflectAffix(mod, row)) return ordinary;
@@ -1025,6 +1061,7 @@ internal static class PobItemBuilder
             for (int i = 0; i < mod.Values.Count && i < row.Stats.Count; i++)
             {
                 var stat = row.Stats[i];
+                if (volatileVaal && VolatileVaalRoll(row, i, mod.Values[i])) continue;
                 long low = Math.Min(stat.Min, stat.Max), high = Math.Max(stat.Min, stat.Max);
                 if (scale && stat.Scalable)
                 {
@@ -1093,7 +1130,7 @@ internal static class PobItemBuilder
             return limit - occupied.Count(m => m.GenerationType == generation);
         }
         int prefixes = Free(1), suffixes = Free(2);
-        var eligible = mods.All.Where(m => m.Domain == type.ModDomain && m.GenerationType is 1 or 2
+        var eligible = mods.All.Where(m => (m.Domain == type.ModDomain || m.Domain == 28) && m.GenerationType is 1 or 2
             && m.Level <= item.ItemLevel && m.FitsAffixTags(type.Tags) && item.Influences.HasFlag(m.Influence)
             && m.Stats.Count > 0 && m.Stats.All(s => totals.ContainsKey(s.Name))
             && m.Stats.DistinctBy(s => s.Name).Count() == m.Stats.Count
@@ -1133,16 +1170,23 @@ internal static class PobItemBuilder
             && row.Stats.Select((s, i) => original.Stats.Any(o => o.Name == s.Name) && Roll(row, i, totals[s.Name]).HasValue).All(x => x);
         if (FitsSingle(original) || eligible.Any(FitsSingle)) return null;
 
-        for (int a = 0; a < eligible.Length; a++)
-        for (int b = a + 1; b < eligible.Length; b++)
+        // Prefer ordinary pairs. Both the Mist check and reconstruction use the same fallback.
+        return FindPair(withUnveil: false) ?? (eligible.Any(m => m.Domain == 28) ? FindPair(withUnveil: true) : null);
+
+        (ItemMod First, ItemMod Second)? FindPair(bool withUnveil)
         {
-            var left = eligible[a];
-            var right = eligible[b];
-            int neededPrefixes = (left.GenerationType == 1 ? 1 : 0) + (right.GenerationType == 1 ? 1 : 0);
-            if (neededPrefixes > prefixes || 2 - neededPrefixes > suffixes || left.Families.Intersect(right.Families).Any()) continue;
-            if (TryPair(left, right) is { } pair) return pair;
+            for (int a = 0; a < eligible.Length; a++)
+            for (int b = a + 1; b < eligible.Length; b++)
+            {
+                var left = eligible[a];
+                var right = eligible[b];
+                if ((left.Domain == 28 || right.Domain == 28) != withUnveil) continue;
+                int neededPrefixes = (left.GenerationType == 1 ? 1 : 0) + (right.GenerationType == 1 ? 1 : 0);
+                if (neededPrefixes > prefixes || 2 - neededPrefixes > suffixes || left.Families.Intersect(right.Families).Any()) continue;
+                if (TryPair(left, right) is { } pair) return pair;
+            }
+            return null;
         }
-        return null;
 
         static int IndexOf(ModCatalog.Mod row, string name)
         {
@@ -1192,6 +1236,80 @@ internal static class PobItemBuilder
         }
     }
 
+    /// <summary>Whether a Volatile Vaal Orb can give a unique's explicit modifier this value: it multiplies the native
+    /// roll by 0.78 to 1.22 and rounds to the nearest integer.</summary>
+    static bool VolatileVaalRoll(ModCatalog.Mod row, int index, int value)
+    {
+        var stat = row.Stats[index];
+        if (row.Unscalable || !stat.Scalable) return false;
+        decimal[] ends = [stat.Min * 0.78m, stat.Min * 1.22m, stat.Max * 0.78m, stat.Max * 1.22m];
+        return value >= decimal.Round(ends.Min(), MidpointRounding.AwayFromZero)
+            && value <= decimal.Round(ends.Max(), MidpointRounding.AwayFromZero);
+    }
+
+    /// <summary>The fewest affixes (the same one can repeat) whose scaled rolls add up to the values a line shows, or
+    /// null when <paramref name="limit"/> affixes cannot.</summary>
+    static List<ItemMod>? ConsumedJewelMods(IReadOnlyList<(ModCatalog.Mod Mod, int[] Values)> affixes, long magnitude, int limit)
+    {
+        int Shown(ModCatalog.Mod mod, int stat, int roll) => mod.Unscalable || !mod.Stats[stat].Scalable ? roll
+            : (int)Math.Clamp(decimal.Truncate((decimal)roll * (100 + magnitude) / 100), int.MinValue, int.MaxValue);
+
+        // One roll per affix for this stat, or null when no choice of rolls shows the total.
+        int[]? Rolls(IReadOnlyList<ModCatalog.Mod> chosen, int stat, int total)
+        {
+            long remainingMin = chosen.Sum(m => (long)Shown(m, stat, Math.Min(m.Stats[stat].Min, m.Stats[stat].Max)));
+            long remainingMax = chosen.Sum(m => (long)Shown(m, stat, Math.Max(m.Stats[stat].Min, m.Stats[stat].Max)));
+            if (total < remainingMin || total > remainingMax) return null;
+            var sums = new Dictionary<long, int[]> { [0] = [] };
+            foreach (var mod in chosen)
+            {
+                var next = new Dictionary<long, int[]>();
+                int low = Math.Min(mod.Stats[stat].Min, mod.Stats[stat].Max), high = Math.Max(mod.Stats[stat].Min, mod.Stats[stat].Max);
+                remainingMin -= Shown(mod, stat, low);
+                remainingMax -= Shown(mod, stat, high);
+                for (long roll = high; roll >= low; roll--)
+                {
+                    int displayed = Shown(mod, stat, (int)roll);
+                    foreach (var (sum, rolls) in sums)
+                    {
+                        long combined = sum + displayed;
+                        if (total - combined < remainingMin || total - combined > remainingMax || next.ContainsKey(combined)) continue;
+                        next.Add(combined, [.. rolls, (int)roll]);
+                    }
+                }
+                if (next.Count == 0) return null;
+                sums = next;
+            }
+            return sums.GetValueOrDefault(total);
+        }
+
+        List<ItemMod>? Choose(List<int> picks, int count)
+        {
+            if (picks.Count < count)
+            {
+                for (int next = picks.Count == 0 ? 0 : picks[^1]; next < affixes.Count; next++)
+                    if (Choose([.. picks, next], count) is { } found) return found;
+                return null;
+            }
+            var chosen = picks.Select(p => affixes[p].Mod).ToArray();
+            int[] total = affixes[picks[0]].Values;
+            // Affixes of one wording add up only when they have the same stats and show the same values.
+            if (picks.Any(p => !affixes[p].Values.SequenceEqual(total)
+                || !affixes[p].Mod.Stats.Select(s => s.Id).SequenceEqual(chosen[0].Stats.Select(s => s.Id)))) return null;
+            var rolls = new int[total.Length][];
+            for (int s = 0; s < total.Length; s++)
+            {
+                if (Rolls(chosen, s, total[s]) is not { } found) return null;
+                rolls[s] = found;
+            }
+            return [.. chosen.Select((mod, n) => new ItemMod(PobModSection.Explicit, mod.Hash, [.. rolls.Select(r => r[n])]))];
+        }
+
+        for (int count = 1; count <= limit; count++)
+            if (Choose([], count) is { } result) return result;
+        return null;
+    }
+
     readonly record struct ExplicitMagnitudes(long All, long Prefix, long Suffix)
     {
         public const string ExplicitEffect = "local_explicit_mod_effect_+%";
@@ -1218,7 +1336,9 @@ internal static class PobItemBuilder
 
     static int? DisplayValue(ItemMod mod, ModCatalog.Mod row, int index, ItemModStats.ModifierValueRule? shown, long ordinaryEffect)
         => shown?.Invoke(mod, row, index, ordinaryEffect)
-            ?? (ordinaryEffect != 0 && !row.Unscalable && row.GrantedEffects == 0 && row.Stats[index].Scalable
+            // The game scales an unveiled modifier's rolls even when it also grants a skill (36% attack speed with Blood Rage).
+            ?? (ordinaryEffect != 0 && !row.Unscalable && (row.GrantedEffects == 0 || row.Domain == 28) && row.Stats[index].Scalable
+                // Toward zero, as catalyst and Heist scaling rounds: -217 at 150% shows as -325.
                 ? (int)Math.Clamp(decimal.Truncate((decimal)mod.Values[index] * (100 + ordinaryEffect) / 100), int.MinValue, int.MaxValue)
                 : (int?)null);
 
@@ -1427,6 +1547,7 @@ internal static class PobItemBuilder
             pool = catalog.Mods.All.Where(m =>
                 line.Section == PobModSection.Enchant ? m.GenerationType == 10 || m.TalismanEnchantment && type.Class == "Amulet"
                 : line.Crafted ? m.Domain == 9 && m.GenerationType is 1 or 2
+                : line.Unveiled ? m.Domain == 28 && m.GenerationType is 1 or 2
                 : item.Rarity == PobItemRarity.Unique ? m.Domain == type.ModDomain && m.GenerationType == 3
                 : line.Section == PobModSection.Implicit ? m.Domain == type.ModDomain && m.GenerationType == 3
                 : m.Domain == type.ModDomain && m.GenerationType is 1 or 2 && m.Level <= item.ItemLevel && m.FitsAffixTags(type.Tags));
