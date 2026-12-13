@@ -17,6 +17,7 @@ public sealed record ModSetting(string Name, string Type, JsonNode? Default, str
     /// <summary>A percent is kept as a fraction (0.15) and shown as 15.</summary>
     public bool IsPercent => Format == "percent" && Type is "number" or "integer";
     public double DisplayScale => Format == "percent" ? 100 : 1;
+    public string DisplayUnit => Format switch { "percent" => "%", "duration" => "seconds", "multiplier" => "×", _ => Unit };
 }
 
 /// <summary>A mod's settings as Waypoint edits them: the declarations in its <c>settings.json</c>, and the player's own values in
@@ -291,4 +292,44 @@ public sealed class ModSettingsForm
         return saved;
     }
 
+    /// <summary>Total declared settings in <paramref name="settings"/>, counting nested group children.</summary>
+    public static int CountSettings(IEnumerable<ModSetting> settings)
+    {
+        int total = 0;
+        foreach (var setting in settings)
+        {
+            total++;
+            if (setting.Children is { Count: > 0 } children)
+                total += CountSettings(children);
+        }
+        return total;
+    }
+
+    /// <summary>Whether <paramref name="setting"/> matches every whitespace-separated search token across its key,
+    /// title, description, unit, option labels/values, and localized forms.</summary>
+    public static bool MatchesSearch(ModSetting setting, string? query, Func<string, string>? localize = null)
+    {
+        if (string.IsNullOrWhiteSpace(query)) return true;
+        var fragments = new List<string> { setting.Name };
+        void Add(string text)
+        {
+            if (text.Length == 0) return;
+            fragments.Add(text);
+            if (localize is not null && localize(text) is { Length: > 0 } shown && shown != text)
+                fragments.Add(shown);
+        }
+
+        Add(setting.Title);
+        Add(setting.Description);
+        Add(setting.Unit);
+        if (setting.DisplayUnit != setting.Unit) Add(setting.DisplayUnit);
+        foreach (var (value, label) in setting.Options)
+        {
+            Add(label);
+            fragments.Add(Show(value));
+        }
+
+        return query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .All(token => fragments.Any(text => text.Contains(token, StringComparison.OrdinalIgnoreCase)));
+    }
 }

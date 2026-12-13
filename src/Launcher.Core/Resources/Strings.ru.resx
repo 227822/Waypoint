@@ -1797,6 +1797,9 @@
   <data name="Text_2557ebc537fc" xml:space="preserve">
     <value>Здесь нет исходного проекта этого мода для сборки; установите его снова из каталога.</value>
   </data>
+  <data name="Text_255b076dd828" xml:space="preserve">
+    <value>Поиск настроек</value>
+  </data>
   <data name="Text_2561011346a3" xml:space="preserve">
     <value>Вероятность засады босса</value>
   </data>
@@ -2193,6 +2196,9 @@
   </data>
   <data name="Text_2c5c517cb9a3" xml:space="preserve">
     <value>До тех пор Waypoint работает со значениями по умолчанию. Измените или очистите их в разделе «Настройки» → «Папки и программы».</value>
+  </data>
+  <data name="Text_2c5d1c4365e3" xml:space="preserve">
+    <value>Совпадений: {0}</value>
   </data>
   <data name="Text_2c60146bb5dc" xml:space="preserve">
     <value>Удалить эту копию игры?</value>
@@ -6322,6 +6328,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_866956901fd1" xml:space="preserve">
     <value>Все файлы</value>
   </data>
+  <data name="Text_8683e011a1a0" xml:space="preserve">
+    <value>Подходящие настройки не найдены. Включите «Показать расширенные настройки», чтобы учитывать дополнительные параметры.</value>
+  </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>Сохранённых предметов пока нет. Соберите предмет и нажмите «Сохранить».</value>
   </data>
@@ -9483,6 +9492,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c89d19c17eb8" xml:space="preserve">
     <value>Отсканируйте в мобильном приложении Steam (Steam Guard), чтобы скачать Path of Exile {0}.</value>
+  </data>
+  <data name="Text_c8a65cc9f35a" xml:space="preserve">
+    <value>По вашему запросу настройки не найдены.</value>
   </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway запустил новый процесс в том же сеансе отслеживания. Войдите повторно, если игра вернулась на экран входа.</value>
