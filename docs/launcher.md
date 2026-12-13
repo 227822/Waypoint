@@ -291,7 +291,8 @@ Each field takes a typed path as well as **Browse…** (on Linux a picker may be
 ## Linux
 
 `src/Waypoint.Linux` is Waypoint on Linux: its own executable and interface (Avalonia) over the same engine, whose files it
-links from `src/Waypoint` (a Linux path in one goes behind `#if WINDOWS`). Its views are copies of the Windows ones, with the same
+links from `src/Waypoint` (a Linux path in one goes behind `#if WINDOWS`). It uses Avalonia's native Wayland backend when a
+Wayland compositor is available (`UseWaylandWithFallback`), falling back to X11 otherwise. Its views are copies of the Windows ones, with the same
 logic, and the sections and windows are the same: the Game client window and the Steam download, the item crafter and its
 import, the lab layout, the map viewer, the appearance editor, the update cards and the tray.
 
