@@ -43,12 +43,13 @@ public sealed class InMemoryDat64Source : IDat64Source
 
 /// <summary>
 /// Directory-backed <see cref="IDat64Source"/> supporting loose <c>Data/&lt;Table&gt;.datc64</c>,
-/// direct <c>&lt;Table&gt;.datc64</c>, or live read-only extraction from PoE 3.29 <c>Bundles2/_.index.bin</c>.
+/// direct <c>&lt;Table&gt;.datc64</c>, standalone <c>Content.ggpk</c> (<see cref="GgpkReader"/>),
+/// or live read-only extraction from PoE 3.29 <c>Bundles2/_.index.bin</c> (<see cref="Bundles2Reader"/>).
 /// </summary>
 public sealed class DirectoryDat64Source : IDat64Source, IDisposable
 {
     private readonly string _rootDir;
-    private Bundles2Reader? _bundles;
+    private IGameArchiveReader? _archive;
 
     public DirectoryDat64Source(string rootDir)
     {
@@ -62,6 +63,18 @@ public sealed class DirectoryDat64Source : IDat64Source, IDisposable
         string fileName = tableName.EndsWith(".datc64", StringComparison.OrdinalIgnoreCase)
             ? tableName
             : tableName + ".datc64";
+
+        if (File.Exists(_rootDir))
+        {
+            _archive ??= GgpkReader.Open(_rootDir);
+            if (_archive.TryReadFile($"Data/{fileName}", out bytes))
+            {
+                return true;
+            }
+
+            bytes = [];
+            return false;
+        }
 
         string looseDataPath = Path.Combine(_rootDir, "Data", fileName);
         if (File.Exists(looseDataPath))
@@ -77,11 +90,21 @@ public sealed class DirectoryDat64Source : IDat64Source, IDisposable
             return true;
         }
 
+        string ggpkPath = Path.Combine(_rootDir, "Content.ggpk");
+        if (File.Exists(ggpkPath))
+        {
+            _archive ??= GgpkReader.Open(ggpkPath);
+            if (_archive.TryReadFile($"Data/{fileName}", out bytes))
+            {
+                return true;
+            }
+        }
+
         string indexPath = Path.Combine(_rootDir, "Bundles2", "_.index.bin");
         if (File.Exists(indexPath))
         {
-            _bundles ??= Bundles2Reader.Open(_rootDir);
-            if (_bundles.TryReadFile($"Data/{fileName}", out bytes))
+            _archive ??= Bundles2Reader.Open(_rootDir);
+            if (_archive.TryReadFile($"Data/{fileName}", out bytes))
             {
                 return true;
             }
@@ -93,8 +116,8 @@ public sealed class DirectoryDat64Source : IDat64Source, IDisposable
 
     public void Dispose()
     {
-        _bundles?.Dispose();
-        _bundles = null;
+        _archive?.Dispose();
+        _archive = null;
     }
 }
 
@@ -156,6 +179,9 @@ public sealed record ContentRowMap
     public required IReadOnlyDictionary<string, ContentTableRowMap> Tables { get; init; }
     public required IReadOnlyList<GeneratedOverlayEntry> GeneratedOverlays { get; init; }
 
+    /// <summary>SHA-256 over the appended <c>WorldAreas</c> rows (<see cref="Dat64.AreaRowsDigest"/>); null without any.</summary>
+    public string? AreaRowsDigest { get; init; }
+
     public string ToJson() => JsonSerializer.Serialize(this, JsonOptions);
 
     public static ContentRowMap Parse(string json)
@@ -184,6 +210,7 @@ public sealed record DatPatchMergeResult(
 public static class DatPatchMerger
 {
     private const string RefPrefix = "$ref:";
+    private const string LookupPrefix = "$lookup:";
 
     private static readonly HashSet<string> UniqueHash32Tables = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -191,6 +218,7 @@ public static class DatPatchMerger
         "Words",
         "MtxTypes",
         "Mods",
+        "Tags",
     };
 
     private static readonly HashSet<string> ForbiddenStatsModifyColumns = new(StringComparer.OrdinalIgnoreCase)
@@ -214,8 +242,9 @@ public static class DatPatchMerger
 
         Dat64SchemaRegistry registry = schemaRegistry ?? Dat64SchemaRegistry.LoadDefault329();
 
-        // 1. Deterministic topological sort by Declared Depends + OrdinalIgnoreCase ModId tie-breaker.
-        List<DatPatchDocument> orderedMods = SortModsDeterministically(patches);
+        // 1. Deterministic topological sort by Declared Depends + OrdinalIgnoreCase ModId tie-breaker,
+        //    then expand declarative voiceLines into NPCTextAudio appends.
+        List<DatPatchDocument> orderedMods = [.. SortModsDeterministically(patches).Select(p => VoiceLineExpander.Expand(p, source, registry))];
 
         // 2. Policy & schema pre-validation across all mods before touching any bytes.
         var touchedTableNames = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -301,8 +330,9 @@ public static class DatPatchMerger
             LoadTableState(tableName, source, registry, tableStates);
         }
 
-        // Auxiliary read-only lookup cache for referenced tables (e.g., resolving CurrencyItems Id via BaseItemTypes).
+        // Auxiliary read-only lookup cache for referenced tables (e.g., resolving CurrencyItems Id via BaseItemTypes or $lookup:Table:Id).
         var auxReadTables = new Dictionary<string, Dat64Table>(StringComparer.OrdinalIgnoreCase);
+        var lookupContext = new LookupResolutionContext(source, registry, tableStates, auxReadTables);
 
         // 4. Pass 1 — Reserve row indices for all dead-stat allocations & all append entries (enables forward/mutual $ref).
         var reservedSymbols = new Dictionary<(string Table, string Key), ReservedRow>(TupleKeyComparer.Instance);
@@ -418,14 +448,14 @@ public static class DatPatchMerger
         }
 
         // 5. Pass 2a — Apply allocated dead stats on Stats.datc64 & stage Route A StatDescriptions overlays.
-        var statDescriptionBlocksByPath = new SortedDictionary<string, List<(string StockId, DeadStatDescriptionSpec Spec)>>(StringComparer.OrdinalIgnoreCase);
+        var statDescriptionBlocksByPath = new SortedDictionary<string, List<(IReadOnlyList<string> StatIds, DeadStatDescriptionSpec Spec)>>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var (mod, spec, rowIndex, stockId) in allocatedDeadSlots)
         {
             TableMergeState statsState = tableStates["Stats"];
             byte[] rowBytes = statsState.Patcher.CloneRow(rowIndex);
 
-            ApplyDeadStatNonIdOverrides(statsState, rowBytes, mod.ModId, spec, reservedSymbols);
+            ApplyDeadStatNonIdOverrides(statsState, rowBytes, mod.ModId, spec, reservedSymbols, lookupContext);
             statsState.Patcher.UpdateRow(rowIndex, rowBytes);
 
             statsState.RowMapEntries[spec.Key.Trim()] = new ContentRowMapEntry
@@ -437,18 +467,40 @@ public static class DatPatchMerger
 
             if (spec.Description is not null)
             {
-                string virtualPath = ResolveStatDescriptionOutputPath(mod.ModId, spec.OutputPath);
-                if (!statDescriptionBlocksByPath.TryGetValue(virtualPath, out var list))
+                var statIds = new List<string>(1 + spec.Description.AdditionalStats.Count) { stockId };
+                foreach (string extraRef in spec.Description.AdditionalStats)
                 {
-                    list = [];
-                    statDescriptionBlocksByPath[virtualPath] = list;
+                    statIds.Add(ResolveStatDescriptionStatId(extraRef, mod.ModId, $"allocateDeadStat '{spec.Key}'", reservedSymbols));
                 }
 
-                list.Add((stockId, spec.Description));
+                AddStatDescriptionBlock(statDescriptionBlocksByPath, ResolveStatDescriptionOutputPath(mod.ModId, spec.OutputPath), statIds, spec.Description);
+            }
+        }
+
+        // Also stage standalone single- and multi-stat StatDescriptions entries (e.g. \t2 <stat1> <stat2> min/max ranges).
+        foreach (DatPatchDocument mod in orderedMods)
+        {
+            foreach (MultiStatDescriptionSpec multiSpec in mod.StatDescriptions)
+            {
+                if (multiSpec is null || multiSpec.Stats.Count == 0 || multiSpec.Description is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Mod '{mod.ModId}' contains a statDescriptions entry with empty 'stats' or missing 'description'.");
+                }
+
+                var statIds = new List<string>(multiSpec.Stats.Count);
+                foreach (string rawStat in multiSpec.Stats)
+                {
+                    statIds.Add(ResolveStatDescriptionStatId(rawStat, mod.ModId, "statDescriptions", reservedSymbols));
+                }
+
+                AddStatDescriptionBlock(statDescriptionBlocksByPath, ResolveStatDescriptionOutputPath(mod.ModId, multiSpec.OutputPath), statIds, multiSpec.Description);
             }
         }
 
         // 6. Pass 2b — Apply in-place modify entries on existing stock rows.
+        // WorldAreas columns a modify changed, per stock row: an area cloned from that row carries them in its digest.
+        var modifiedAreaOffsets = new Dictionary<int, HashSet<int>>();
         foreach (DatPatchDocument mod in orderedMods)
         {
             foreach (string rawTableName in mod.Tables.Keys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase))
@@ -473,17 +525,40 @@ public static class DatPatchMerger
                     }
 
                     byte[] rowBytes = state.Patcher.CloneRow(targetRow);
-                    ApplyFields(
+                    string ctx = $"modify row {targetRow}";
+                    bool isStats = schema.Name.Equals("Stats", StringComparison.OrdinalIgnoreCase);
+                    var fieldOffsets = ApplyFields(
                         state,
                         rowBytes,
                         modEntry.Fields,
                         mod.ModId,
-                        entryContext: $"modify row {targetRow}",
+                        entryContext: ctx,
                         reservedSymbols,
-                        forbidStatsId: schema.Name.Equals("Stats", StringComparison.OrdinalIgnoreCase));
+                        lookupContext,
+                        forbidStatsId: isStats);
+
+                    var opOffsets = ApplyExplicitArrayOps(
+                        state,
+                        rowBytes,
+                        modEntry.ArrayOps,
+                        mod.ModId,
+                        entryContext: ctx,
+                        reservedSymbols,
+                        lookupContext,
+                        forbidStatsId: isStats);
 
                     state.Patcher.UpdateRow(targetRow, rowBytes);
                     state.ModifiedRows.Add(targetRow);
+                    if (schema.Name.Equals("WorldAreas", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (!modifiedAreaOffsets.TryGetValue(targetRow, out var modified))
+                        {
+                            modifiedAreaOffsets[targetRow] = modified = [];
+                        }
+
+                        modified.UnionWith(fieldOffsets);
+                        modified.UnionWith(opOffsets);
+                    }
                 }
             }
         }
@@ -491,10 +566,14 @@ public static class DatPatchMerger
         // 7. Pass 2c — Apply append entries in exact reserved order, deep-copying variable slices & auto-allocating hashes.
         // MtxTypes first: an appended MtxTypeGameSpecific row copies HASH32 from its MtxTypes row, which must exist by then.
         // OrderBy is stable, so each table still appends in its reserved order.
+        var areaRows = new List<AreaRow>();
         foreach (var (mod, state, entry, reservedRowIndex) in stagedAppends
                      .OrderBy(a => a.State.Schema.Name.Equals("MtxTypes", StringComparison.OrdinalIgnoreCase) ? 0 : 1))
         {
             byte[] rowBytes;
+            bool isArea = state.Schema.Name.Equals("WorldAreas", StringComparison.OrdinalIgnoreCase);
+            string copyOf = string.Empty;
+            int? areaTemplateRow = null;
             if (entry.CloneFromRow.HasValue || !string.IsNullOrWhiteSpace(entry.CloneFromId))
             {
                 int templateRow = ResolveExistingStockRow(
@@ -507,20 +586,38 @@ public static class DatPatchMerger
                     tableStates,
                     auxReadTables);
                 rowBytes = state.Patcher.CloneRowDeep(templateRow, state.Schema);
+                if (isArea)
+                {
+                    copyOf = state.StockTable.ReadString(templateRow, state.Schema.PrimaryIdColumn!.Offset);
+                    areaTemplateRow = templateRow;
+                }
             }
             else
             {
                 rowBytes = state.Patcher.CreateBlankRow(state.Schema);
             }
 
+            string ctx = $"append '{entry.Key}'";
             HashSet<int> explicitlyWrittenOffsets = ApplyFields(
                 state,
                 rowBytes,
                 entry.Fields,
                 mod.ModId,
-                entryContext: $"append '{entry.Key}'",
+                entryContext: ctx,
                 reservedSymbols,
+                lookupContext,
                 forbidStatsId: false);
+
+            HashSet<int> arrayOpOffsets = ApplyExplicitArrayOps(
+                state,
+                rowBytes,
+                entry.ArrayOps,
+                mod.ModId,
+                entryContext: ctx,
+                reservedSymbols,
+                lookupContext,
+                forbidStatsId: false);
+            explicitlyWrittenOffsets.UnionWith(arrayOpOffsets);
 
             // Auto-compute HASH32 when present and not explicitly provided.
             uint? computedHash32 = null;
@@ -608,6 +705,21 @@ public static class DatPatchMerger
                 Hash16 = computedHash16,
                 StockId = null,
             };
+
+            if (isArea)
+            {
+                if (areaTemplateRow is int template && modifiedAreaOffsets.TryGetValue(template, out var inherited))
+                {
+                    explicitlyWrittenOffsets.UnionWith(inherited);
+                }
+
+                areaRows.Add(new AreaRow(
+                    actualRowIndex,
+                    ReadPrimaryStringOrFallback(state, rowBytes, string.Empty),
+                    computedHash16 ?? 0,
+                    copyOf,
+                    AreaOverrideTexts(state, rowBytes, explicitlyWrittenOffsets)));
+            }
         }
 
         // 8. Finalize, round-trip verify, and run schema-wide zero-aliasing verification on every merged table.
@@ -654,7 +766,7 @@ public static class DatPatchMerger
 
         foreach (var (virtualPath, blocks) in statDescriptionBlocksByPath)
         {
-            byte[] overlayBytes = BuildStatDescriptionsOverlayBytes(blocks);
+            byte[] overlayBytes = BuildMultiStatDescriptionsOverlayBytes(blocks);
             generatedOverlays[virtualPath] = overlayBytes;
             overlayEntries.Add(new GeneratedOverlayEntry
             {
@@ -671,6 +783,7 @@ public static class DatPatchMerger
             Mods = orderedMods.Select(m => m.ModId).ToList(),
             Tables = rowMapTables,
             GeneratedOverlays = overlayEntries,
+            AreaRowsDigest = AreaRowsDigest.Compute(areaRows),
         };
         string rowMapJson = rowMap.ToJson();
 
@@ -685,18 +798,41 @@ public static class DatPatchMerger
 
     /// <summary>
     /// Generates UTF-16LE (with BOM <c>FF FE</c> and <c>CRLF</c> line endings) PoE 3.29 <c>Metadata/StatDescriptions/*.txt</c>
-    /// overlay bytes mapping custom display templates onto stock dead-slot <c>Stats[row].Id</c> identifiers.
+    /// overlay bytes mapping single-stat display templates onto stock dead-slot <c>Stats[row].Id</c> identifiers.
     /// </summary>
     public static byte[] BuildStatDescriptionsOverlayBytes(
         IReadOnlyList<(string StockId, DeadStatDescriptionSpec Spec)> blocks)
+    {
+        ArgumentNullException.ThrowIfNull(blocks);
+        var multi = new List<(IReadOnlyList<string> StatIds, DeadStatDescriptionSpec Spec)>(blocks.Count);
+        foreach (var (stockId, spec) in blocks)
+        {
+            multi.Add(([stockId], spec));
+        }
+
+        return BuildMultiStatDescriptionsOverlayBytes(multi);
+    }
+
+    /// <summary>
+    /// Generates UTF-16LE (with BOM <c>FF FE</c> and <c>CRLF</c> line endings) PoE 3.29 <c>Metadata/StatDescriptions/*.txt</c>
+    /// overlay bytes supporting both single-stat (<c>\t1 &lt;stat&gt;</c>) and multi-stat (<c>\t2 &lt;stat1&gt; &lt;stat2&gt;</c>)
+    /// min/max range templates.
+    /// </summary>
+    public static byte[] BuildMultiStatDescriptionsOverlayBytes(
+        IReadOnlyList<(IReadOnlyList<string> StatIds, DeadStatDescriptionSpec Spec)> blocks)
     {
         ArgumentNullException.ThrowIfNull(blocks);
 
         var sb = new StringBuilder();
         for (int b = 0; b < blocks.Count; b++)
         {
-            var (stockId, spec) = blocks[b];
-            IReadOnlyList<DeadStatDescriptionVariant> variants = ResolveDescriptionVariants(spec);
+            var (statIds, spec) = blocks[b];
+            if (statIds.Count == 0)
+            {
+                continue;
+            }
+
+            IReadOnlyList<DeadStatDescriptionVariant> variants = ResolveDescriptionVariants(spec, statIds.Count);
             if (variants.Count == 0)
             {
                 continue;
@@ -708,12 +844,19 @@ public static class DatPatchMerger
             }
 
             sb.Append("description\r\n");
-            sb.Append("\t1 ").Append(stockId).Append("\r\n");
+            sb.Append('\t').Append(statIds.Count.ToString(CultureInfo.InvariantCulture));
+            foreach (string statId in statIds)
+            {
+                sb.Append(' ').Append(statId);
+            }
+
+            sb.Append("\r\n");
             sb.Append('\t').Append(variants.Count.ToString(CultureInfo.InvariantCulture)).Append("\r\n");
 
+            string defaultCond = BuildDefaultCondition(statIds.Count);
             foreach (DeadStatDescriptionVariant variant in variants)
             {
-                string cond = string.IsNullOrWhiteSpace(variant.Condition) ? "#" : variant.Condition.Trim();
+                string cond = string.IsNullOrWhiteSpace(variant.Condition) ? defaultCond : variant.Condition.Trim();
                 string escapedText = variant.Text.Replace("\"", "\\\"", StringComparison.Ordinal);
                 sb.Append("\t\t").Append(cond).Append(" \"").Append(escapedText).Append('"');
                 foreach (string handler in variant.Handlers)
@@ -736,10 +879,61 @@ public static class DatPatchMerger
         return withBom;
     }
 
+    private static string BuildDefaultCondition(int statCount) =>
+        statCount <= 1 ? "#" : string.Join(' ', Enumerable.Repeat("#", statCount));
+
+    private static void AddStatDescriptionBlock(
+        SortedDictionary<string, List<(IReadOnlyList<string> StatIds, DeadStatDescriptionSpec Spec)>> blocksByPath,
+        string virtualPath,
+        IReadOnlyList<string> statIds,
+        DeadStatDescriptionSpec spec)
+    {
+        if (!blocksByPath.TryGetValue(virtualPath, out var list))
+        {
+            list = [];
+            blocksByPath[virtualPath] = list;
+        }
+
+        list.Add((statIds, spec));
+    }
+
+    private static string ResolveStatDescriptionStatId(
+        string rawStat,
+        string modId,
+        string context,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+    {
+        if (string.IsNullOrWhiteSpace(rawStat))
+        {
+            throw new InvalidOperationException($"Empty stat reference in mod '{modId}' ({context}).");
+        }
+
+        string trimmed = rawStat.Trim();
+        if (trimmed.StartsWith(RefPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!TryResolveSymbolicRef(trimmed, modId, context, reservedSymbols, out ReservedRow resolved))
+            {
+                throw new InvalidOperationException($"Failed to resolve stat reference '{trimmed}' in mod '{modId}' ({context}).");
+            }
+
+            if (!resolved.Table.Equals("Stats", StringComparison.OrdinalIgnoreCase) || string.IsNullOrWhiteSpace(resolved.StockId))
+            {
+                throw new InvalidOperationException(
+                    $"StatDescriptions reference '{trimmed}' in mod '{modId}' ({context}) must target an allocated 'Stats' dead slot.");
+            }
+
+            return resolved.StockId;
+        }
+
+        return trimmed;
+    }
+
     /// <summary>
     /// Verifies that no appended or modified row shares a non-empty variable-section offset on any
     /// <c>foreignrow[]</c> or <c>row[]</c> column with any other row in the table (preventing PoE 3.29's
-    /// in-place pointer resolution crash at <c>Game.patched.exe + 0x129838</c>).
+    /// in-place pointer resolution crash at <c>Game.patched.exe + 0x129838</c>), and that no appended row shares
+    /// any other array (<c>string[]</c>, <c>i32[]</c>, ...) with another row (a shared <c>WorldAreas.LoadingScreens</c>
+    /// crashes 3.29.3d on area entry).
     /// </summary>
     public static void VerifyNoPointerArrayAliasing(
         Dat64TableSchema schema,
@@ -750,17 +944,13 @@ public static class DatPatchMerger
         ArgumentNullException.ThrowIfNull(schema);
         ArgumentNullException.ThrowIfNull(table);
 
-        if (schema.PointerArrayColumns.Count == 0)
-        {
-            return;
-        }
-
-        var rowsToCheck = new HashSet<int>();
+        var appendedRows = new HashSet<int>();
         for (int r = stockRowCount; r < table.RowCount; r++)
         {
-            rowsToCheck.Add(r);
+            appendedRows.Add(r);
         }
 
+        var rowsToCheck = new HashSet<int>(appendedRows);
         if (modifiedRows is not null)
         {
             foreach (int r in modifiedRows)
@@ -774,8 +964,22 @@ public static class DatPatchMerger
             return;
         }
 
-        foreach (Dat64ColumnSchema col in schema.PointerArrayColumns)
+        foreach (Dat64ColumnSchema col in schema.VariableSectionColumns)
         {
+            if (!col.IsArray)
+            {
+                continue;
+            }
+
+            // Appended rows must own every array (a WorldAreas row sharing its template's string[] LoadingScreens crashed
+            // 3.29.3d on area entry). Modified rows keep their stock offsets, so only pointer arrays are checked for them.
+            bool pointerArray = col.IsForeignRowArray || col.IsRowArray;
+            HashSet<int> checkedRows = pointerArray ? rowsToCheck : appendedRows;
+            if (checkedRows.Count == 0)
+            {
+                continue;
+            }
+
             // Map every non-empty variable-section offset across ALL rows to detect any collision against checked rows.
             var offsetOwners = new Dictionary<ulong, int>();
             for (int r = 0; r < table.RowCount; r++)
@@ -789,11 +993,13 @@ public static class DatPatchMerger
                 ulong varOffset = table.ReadUInt64(r, col.Offset + 8);
                 if (offsetOwners.TryGetValue(varOffset, out int priorRow))
                 {
-                    if (rowsToCheck.Contains(r) || rowsToCheck.Contains(priorRow))
+                    if (checkedRows.Contains(r) || checkedRows.Contains(priorRow))
                     {
                         throw new InvalidDataException(
                             $"{schema.Name}[{r}].{col.Name} (offset {col.Offset}) aliases row {priorRow} variable offset 0x{varOffset:X}; " +
-                            "in-place pointer array resolution would crash PoE 3.29.");
+                            (col.Type is Dat64ColumnType.ForeignRow or Dat64ColumnType.Row
+                                ? "in-place pointer array resolution would crash PoE 3.29."
+                                : "an appended row must own every array."));
                     }
                 }
                 else
@@ -1033,7 +1239,8 @@ public static class DatPatchMerger
         Span<byte> rowBytes,
         string modId,
         DeadStatAllocationSpec spec,
-        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
     {
         if (spec.IsPublic.HasValue)
         {
@@ -1072,6 +1279,7 @@ public static class DatPatchMerger
                 modId,
                 entryContext: $"allocateDeadStat '{spec.Key}'",
                 reservedSymbols,
+                lookupContext,
                 forbidStatsId: true);
         }
     }
@@ -1084,6 +1292,57 @@ public static class DatPatchMerger
         }
     }
 
+    // Read merged cells so aliases, row references, array operations and template edits all reflect
+    // the final values. Variable-section offsets are allocator details and must never enter the digest.
+    private static Dictionary<string, string> AreaOverrideTexts(
+        TableMergeState state, ReadOnlySpan<byte> rowBytes, HashSet<int> writtenOffsets)
+    {
+        var texts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var col in state.Schema.Columns)
+        {
+            if (!writtenOffsets.Contains(col.Offset) || !AreaRowsDigest.IsOverride(col.Name))
+            {
+                continue;
+            }
+
+            ReadOnlySpan<byte> cell = rowBytes.Slice(col.Offset, col.Size);
+            if (col.IsArray)
+            {
+                // All array types in the 3.29 WorldAreas schema. Opaque arrays can only be cleared.
+                texts[col.Name] = col.Type switch
+                {
+                    Dat64ColumnType.String => JsonSerializer.Serialize(state.Patcher.ReadStringArrayFromRow(rowBytes, col.Offset)),
+                    Dat64ColumnType.Row => JsonSerializer.Serialize(state.Patcher.ReadRowArrayFromRow(rowBytes, col.Offset)),
+                    Dat64ColumnType.ForeignRow => JsonSerializer.Serialize(state.Patcher.ReadForeignRowArrayFromRow(rowBytes, col.Offset)),
+                    Dat64ColumnType.I32 => JsonSerializer.Serialize(state.Patcher.ReadInt32ArrayFromRow(rowBytes, col.Offset)),
+                    Dat64ColumnType.Array => "[]",
+                    _ => Convert.ToHexStringLower(state.Patcher.ReadRawArrayFromRow(rowBytes, col.Offset, col.ElementSize).RawBytes),
+                };
+                continue;
+            }
+
+            texts[col.Name] = col.Type switch
+            {
+                Dat64ColumnType.Bool => AreaRowsDigest.Text(cell[0] != 0),
+                Dat64ColumnType.I8 => AreaRowsDigest.Text((long)(sbyte)cell[0]),
+                Dat64ColumnType.U8 => AreaRowsDigest.Text((ulong)cell[0]),
+                Dat64ColumnType.I16 => AreaRowsDigest.Text((long)System.Buffers.Binary.BinaryPrimitives.ReadInt16LittleEndian(cell)),
+                Dat64ColumnType.U16 => AreaRowsDigest.Text((ulong)System.Buffers.Binary.BinaryPrimitives.ReadUInt16LittleEndian(cell)),
+                Dat64ColumnType.I32 => AreaRowsDigest.Text((long)System.Buffers.Binary.BinaryPrimitives.ReadInt32LittleEndian(cell)),
+                Dat64ColumnType.U32 => AreaRowsDigest.Text((ulong)System.Buffers.Binary.BinaryPrimitives.ReadUInt32LittleEndian(cell)),
+                Dat64ColumnType.I64 => AreaRowsDigest.Text(System.Buffers.Binary.BinaryPrimitives.ReadInt64LittleEndian(cell)),
+                Dat64ColumnType.U64 => AreaRowsDigest.Text(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(cell)),
+                Dat64ColumnType.F32 => AreaRowsDigest.Text(System.Buffers.Binary.BinaryPrimitives.ReadSingleLittleEndian(cell)),
+                Dat64ColumnType.F64 => AreaRowsDigest.Text(System.Buffers.Binary.BinaryPrimitives.ReadDoubleLittleEndian(cell)),
+                Dat64ColumnType.String => AreaRowsDigest.Text(state.Patcher.ReadStringAtOffset(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(cell))),
+                Dat64ColumnType.Row or Dat64ColumnType.ForeignRow => AreaRowsDigest.Text(System.Buffers.Binary.BinaryPrimitives.ReadUInt64LittleEndian(cell)),
+                _ => Convert.ToHexStringLower(cell),
+            };
+        }
+
+        return texts;
+    }
+
     private static HashSet<int> ApplyFields(
         TableMergeState state,
         Span<byte> rowBytes,
@@ -1091,6 +1350,7 @@ public static class DatPatchMerger
         string modId,
         string entryContext,
         Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext,
         bool forbidStatsId)
     {
         var writtenOffsets = new HashSet<int>();
@@ -1110,7 +1370,55 @@ public static class DatPatchMerger
                     "Stock Stats[row].Id and HASH32 MUST remain intact to preserve LocalExile's Stat.Checksum.");
             }
 
-            WriteFieldValue(state, rowBytes, col, value, modId, entryContext, reservedSymbols);
+            WriteFieldValue(state, rowBytes, col, value, modId, entryContext, reservedSymbols, lookupContext);
+            writtenOffsets.Add(col.Offset);
+        }
+
+        return writtenOffsets;
+    }
+
+    private static HashSet<int> ApplyExplicitArrayOps(
+        TableMergeState state,
+        Span<byte> rowBytes,
+        IReadOnlyDictionary<string, DatArrayOperation> arrayOps,
+        string modId,
+        string entryContext,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext,
+        bool forbidStatsId)
+    {
+        var writtenOffsets = new HashSet<int>();
+        if (arrayOps.Count == 0)
+        {
+            return writtenOffsets;
+        }
+
+        foreach (var (fieldKey, op) in arrayOps)
+        {
+            if (op is null || !op.HasOperations)
+            {
+                continue;
+            }
+
+            if (!state.Schema.TryResolveColumn(fieldKey, out Dat64ColumnSchema? col) || col is null)
+            {
+                throw new InvalidOperationException(
+                    $"Unknown column '{fieldKey}' in arrayOps on table '{state.Schema.Name}' in mod '{modId}' ({entryContext}).");
+            }
+
+            if (forbidStatsId && (ForbiddenStatsModifyColumns.Contains(col.Name) || col.Offset == 0))
+            {
+                throw new InvalidOperationException(
+                    $"Mod '{modId}' attempted to modify protected Stats.{col.Name} ({entryContext}).");
+            }
+
+            if (!col.IsArray || col.IsOpaqueArray)
+            {
+                throw new InvalidOperationException(
+                    $"Column '{state.Schema.Name}.{col.Name}' in mod '{modId}' ({entryContext}) is not a typed array column and cannot accept array operations.");
+            }
+
+            ApplyArrayOperation(state, rowBytes, col, op, modId, entryContext, reservedSymbols, lookupContext);
             writtenOffsets.Add(col.Offset);
         }
 
@@ -1124,7 +1432,8 @@ public static class DatPatchMerger
         JsonElement value,
         string modId,
         string entryContext,
-        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
     {
         if (col.IsOpaqueArray)
         {
@@ -1146,10 +1455,29 @@ public static class DatPatchMerger
                 return;
             }
 
+            if (value.ValueKind == JsonValueKind.Object)
+            {
+                if (!DatArrayOperation.TryParseFromJsonObject(value, out DatArrayOperation? inlineOp, out string? parseErr) ||
+                    parseErr is not null || inlineOp is null)
+                {
+                    throw new InvalidOperationException(
+                        $"Invalid array operation object on '{state.Schema.Name}.{col.Name}' in mod '{modId}' ({entryContext}): {parseErr ?? "expected appendItems/removeItems/setIndex"}.");
+                }
+
+                ApplyArrayOperation(state, rowBytes, col, inlineOp, modId, entryContext, reservedSymbols, lookupContext);
+                return;
+            }
+
             if (value.ValueKind != JsonValueKind.Array)
             {
                 throw new InvalidOperationException(
-                    $"Column '{state.Schema.Name}.{col.Name}' expects a JSON array in mod '{modId}' ({entryContext}), got {value.ValueKind}.");
+                    $"Column '{state.Schema.Name}.{col.Name}' expects a JSON array, array operation object, or null in mod '{modId}' ({entryContext}), got {value.ValueKind}.");
+            }
+
+            if (col.IsInterval)
+            {
+                WriteIntervalArray(state, rowBytes, col, value, modId, entryContext, reservedSymbols, lookupContext);
+                return;
             }
 
             switch (col.Type)
@@ -1159,7 +1487,7 @@ public static class DatPatchMerger
                     var items = new List<ulong>(value.GetArrayLength());
                     foreach (JsonElement el in value.EnumerateArray())
                     {
-                        items.Add(ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols) ?? Dat64Table.NullForeignRow);
+                        items.Add(ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols, lookupContext) ?? Dat64Table.NullForeignRow);
                     }
 
                     state.Patcher.SetForeignRowArray(rowBytes, col.Offset, items.ToArray());
@@ -1170,7 +1498,7 @@ public static class DatPatchMerger
                     var items = new List<ulong>(value.GetArrayLength());
                     foreach (JsonElement el in value.EnumerateArray())
                     {
-                        items.Add(ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols) ?? Dat64Table.NullForeignRow);
+                        items.Add(ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols, lookupContext) ?? Dat64Table.NullForeignRow);
                     }
 
                     state.Patcher.SetRowArray(rowBytes, col.Offset, items.ToArray());
@@ -1187,15 +1515,103 @@ public static class DatPatchMerger
                     state.Patcher.SetStringArray(rowBytes, col.Offset, items);
                     return;
                 }
+                case Dat64ColumnType.Bool:
+                {
+                    var items = new List<bool>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(RequireBool(el, state.Schema.Name, col.Name, modId, entryContext));
+                    }
+
+                    state.Patcher.SetBoolArray(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.I8:
+                {
+                    var items = new List<sbyte>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(checked((sbyte)ResolveInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                    }
+
+                    state.Patcher.SetSByteArray(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.U8:
+                {
+                    var items = new List<byte>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(checked((byte)ResolveUInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                    }
+
+                    state.Patcher.SetByteArray(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.I16:
+                {
+                    var items = new List<short>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(checked((short)ResolveInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                    }
+
+                    state.Patcher.SetInt16Array(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.U16:
+                {
+                    var items = new List<ushort>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(checked((ushort)ResolveUInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                    }
+
+                    state.Patcher.SetUInt16Array(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
                 case Dat64ColumnType.I32:
                 {
                     var items = new List<int>(value.GetArrayLength());
                     foreach (JsonElement el in value.EnumerateArray())
                     {
-                        items.Add(ResolveInt32(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols));
+                        items.Add(ResolveInt32(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
                     }
 
                     state.Patcher.SetInt32Array(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.U32:
+                {
+                    var items = new List<uint>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(checked((uint)ResolveUInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                    }
+
+                    state.Patcher.SetUInt32Array(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.I64:
+                {
+                    var items = new List<long>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(ResolveInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
+                    }
+
+                    state.Patcher.SetInt64Array(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
+                case Dat64ColumnType.U64:
+                {
+                    var items = new List<ulong>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(ResolveUInt64(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
+                    }
+
+                    state.Patcher.SetUInt64Array(rowBytes, col.Offset, items.ToArray());
                     return;
                 }
                 case Dat64ColumnType.EnumRow:
@@ -1205,7 +1621,7 @@ public static class DatPatchMerger
                     {
                         items.Add(el.ValueKind == JsonValueKind.Null
                             ? Dat64Table.NullEnumRow
-                            : unchecked((uint)ResolveInt32(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols)));
+                            : unchecked((uint)ResolveInt32(el, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
                     }
 
                     state.Patcher.SetEnumRowArray(rowBytes, col.Offset, items.ToArray());
@@ -1222,62 +1638,481 @@ public static class DatPatchMerger
                     state.Patcher.SetSingleArray(rowBytes, col.Offset, items.ToArray());
                     return;
                 }
+                case Dat64ColumnType.F64:
+                {
+                    var items = new List<double>(value.GetArrayLength());
+                    foreach (JsonElement el in value.EnumerateArray())
+                    {
+                        items.Add(RequireDouble(el, state.Schema.Name, col.Name, modId, entryContext));
+                    }
+
+                    state.Patcher.SetDoubleArray(rowBytes, col.Offset, items.ToArray());
+                    return;
+                }
                 default:
                     throw new InvalidOperationException(
                         $"Unsupported array element type '{col.Type}' for '{state.Schema.Name}.{col.Name}'.");
             }
         }
 
+        if (col.IsInterval)
+        {
+            (JsonElement minEl, JsonElement maxEl) = ExtractIntervalPair(value, state.Schema.Name, col.Name, modId, entryContext);
+            WriteScalarAtOffset(state, rowBytes, col, col.Offset, minEl, modId, entryContext, reservedSymbols, lookupContext);
+            WriteScalarAtOffset(state, rowBytes, col, col.Offset + col.ElementSize, maxEl, modId, entryContext, reservedSymbols, lookupContext);
+            return;
+        }
+
+        WriteScalarAtOffset(state, rowBytes, col, col.Offset, value, modId, entryContext, reservedSymbols, lookupContext);
+    }
+
+    private static void WriteScalarAtOffset(
+        TableMergeState state,
+        Span<byte> targetBuffer,
+        Dat64ColumnSchema col,
+        int byteOffset,
+        JsonElement value,
+        string modId,
+        string entryContext,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
+    {
         switch (col.Type)
         {
             case Dat64ColumnType.Bool:
-                Dat64TablePatcher.WriteBool(rowBytes, col.Offset, RequireBool(value, state.Schema.Name, col.Name, modId, entryContext));
+                Dat64TablePatcher.WriteBool(targetBuffer, byteOffset, RequireBool(value, state.Schema.Name, col.Name, modId, entryContext));
+                break;
+            case Dat64ColumnType.I8:
+                Dat64TablePatcher.WriteSByte(targetBuffer, byteOffset, checked((sbyte)ResolveInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                break;
+            case Dat64ColumnType.U8:
+                Dat64TablePatcher.WriteByte(targetBuffer, byteOffset, checked((byte)ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
                 break;
             case Dat64ColumnType.I16:
-                Dat64TablePatcher.WriteInt16(rowBytes, col.Offset, checked((short)ResolveInt32(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols)));
+                Dat64TablePatcher.WriteInt16(targetBuffer, byteOffset, checked((short)ResolveInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
                 break;
             case Dat64ColumnType.U16:
-                Dat64TablePatcher.WriteUInt16(rowBytes, col.Offset, checked((ushort)ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols)));
+                Dat64TablePatcher.WriteUInt16(targetBuffer, byteOffset, checked((ushort)ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
                 break;
             case Dat64ColumnType.I32:
-                Dat64TablePatcher.WriteInt32(rowBytes, col.Offset, ResolveInt32(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols));
+                Dat64TablePatcher.WriteInt32(targetBuffer, byteOffset, ResolveInt32(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
                 break;
             case Dat64ColumnType.U32:
-                Dat64TablePatcher.WriteUInt32(rowBytes, col.Offset, checked((uint)ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols)));
+                Dat64TablePatcher.WriteUInt32(targetBuffer, byteOffset, checked((uint)ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext)));
+                break;
+            case Dat64ColumnType.I64:
+                Dat64TablePatcher.WriteInt64(targetBuffer, byteOffset, ResolveInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
+                break;
+            case Dat64ColumnType.U64:
+                Dat64TablePatcher.WriteUInt64(targetBuffer, byteOffset, ResolveUInt64(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
                 break;
             case Dat64ColumnType.F32:
-                Dat64TablePatcher.WriteSingle(rowBytes, col.Offset, RequireSingle(value, state.Schema.Name, col.Name, modId, entryContext));
+                Dat64TablePatcher.WriteSingle(targetBuffer, byteOffset, RequireSingle(value, state.Schema.Name, col.Name, modId, entryContext));
+                break;
+            case Dat64ColumnType.F64:
+                Dat64TablePatcher.WriteDouble(targetBuffer, byteOffset, RequireDouble(value, state.Schema.Name, col.Name, modId, entryContext));
                 break;
             case Dat64ColumnType.String:
             {
                 string str = value.ValueKind == JsonValueKind.Null
                     ? string.Empty
                     : RequireString(value, state.Schema.Name, col.Name, modId, entryContext);
-                state.Patcher.SetStringFresh(rowBytes, col.Offset, str);
+                state.Patcher.SetStringFresh(targetBuffer, byteOffset, str);
                 break;
             }
             case Dat64ColumnType.ForeignRow:
             {
-                ulong? target = ResolveRowReferenceOrNull(value, col, modId, entryContext, reservedSymbols);
-                Dat64TablePatcher.WriteForeignRow(rowBytes, col.Offset, target);
+                ulong? target = ResolveRowReferenceOrNull(value, col, modId, entryContext, reservedSymbols, lookupContext);
+                Dat64TablePatcher.WriteForeignRow(targetBuffer, byteOffset, target);
                 break;
             }
             case Dat64ColumnType.Row:
             {
-                ulong? target = ResolveRowReferenceOrNull(value, col, modId, entryContext, reservedSymbols);
-                Dat64TablePatcher.WriteRow(rowBytes, col.Offset, target);
+                ulong? target = ResolveRowReferenceOrNull(value, col, modId, entryContext, reservedSymbols, lookupContext);
+                Dat64TablePatcher.WriteRow(targetBuffer, byteOffset, target);
                 break;
             }
             case Dat64ColumnType.EnumRow:
             {
                 uint? enumVal = value.ValueKind == JsonValueKind.Null
                     ? null
-                    : unchecked((uint)ResolveInt32(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols));
-                Dat64TablePatcher.WriteEnumRow(rowBytes, col.Offset, enumVal);
+                    : unchecked((uint)ResolveInt32(value, state.Schema.Name, col.Name, modId, entryContext, reservedSymbols, lookupContext));
+                Dat64TablePatcher.WriteEnumRow(targetBuffer, byteOffset, enumVal);
                 break;
             }
             default:
                 throw new InvalidOperationException($"Unsupported scalar type '{col.Type}' for '{state.Schema.Name}.{col.Name}'.");
+        }
+    }
+
+    private static (JsonElement Min, JsonElement Max) ExtractIntervalPair(
+        JsonElement value,
+        string tableName,
+        string colName,
+        string modId,
+        string entryContext)
+    {
+        if (value.ValueKind == JsonValueKind.Array)
+        {
+            if (value.GetArrayLength() != 2)
+            {
+                throw new InvalidOperationException(
+                    $"Interval column '{tableName}.{colName}' in mod '{modId}' ({entryContext}) requires a 2-element [min, max] array, got {value.GetArrayLength()} element(s).");
+            }
+
+            return (value[0], value[1]);
+        }
+
+        if (value.ValueKind == JsonValueKind.Object)
+        {
+            JsonElement minEl = default;
+            JsonElement maxEl = default;
+            bool hasMin = false;
+            bool hasMax = false;
+            foreach (JsonProperty p in value.EnumerateObject())
+            {
+                if (p.Name.Equals("min", StringComparison.OrdinalIgnoreCase))
+                {
+                    minEl = p.Value;
+                    hasMin = true;
+                }
+                else if (p.Name.Equals("max", StringComparison.OrdinalIgnoreCase))
+                {
+                    maxEl = p.Value;
+                    hasMax = true;
+                }
+            }
+
+            if (hasMin && hasMax)
+            {
+                return (minEl, maxEl);
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Interval column '{tableName}.{colName}' in mod '{modId}' ({entryContext}) requires a 2-element [min, max] array or {{ \"min\": ..., \"max\": ... }} object, got '{value}'.");
+    }
+
+    private static void WriteIntervalArray(
+        TableMergeState state,
+        Span<byte> rowBytes,
+        Dat64ColumnSchema col,
+        JsonElement arrayEl,
+        string modId,
+        string entryContext,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
+    {
+        int count = arrayEl.GetArrayLength();
+        if (count == 0)
+        {
+            state.Patcher.SetEmptyArrayHeader(rowBytes, col.Offset);
+            return;
+        }
+
+        int pairSize = col.ElementSize * 2;
+        byte[] raw = new byte[checked(count * pairSize)];
+        for (int i = 0; i < count; i++)
+        {
+            (JsonElement minEl, JsonElement maxEl) = ExtractIntervalPair(arrayEl[i], state.Schema.Name, col.Name, modId, entryContext);
+            Span<byte> slot = raw.AsSpan(i * pairSize, pairSize);
+            WriteScalarAtOffset(state, slot, col, 0, minEl, modId, entryContext, reservedSymbols, lookupContext);
+            WriteScalarAtOffset(state, slot, col, col.ElementSize, maxEl, modId, entryContext, reservedSymbols, lookupContext);
+        }
+
+        state.Patcher.SetRawArray(rowBytes, col.Offset, raw, (ulong)count);
+    }
+
+    private static void ApplyArrayOperation(
+        TableMergeState state,
+        Span<byte> rowBytes,
+        Dat64ColumnSchema col,
+        DatArrayOperation op,
+        string modId,
+        string entryContext,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
+    {
+        static List<T> ApplyTyped<T>(
+            T[] existing,
+            DatArrayOperation arrayOp,
+            Func<JsonElement, T> convert,
+            IEqualityComparer<T>? comparer,
+            string tableName,
+            string colName,
+            string mod,
+            string ctx)
+        {
+            var list = new List<T>(existing);
+            IEqualityComparer<T> cmp = comparer ?? EqualityComparer<T>.Default;
+
+            if (arrayOp.RemoveItems.Count > 0)
+            {
+                var toRemove = new List<T>(arrayOp.RemoveItems.Count);
+                foreach (JsonElement el in arrayOp.RemoveItems)
+                {
+                    toRemove.Add(convert(el));
+                }
+
+                list.RemoveAll(item => toRemove.Any(rem => cmp.Equals(item, rem)));
+            }
+
+            if (arrayOp.SetIndex.Count > 0)
+            {
+                foreach (var (index, el) in arrayOp.SetIndex.OrderBy(kv => kv.Key))
+                {
+                    if ((uint)index >= (uint)list.Count)
+                    {
+                        throw new InvalidOperationException(
+                            $"Array operation setIndex[{index}] out of range (array length={list.Count}) on '{tableName}.{colName}' in mod '{mod}' ({ctx}).");
+                    }
+
+                    list[index] = convert(el);
+                }
+            }
+
+            if (arrayOp.AppendItems.Count > 0)
+            {
+                foreach (JsonElement el in arrayOp.AppendItems)
+                {
+                    list.Add(convert(el));
+                }
+            }
+
+            return list;
+        }
+
+        string tName = state.Schema.Name;
+        if (col.IsInterval)
+        {
+            if (col.Type == Dat64ColumnType.String)
+            {
+                string[] existingFlat = state.Patcher.ReadStringArrayFromRow(rowBytes, col.Offset, multiplier: 2);
+                int pairCount = existingFlat.Length / 2;
+                var existingPairs = new (string Min, string Max)[pairCount];
+                for (int i = 0; i < pairCount; i++)
+                {
+                    existingPairs[i] = (existingFlat[i * 2], existingFlat[(i * 2) + 1]);
+                }
+
+                List<(string Min, string Max)> updatedPairs = ApplyTyped(
+                    existingPairs,
+                    op,
+                    el =>
+                    {
+                        (JsonElement minEl, JsonElement maxEl) = ExtractIntervalPair(el, tName, col.Name, modId, entryContext);
+                        string minS = minEl.ValueKind == JsonValueKind.Null ? string.Empty : RequireString(minEl, tName, col.Name, modId, entryContext);
+                        string maxS = maxEl.ValueKind == JsonValueKind.Null ? string.Empty : RequireString(maxEl, tName, col.Name, modId, entryContext);
+                        return (minS, maxS);
+                    },
+                    null,
+                    tName,
+                    col.Name,
+                    modId,
+                    entryContext);
+
+                var flatOut = new List<string>(updatedPairs.Count * 2);
+                foreach (var (minS, maxS) in updatedPairs)
+                {
+                    flatOut.Add(minS);
+                    flatOut.Add(maxS);
+                }
+
+                state.Patcher.SetStringIntervalArray(rowBytes, col.Offset, flatOut);
+                return;
+            }
+
+            int pairSize = col.ElementSize * 2;
+            (ulong existingCount, byte[] existingRaw) = state.Patcher.ReadRawArrayFromRow(rowBytes, col.Offset, pairSize);
+            int existingIntCount = checked((int)existingCount);
+            byte[][] existingItems = new byte[existingIntCount][];
+            for (int i = 0; i < existingIntCount; i++)
+            {
+                existingItems[i] = existingRaw.AsSpan(i * pairSize, pairSize).ToArray();
+            }
+
+            List<byte[]> updatedItems = ApplyTyped(
+                existingItems,
+                op,
+                el =>
+                {
+                    (JsonElement minEl, JsonElement maxEl) = ExtractIntervalPair(el, tName, col.Name, modId, entryContext);
+                    byte[] slot = new byte[pairSize];
+                    WriteScalarAtOffset(state, slot, col, 0, minEl, modId, entryContext, reservedSymbols, lookupContext);
+                    WriteScalarAtOffset(state, slot, col, col.ElementSize, maxEl, modId, entryContext, reservedSymbols, lookupContext);
+                    return slot;
+                },
+                ByteArraySequenceComparer.Instance,
+                tName,
+                col.Name,
+                modId,
+                entryContext);
+
+            byte[] packedOut = new byte[checked(updatedItems.Count * pairSize)];
+            for (int i = 0; i < updatedItems.Count; i++)
+            {
+                Buffer.BlockCopy(updatedItems[i], 0, packedOut, i * pairSize, pairSize);
+            }
+
+            state.Patcher.SetRawArray(rowBytes, col.Offset, packedOut, (ulong)updatedItems.Count);
+            return;
+        }
+
+        switch (col.Type)
+        {
+            case Dat64ColumnType.ForeignRow:
+            {
+                List<ulong> updated = ApplyTyped(
+                    state.Patcher.ReadForeignRowArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols, lookupContext) ?? Dat64Table.NullForeignRow,
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetForeignRowArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.Row:
+            {
+                List<ulong> updated = ApplyTyped(
+                    state.Patcher.ReadRowArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => ResolveRowReferenceOrNull(el, col, modId, entryContext, reservedSymbols, lookupContext) ?? Dat64Table.NullForeignRow,
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetRowArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.String:
+            {
+                List<string> updated = ApplyTyped(
+                    state.Patcher.ReadStringArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => el.ValueKind == JsonValueKind.Null ? string.Empty : RequireString(el, tName, col.Name, modId, entryContext),
+                    StringComparer.Ordinal, tName, col.Name, modId, entryContext);
+                state.Patcher.SetStringArray(rowBytes, col.Offset, updated);
+                break;
+            }
+            case Dat64ColumnType.Bool:
+            {
+                List<bool> updated = ApplyTyped(
+                    state.Patcher.ReadBoolArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => RequireBool(el, tName, col.Name, modId, entryContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetBoolArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.I8:
+            {
+                List<sbyte> updated = ApplyTyped(
+                    state.Patcher.ReadSByteArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => checked((sbyte)ResolveInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetSByteArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.U8:
+            {
+                List<byte> updated = ApplyTyped(
+                    state.Patcher.ReadByteArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => checked((byte)ResolveUInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetByteArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.I16:
+            {
+                List<short> updated = ApplyTyped(
+                    state.Patcher.ReadInt16ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => checked((short)ResolveInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetInt16Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.U16:
+            {
+                List<ushort> updated = ApplyTyped(
+                    state.Patcher.ReadUInt16ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => checked((ushort)ResolveUInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetUInt16Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.I32:
+            {
+                List<int> updated = ApplyTyped(
+                    state.Patcher.ReadInt32ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => ResolveInt32(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetInt32Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.U32:
+            {
+                List<uint> updated = ApplyTyped(
+                    state.Patcher.ReadUInt32ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => checked((uint)ResolveUInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetUInt32Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.I64:
+            {
+                List<long> updated = ApplyTyped(
+                    state.Patcher.ReadInt64ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => ResolveInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetInt64Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.U64:
+            {
+                List<ulong> updated = ApplyTyped(
+                    state.Patcher.ReadUInt64ArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => ResolveUInt64(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetUInt64Array(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.EnumRow:
+            {
+                List<uint> updated = ApplyTyped(
+                    state.Patcher.ReadEnumRowArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => el.ValueKind == JsonValueKind.Null ? Dat64Table.NullEnumRow : unchecked((uint)ResolveInt32(el, tName, col.Name, modId, entryContext, reservedSymbols, lookupContext)),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetEnumRowArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.F32:
+            {
+                List<float> updated = ApplyTyped(
+                    state.Patcher.ReadSingleArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => RequireSingle(el, tName, col.Name, modId, entryContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetSingleArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            case Dat64ColumnType.F64:
+            {
+                List<double> updated = ApplyTyped(
+                    state.Patcher.ReadDoubleArrayFromRow(rowBytes, col.Offset),
+                    op,
+                    el => RequireDouble(el, tName, col.Name, modId, entryContext),
+                    null, tName, col.Name, modId, entryContext);
+                state.Patcher.SetDoubleArray(rowBytes, col.Offset, updated.ToArray());
+                break;
+            }
+            default:
+                throw new InvalidOperationException(
+                    $"Array operations are not supported for element type '{col.Type}' on '{tName}.{col.Name}'.");
         }
     }
 
@@ -1286,7 +2121,8 @@ public static class DatPatchMerger
         Dat64ColumnSchema col,
         string modId,
         string entryContext,
-        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
     {
         if (element.ValueKind == JsonValueKind.Null)
         {
@@ -1313,10 +2149,15 @@ public static class DatPatchMerger
 
                 return (ulong)resolved.RowIndex;
             }
+
+            if (TryResolveStockLookup(s, col.ReferenceTable, modId, $"{col.Name} ({entryContext})", lookupContext, out int lookupRow))
+            {
+                return (ulong)lookupRow;
+            }
         }
 
         throw new InvalidOperationException(
-            $"Column '{col.Name}' expects null, a non-negative integer row index, or a '$ref:TableName:EntryKey' reference in mod '{modId}' ({entryContext}), got '{element}'.");
+            $"Column '{col.Name}' expects null, a non-negative integer row index, '$ref:TableName:EntryKey', or '$lookup:TableName:RowId' in mod '{modId}' ({entryContext}), got '{element}'.");
     }
 
     private static bool TryResolveSymbolicRef(
@@ -1352,17 +2193,69 @@ public static class DatPatchMerger
         return true;
     }
 
+    private static bool TryResolveStockLookup(
+        string raw,
+        string? expectedReferenceTable,
+        string modId,
+        string context,
+        LookupResolutionContext lookupContext,
+        out int resolvedRowIndex)
+    {
+        if (!raw.StartsWith(LookupPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            resolvedRowIndex = -1;
+            return false;
+        }
+
+        string remainder = raw[LookupPrefix.Length..];
+        int sep = remainder.IndexOf(':', StringComparison.Ordinal);
+        if (sep <= 0 || sep + 1 >= remainder.Length)
+        {
+            throw new InvalidOperationException(
+                $"Malformed stock lookup '{raw}' in mod '{modId}' ({context}). Expected '$lookup:TableName:RowId'.");
+        }
+
+        string targetTable = remainder[..sep].Trim();
+        string targetRowId = remainder[(sep + 1)..].Trim();
+        if (string.IsNullOrWhiteSpace(targetTable) || string.IsNullOrWhiteSpace(targetRowId))
+        {
+            throw new InvalidOperationException(
+                $"Malformed stock lookup '{raw}' in mod '{modId}' ({context}). Expected '$lookup:TableName:RowId'.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedReferenceTable) &&
+            !expectedReferenceTable.Equals(targetTable, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidOperationException(
+                $"Cross-table $lookup type mismatch in mod '{modId}' ({context}): column references table '{expectedReferenceTable}', but '{raw}' targets '{targetTable}'.");
+        }
+
+        resolvedRowIndex = lookupContext.ResolveStockRowById(targetTable, targetRowId, modId, context);
+        return true;
+    }
+
     private static int ResolveInt32(
         JsonElement el,
         string tableName,
         string colName,
         string modId,
         string ctx,
-        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext) =>
+        checked((int)ResolveInt64(el, tableName, colName, modId, ctx, reservedSymbols, lookupContext));
+
+    private static long ResolveInt64(
+        JsonElement el,
+        string tableName,
+        string colName,
+        string modId,
+        string ctx,
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
     {
         if (el.ValueKind == JsonValueKind.Number)
         {
-            return el.GetInt32();
+            return el.GetInt64();
         }
 
         if (el.ValueKind == JsonValueKind.String)
@@ -1373,9 +2266,14 @@ public static class DatPatchMerger
                 return resolved.RowIndex;
             }
 
+            if (TryResolveStockLookup(s, expectedReferenceTable: null, modId, $"{tableName}.{colName} ({ctx})", lookupContext, out int lookupRow))
+            {
+                return lookupRow;
+            }
+
             if (TryParseHexOrInt64(s, out long parsed))
             {
-                return checked((int)parsed);
+                return parsed;
             }
         }
 
@@ -1389,7 +2287,8 @@ public static class DatPatchMerger
         string colName,
         string modId,
         string ctx,
-        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols)
+        Dictionary<(string Table, string Key), ReservedRow> reservedSymbols,
+        LookupResolutionContext lookupContext)
     {
         if (el.ValueKind == JsonValueKind.Number)
         {
@@ -1402,6 +2301,11 @@ public static class DatPatchMerger
             if (TryResolveSymbolicRef(s, modId, $"{tableName}.{colName} ({ctx})", reservedSymbols, out ReservedRow resolved))
             {
                 return (ulong)resolved.RowIndex;
+            }
+
+            if (TryResolveStockLookup(s, expectedReferenceTable: null, modId, $"{tableName}.{colName} ({ctx})", lookupContext, out int lookupRow))
+            {
+                return (ulong)lookupRow;
             }
 
             if (TryParseHexOrUInt64(s, out ulong parsed))
@@ -1448,6 +2352,12 @@ public static class DatPatchMerger
     {
         if (el.ValueKind == JsonValueKind.Number) return el.GetSingle();
         throw new InvalidOperationException($"Column '{tableName}.{colName}' expects a float in mod '{modId}' ({ctx}), got '{el}'.");
+    }
+
+    private static double RequireDouble(JsonElement el, string tableName, string colName, string modId, string ctx)
+    {
+        if (el.ValueKind == JsonValueKind.Number) return el.GetDouble();
+        throw new InvalidOperationException($"Column '{tableName}.{colName}' expects a double in mod '{modId}' ({ctx}), got '{el}'.");
     }
 
     private static string RequireString(JsonElement el, string tableName, string colName, string modId, string ctx)
@@ -1577,7 +2487,7 @@ public static class DatPatchMerger
         }
     }
 
-    private static IReadOnlyList<DeadStatDescriptionVariant> ResolveDescriptionVariants(DeadStatDescriptionSpec spec)
+    private static IReadOnlyList<DeadStatDescriptionVariant> ResolveDescriptionVariants(DeadStatDescriptionSpec spec, int statCount)
     {
         if (spec.Variants.Count > 0)
         {
@@ -1590,7 +2500,7 @@ public static class DatPatchMerger
             [
                 new DeadStatDescriptionVariant
                 {
-                    Condition = string.IsNullOrWhiteSpace(spec.Condition) ? "#" : spec.Condition,
+                    Condition = string.IsNullOrWhiteSpace(spec.Condition) ? BuildDefaultCondition(statCount) : spec.Condition,
                     Text = spec.Template,
                     Handlers = spec.Handlers,
                 },
@@ -1684,6 +2594,85 @@ public static class DatPatchMerger
     }
 
     private sealed record ReservedRow(string ModId, string Table, string Key, int RowIndex, string? StockId);
+
+    private sealed class LookupResolutionContext(
+        IDat64Source source,
+        Dat64SchemaRegistry registry,
+        Dictionary<string, TableMergeState> loadedStates,
+        Dictionary<string, Dat64Table> auxReadTables)
+    {
+        private readonly Dictionary<string, Dictionary<string, int>> _cachedIdMaps = new(StringComparer.OrdinalIgnoreCase);
+
+        public int ResolveStockRowById(string tableName, string rowId, string modId, string context)
+        {
+            Dat64TableSchema schema = registry.GetRequiredTable(tableName);
+            string canonical = schema.Name;
+
+            if (loadedStates.TryGetValue(canonical, out TableMergeState? loadedState) &&
+                loadedState.StockRowByPrimaryId.TryGetValue(rowId, out int loadedRow))
+            {
+                return loadedRow;
+            }
+
+            Dat64Table? table = TryGetReadOnlyStockTable(canonical, source, loadedStates, auxReadTables);
+            if (table is null)
+            {
+                throw new FileNotFoundException(
+                    $"Stock lookup '$lookup:{tableName}:{rowId}' in mod '{modId}' ({context}) failed: stock table 'Data/{canonical}.datc64' was not found.",
+                    $"Data/{canonical}.datc64");
+            }
+
+            if (schema.PrimaryIdColumn is { } idCol)
+            {
+                if (!_cachedIdMaps.TryGetValue(canonical, out Dictionary<string, int>? map))
+                {
+                    map = new Dictionary<string, int>(table.RowCount, StringComparer.OrdinalIgnoreCase);
+                    for (int r = 0; r < table.RowCount; r++)
+                    {
+                        string id = table.ReadString(r, idCol.Offset);
+                        if (!string.IsNullOrEmpty(id))
+                        {
+                            map.TryAdd(id, r);
+                        }
+                    }
+
+                    _cachedIdMaps[canonical] = map;
+                }
+
+                if (map.TryGetValue(rowId, out int found))
+                {
+                    return found;
+                }
+            }
+
+            // Fallback for join tables whose unique key is a foreignrow to a table with a primary string Id.
+            Dat64ColumnSchema? uniqueFk = schema.UniqueColumns.FirstOrDefault(c =>
+                !c.IsArray && c.Type == Dat64ColumnType.ForeignRow && !string.IsNullOrWhiteSpace(c.ReferenceTable));
+            if (uniqueFk is not null &&
+                registry.TryGetTable(uniqueFk.ReferenceTable!, out Dat64TableSchema? refSchema) &&
+                refSchema?.PrimaryIdColumn is { } refIdCol)
+            {
+                Dat64Table? refTable = TryGetReadOnlyStockTable(refSchema.Name, source, loadedStates, auxReadTables);
+                if (refTable is not null)
+                {
+                    int refRow = refTable.FindRowByString(refIdCol.Offset, rowId, StringComparison.OrdinalIgnoreCase);
+                    if (refRow >= 0)
+                    {
+                        for (int r = 0; r < table.RowCount; r++)
+                        {
+                            if (table.ReadForeignRow(r, uniqueFk.Offset) == (ulong)refRow)
+                            {
+                                return r;
+                            }
+                        }
+                    }
+                }
+            }
+
+            throw new InvalidOperationException(
+                $"Unresolved stock lookup '$lookup:{tableName}:{rowId}' in mod '{modId}' ({context}): no stock row with id '{rowId}' exists in '{canonical}'.");
+        }
+    }
 
     private sealed class TupleKeyComparer : IEqualityComparer<(string Table, string Key)>
     {
@@ -1785,6 +2774,25 @@ public static class DatPatchMerger
 
                 UsedUniqueForeignKeys[uniqCol.Offset] = set;
             }
+        }
+    }
+
+    private sealed class ByteArraySequenceComparer : IEqualityComparer<byte[]>
+    {
+        public static readonly ByteArraySequenceComparer Instance = new();
+
+        public bool Equals(byte[]? x, byte[]? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null) return false;
+            return x.AsSpan().SequenceEqual(y);
+        }
+
+        public int GetHashCode(byte[] obj)
+        {
+            var hc = new HashCode();
+            hc.AddBytes(obj);
+            return hc.ToHashCode();
         }
     }
 }

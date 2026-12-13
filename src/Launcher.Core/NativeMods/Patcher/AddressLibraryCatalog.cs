@@ -1,3 +1,4 @@
+using System.Buffers.Binary;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -51,8 +52,22 @@ public sealed class ClientBuildRecord
     [JsonPropertyName("steamIndexSha256")]
     public string? SteamIndexSha256 { get; init; }
 
+    [JsonPropertyName("peTimeDateStamp")]
+    public string? PeTimeDateStamp { get; init; }
+
+    [JsonPropertyName("appGlobalRva")]
+    public string? AppGlobalRva { get; init; }
+
     [JsonPropertyName("source")]
     public string Source { get; init; } = "";
+
+    public uint? PeTimeDateStampValue => string.IsNullOrWhiteSpace(PeTimeDateStamp)
+        ? null
+        : checked((uint)HexParsers.ParseHexUInt64(PeTimeDateStamp));
+
+    public ulong? AppGlobalRvaValue => string.IsNullOrWhiteSpace(AppGlobalRva)
+        ? null
+        : HexParsers.ParseHexUInt64(AppGlobalRva);
 }
 
 public sealed class AddressSymbolRecord
@@ -189,9 +204,11 @@ public sealed class AddressLibraryCatalog
         ReadCommentHandling = JsonCommentHandling.Skip,
     };
 
+    private readonly List<AddressLibraryDocument> _documents = [];
     private readonly Dictionary<string, AddressLibraryDocument> _byVersion = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, AddressLibraryDocument> _byBuildNumber = [];
 
-    public IReadOnlyCollection<AddressLibraryDocument> Documents => _byVersion.Values;
+    public IReadOnlyCollection<AddressLibraryDocument> Documents => _documents;
 
     public static AddressLibraryCatalog LoadFromDirectory(string directoryPath)
     {
@@ -199,7 +216,8 @@ public sealed class AddressLibraryCatalog
             throw new DirectoryNotFoundException($"Address library directory not found: {directoryPath}");
 
         var catalog = new AddressLibraryCatalog();
-        foreach (var file in Directory.EnumerateFiles(directoryPath, "*.json", SearchOption.TopDirectoryOnly))
+        foreach (var file in Directory.EnumerateFiles(directoryPath, "*.json", SearchOption.TopDirectoryOnly)
+            .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
         {
             if (file.EndsWith(".schema.json", StringComparison.OrdinalIgnoreCase))
                 continue;
@@ -211,10 +229,16 @@ public sealed class AddressLibraryCatalog
             if (doc.SchemaVersion != 1)
                 throw new InvalidDataException($"Unsupported address library schemaVersion {doc.SchemaVersion} in {file}");
 
-            catalog._byVersion[doc.GameVersion] = doc;
+            catalog._documents.Add(doc);
+            if (string.Equals(Path.GetFileName(file), $"{doc.GameVersion}.json", StringComparison.OrdinalIgnoreCase)
+                || !catalog._byVersion.ContainsKey(doc.GameVersion))
+                catalog._byVersion[doc.GameVersion] = doc;
+
+            foreach (var build in doc.Builds)
+                catalog._byBuildNumber[build.BuildNumber] = doc;
         }
 
-        if (catalog._byVersion.Count == 0)
+        if (catalog._documents.Count == 0)
             throw new InvalidDataException($"No address library JSON files found in: {directoryPath}");
 
         return catalog;
@@ -254,9 +278,12 @@ public sealed class AddressLibraryCatalog
     public AddressLibraryDocument? GetByGameVersion(string gameVersion) =>
         _byVersion.TryGetValue(gameVersion, out var doc) ? doc : null;
 
+    public AddressLibraryDocument? GetByBuildNumber(int buildNumber) =>
+        _byBuildNumber.TryGetValue(buildNumber, out var doc) ? doc : null;
+
     public (AddressLibraryDocument Document, ClientBuildRecord Build)? MatchExecutableSha256(string sha256Hex)
     {
-        foreach (var doc in _byVersion.Values)
+        foreach (var doc in _documents)
         {
             foreach (var build in doc.Builds)
             {
@@ -275,43 +302,61 @@ public sealed class AddressLibraryCatalog
     /// </summary>
     public AddressLibraryDocument? MatchByVerifiedCodeSignatures(Pe32PlusImage image)
     {
-        if (image.ImageBase != 0x140000000UL)
+        if (image.ImageBase != 0x140000000UL || image.TimeDateStamp == 0)
             return null;
 
-        // Require all core anchor signatures to match to avoid false positives.
-        string[] anchors =
+        // Require all core anchor signatures to match, plus per-build PE TimeDateStamp and
+        // network.app_global_ref RIP-relative target RVA from the same build record,
+        // so patched 3.29.3c executables are never misclassified as 3.29.3d (shared .text code).
+        (string Name, bool Required)[] anchors =
         [
-            "frame.state_stack_pass_a_hook",
-            "network.app_global_ref",
-            "ui.control_load",
-            "files.text_stream_open",
-            "allocator.alloc",
-            "runtime.wstring_assign",
+            ("frame.state_stack_pass_a", true),
+            ("frame.state_stack_pass_a_hook", true),
+            ("network.app_global_ref", true),
+            ("ui.control_load", false),
+            ("files.text_stream_open", false),
+            ("allocator.alloc", false),
+            ("runtime.wstring_assign", false),
         ];
 
-        foreach (var version in new[] { "3.29.3d", "3.29.3c" })
+        foreach (var doc in _documents)
         {
-            if (!_byVersion.TryGetValue(version, out var doc))
-                continue;
 
-            int matched = 0;
-            int required = 0;
-            foreach (var anchorName in anchors)
+            bool anchorsMatch = true;
+            ulong decodedAppGlobalRva = 0;
+
+            foreach (var (anchorName, required) in anchors)
             {
                 var sym = doc.Symbols.FirstOrDefault(s => s.Name == anchorName);
                 if (sym?.RvaValue is null || string.IsNullOrWhiteSpace(sym.ExpectedBytes))
-                    continue;
-
-                required++;
-                int byteLen = sym.ExpectedBytes.Length / 2;
-                if (!image.TryRvaToFileOffset((uint)sym.RvaValue.Value, byteLen, out int fileOffset))
+                {
+                    if (!required)
+                        continue;
+                    anchorsMatch = false;
                     break;
+                }
 
-                if (HexParsers.MatchesPattern(image.RawBytes.AsSpan(fileOffset, byteLen), sym.ExpectedBytes))
-                    matched++;
+                int byteLen = sym.ExpectedBytes.Length / 2;
+                if (!image.TryRvaToFileOffset((uint)sym.RvaValue.Value, byteLen, out int fileOffset)
+                    || !HexParsers.MatchesPattern(image.RawBytes.AsSpan(fileOffset, byteLen), sym.ExpectedBytes))
+                {
+                    anchorsMatch = false;
+                    break;
+                }
+                if (anchorName == "network.app_global_ref" && byteLen >= 7)
+                {
+                    int disp32 = BinaryPrimitives.ReadInt32LittleEndian(image.RawBytes.AsSpan(fileOffset + 3, 4));
+                    long target = (long)(sym.RvaValue.Value + 7UL) + disp32;
+                    if (target > 0)
+                        decodedAppGlobalRva = (ulong)target;
+                }
             }
 
-            if (required >= 2 && matched == required)
+            if (!anchorsMatch || decodedAppGlobalRva == 0)
+                continue;
+
+            if (doc.Builds.Any(build => build.PeTimeDateStampValue == image.TimeDateStamp
+                && build.AppGlobalRvaValue == decodedAppGlobalRva))
                 return doc;
         }
 

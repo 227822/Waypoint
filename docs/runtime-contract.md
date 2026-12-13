@@ -404,13 +404,13 @@ the game client is running, and refuse linked `Client` folders.
   persists `.extender-state.json`, and rebuilds `.merged-cache/` when stale. Automatic downgrades are never performed; offline
   failures, missing releases, or conflicting multi-mod ranges surface clear diagnostics (blocking required-mod install/enable
   and warning at launch preflight).
-- Dual-side mods declaring `nativeClient` in `mod.json` are validated before install (`.ui` linter, closed `Stats`/`ItemClasses`
-  rejection, SHA-256 verification, cross-mod conflict check, explicit `rawAccess` opt-in confirmation). Server files install
+- Dual-side mods declaring `nativeClient` in `mod.json` are validated before install (LECE 1.7.0 `.ui` linter, closed `Stats`/`ItemClasses`
+  rejection, `spritePatches`/`textPatches`/VFX checks, SHA-256 verification, cross-mod conflict check, explicit `rawAccess` opt-in confirmation). Server files install
   through `ModBridge.ps1 InstallMod` into `Mods/Binaries/<id>/`; client payloads deploy atomically into `Client/Mods/<id>/`
   (keeping `Client/` self-contained and refusing linked `Client` folders) with `.nativemods-ledger.json` and
-  `.client-mod-state.json`; `Client/Mods/.merged-cache/` + `content-row-map.json` rebuild
-  atomically from enabled `datPatches` mods on install, enable/disable and uninstall (requiring Steam `Bundles2/` or extracted
-  `Client/Data/*.datc64`). `Client/Mods/.merged-cache.inputs` records what the cache was built from (the enabled patches, the
+  `.client-mod-state.json`; `Client/Mods/.merged-cache/` (`content-row-map.json`, merged `.datc64` tables, `art/uiimages1.txt`,
+  and text patches) rebuilds atomically from enabled `datPatches`, `spritePatches`, and `textPatches` mods on install,
+  enable/disable and uninstall (requiring Steam `Bundles2/` or extracted client files). `Client/Mods/.merged-cache.inputs` records what the cache was built from (the enabled patches, the
   client build, the merger); a cache that does not match is stale and a failed rebuild removes it. An opted-in launch whose
   enabled `datPatches` mods cannot be built (for example on a standalone `Content.ggpk`) still starts, with a warning. `ModBridge.ps1 UninstallMod` moves any
   `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` alongside the server folder (skipping linked `Client` folders); Waypoint does the same

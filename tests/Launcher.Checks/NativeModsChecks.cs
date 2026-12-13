@@ -5,6 +5,7 @@ using System.Text;
 using Launcher.Core;
 using Launcher.Core.NativeMods;
 using LocalExile.Client.AssetPipeline.Dat64;
+using LocalExile.Client.AssetPipeline.Text;
 using LocalExile.Client.Patcher;
 using LocalExile.Client.Waypoint;
 
@@ -208,7 +209,7 @@ static class NativeModsChecks
         File.WriteAllText(Path.Combine(pkgDir, "garden.dll"), "server-dll-fixture");
         File.WriteAllText(Path.Combine(pkgDir, "garden.Client.dll"), "client-dll-fixture");
         File.WriteAllText(Path.Combine(pkgDir, "client", "Metadata", "UI", "Mods", "garden", "Panel.ui"),
-            "\n<DEFINITIONS>\nbegin Frame\n    id = \"garden_root\";\nend\n");
+            "\r\n<DEFINITIONS>\r\nbegin Frame\r\n    id = garden_root;\r\nend\r\n");
         File.WriteAllText(Path.Combine(pkgDir, "client", "garden.datpatch.json"), """
         {
           "schemaVersion": 1,
@@ -249,11 +250,11 @@ static class NativeModsChecks
         string stockDataDir = Path.Combine(clientDir, "Data");
         Directory.CreateDirectory(stockDataDir);
         Dat64SchemaRegistry schemaReg = Dat64SchemaRegistry.LoadDefault329();
-        check(Dat64SchemaRegistry.AppendableRegistryTables.Count == 22
-            && DualModPackageValidator.AppendableRegistryTables.Count == 22
+        check(Dat64SchemaRegistry.AppendableRegistryTables.Count == 36
+            && DualModPackageValidator.AppendableRegistryTables.Count == 36
             && Dat64SchemaRegistry.AppendableRegistryTables.SetEquals(DualModPackageValidator.AppendableRegistryTables)
             && Dat64SchemaRegistry.AppendableRegistryTables.All(t => schemaReg.TryGetTable(t, out _)),
-            "All 22 appendable NativeMods 1.2.0 tables match across validator and embedded Dat64SchemaRegistry");
+            "All 36 appendable LECE 1.7.0 tables match across validator and embedded Dat64SchemaRegistry");
         Dat64TableSchema csSchema = schemaReg.Tables["ClientStrings"];
         File.WriteAllBytes(Path.Combine(stockDataDir, "ClientStrings.datc64"), BuildSingleRowDatc64(csSchema));
 
@@ -441,6 +442,9 @@ static class NativeModsChecks
             """) == 0x1234ABCDu,
             "An appended MtxTypeGameSpecific row gets the HASH32 of the stock MtxTypes row it points at");
 
+        // 5b. LECE 1.7.0 UiLayoutLinter 3.29.3d scanner properties (draw_mode / normal_image) + spritePatches .merged-cache
+        RunLece170UiAndSpriteChecks(nmRoot, check);
+
         // 6. LECE SDK SemVer range evaluation, release selection, and automatic LECE update pipeline
         await RunSdkAutoUpdateChecksAsync(nmRoot, check);
 
@@ -461,7 +465,7 @@ static class NativeModsChecks
         Directory.CreateDirectory(Path.Combine(srcMod, "client-assets", "Metadata", "UI", "Mods", "LootTools"));
         File.WriteAllText(Path.Combine(srcMod, "Client", "LootTools.Client.csproj"), "<Project Sdk=\"Microsoft.NET.Sdk\" />");
         File.WriteAllText(Path.Combine(srcMod, "client-assets", "Metadata", "UI", "Mods", "LootTools", "Panel.ui"),
-            "\n<DEFINITIONS>\nbegin Frame\n    id = \"loottools_root\";\nend\n");
+            "\r\n<DEFINITIONS>\r\nbegin Frame\r\n    id = loottools_root;\r\nend\r\n");
         const string optionalManifest = """
         {
           "id": "loottools",
@@ -879,5 +883,98 @@ static class NativeModsChecks
         Encoding.ASCII.GetBytes("ExitProcess\0").CopyTo(buf, raw + 0x82);
 
         return buf;
+    }
+
+    static void RunLece170UiAndSpriteChecks(string nmRoot, Action<bool, string> check)
+    {
+        // Valid PoE 3.29.3d Button properties (draw_mode, normal_image, hover_image, pressed_image) pass UI013
+        const string validButtonUi = "// test\r\n<DEFINITIONS>\r\nbegin Frame\r\n  id = root;\r\n  size = 100, 50;\r\n  begin Button\r\n    id = ok;\r\n    location = 0, 0;\r\n    size = 100, 50;\r\n    draw_mode = DrawModeStretched;\r\n    normal_image = \"Art/2DArt/UIImages/Common/ButtonCloseNormal\";\r\n    hover_image = \"Art/2DArt/UIImages/Common/ButtonCloseHover\";\r\n    pressed_image = \"Art/2DArt/UIImages/Common/ButtonCloseDown\";\r\n  end\r\nend\r\n";
+        var validDiags = UiLayoutLinter.Lint(validButtonUi, "Metadata/UI/Mods/test/Button.ui");
+        check(!validDiags.Any(d => d.Severity == DiagnosticSeverity.Error),
+            "LECE 1.7.0 UiLayoutLinter accepts PoE 3.29.3d Button draw_mode and normal_image properties");
+
+        // Unknown 3.29.3d properties (such as border_colour) still fail with UI013
+        const string badPropUi = "// test\r\n<DEFINITIONS>\r\nbegin Frame\r\n  id = root;\r\n  border_colour = rgb(255, 0, 0);\r\nend\r\n";
+        var badDiags = UiLayoutLinter.Lint(badPropUi, "Metadata/UI/Mods/test/Bad.ui");
+        check(badDiags.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code == "UI013"),
+            "LECE 1.7.0 UiLayoutLinter still rejects unknown stock properties (border_colour) with UI013");
+
+        // spritePatches mod deploys and builds Client/Mods/.merged-cache/art/uiimages1.txt, toggles, and cleans up
+        string spriteRoot = Path.Combine(nmRoot, "sprite-checkout");
+        string spriteClient = Path.Combine(spriteRoot, "Client");
+        string spriteArtDir = Path.Combine(spriteClient, "Art");
+        Directory.CreateDirectory(spriteArtDir);
+        Directory.CreateDirectory(Path.Combine(spriteRoot, "Mods", "Binaries"));
+
+        byte[] stockSprites = SpriteSheetMerger.EncodeNoBomUtf16LeCrlf([
+            new SpriteSheetEntry("Art/2DArt/UIImages/Common/StockIcon", "Art/Textures/Interface/2D/2DArt/UIImages/Common/Stock.dds", 1, 1, 32, 32)
+        ]);
+        File.WriteAllBytes(Path.Combine(spriteArtDir, "UIImages1.txt"), stockSprites);
+
+        string spritePkg = Path.Combine(nmRoot, "sprite-pkg");
+        string spriteAssets = Path.Combine(spritePkg, "client-assets");
+        Directory.CreateDirectory(Path.Combine(spriteAssets, "Art", "Textures", "Interface", "2D", "2DArt", "UIImages", "Mods", "SpriteMod"));
+        Directory.CreateDirectory(Path.Combine(spriteAssets, "Metadata", "UI", "Mods", "SpriteMod"));
+        File.WriteAllBytes(Path.Combine(spritePkg, "spritemod.dll"), [0x4D, 0x5A, 0x90, 0x00]);
+        File.WriteAllBytes(Path.Combine(spritePkg, "spritemod.Client.dll"), [0x4D, 0x5A, 0x90, 0x00]);
+        File.WriteAllBytes(Path.Combine(spriteAssets, "Art", "Textures", "Interface", "2D", "2DArt", "UIImages", "Mods", "SpriteMod", "Icon.dds"), [0x44, 0x44, 0x53, 0x20]);
+        File.WriteAllBytes(Path.Combine(spriteAssets, "Metadata", "UI", "Mods", "SpriteMod", "Panel.ui"),
+            Encoding.Unicode.GetPreamble().Concat(Encoding.Unicode.GetBytes(validButtonUi)).ToArray());
+        File.WriteAllText(Path.Combine(spritePkg, "mod.json"), """
+        {
+          "id": "spritemod",
+          "name": "Sprite Mod",
+          "version": "1.0.0",
+          "compatibleClientVersions": ["0.8.0-beta"],
+          "nativeClient": {
+            "required": false,
+            "sdkVersionRange": ">=1.7.0 <2.0.0",
+            "assembly": "spritemod.Client.dll",
+            "payloadDir": "client-assets",
+            "overlays": ["Metadata/UI/Mods/SpriteMod/Panel.ui"],
+            "spritePatches": [
+              {
+                "name": "Art/2DArt/UIImages/InGame/SpriteModIcon",
+                "texture": "Art/Textures/Interface/2D/2DArt/UIImages/Mods/SpriteMod/Icon.dds",
+                "x1": 1, "y1": 1, "x2": 64, "y2": 64
+              }
+            ]
+          }
+        }
+        """);
+
+        var audit = NativeModsClientStore.AuditPackage(spritePkg, spriteRoot);
+        check(audit.Succeeded,
+            "SpritePatches dual-side mod with Button draw_mode/normal_image passes Waypoint audit"
+            + (audit.Succeeded ? "" : $" ({audit.FailureReason}; {string.Join("; ", audit.Validation.Errors.Select(e => $"{e.Code}:{e.Message}"))})"));
+
+        ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: true);
+        var deployed = NativeModsClientStore.DeployClientHalf(spritePkg, spriteRoot, enableOverride: true);
+        string mergedUiImages = Path.Combine(WaypointModInstaller.GetMergedCacheDirectory(spriteRoot), "art", "uiimages1.txt");
+        bool mergedSpritesOk = deployed.Succeeded
+            && deployed.MergedCache is { Rebuilt: true, Digest.Length: > 0 }
+            && File.Exists(mergedUiImages)
+            && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot);
+        if (mergedSpritesOk)
+        {
+            var entries = SpriteSheetMerger.Parse(File.ReadAllBytes(mergedUiImages));
+            mergedSpritesOk = entries.Any(e => e.Name == "Art/2DArt/UIImages/Common/StockIcon")
+                && entries.Any(e => e.Name == "Art/2DArt/UIImages/InGame/SpriteModIcon");
+        }
+        check(mergedSpritesOk, "Deploying a spritePatches mod merges stock + mod sprites into Client/Mods/.merged-cache/art/uiimages1.txt");
+
+        ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: false);
+        var off = NativeModsClientStore.OnModEnabledChanged(spriteRoot, "spritemod", enabled: false);
+        check(off is { Removed: true } && !File.Exists(mergedUiImages) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
+            "Disabling a spritePatches mod removes Client/Mods/.merged-cache/art/uiimages1.txt");
+
+        ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: true);
+        var on = NativeModsClientStore.OnModEnabledChanged(spriteRoot, "spritemod", enabled: true);
+        check(on is { Rebuilt: true } && File.Exists(mergedUiImages) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
+            "Re-enabling a spritePatches mod rebuilds Client/Mods/.merged-cache/art/uiimages1.txt");
+
+        var un = NativeModsClientStore.OnModUninstalled(spriteRoot, "spritemod");
+        check(un is { Removed: true } && !File.Exists(mergedUiImages),
+            "Uninstalling a spritePatches mod cleans Client/Mods/.merged-cache/");
     }
 }

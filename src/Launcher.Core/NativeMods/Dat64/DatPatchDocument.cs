@@ -45,6 +45,17 @@ public sealed record DatPatchDocument
     /// </summary>
     public IReadOnlyList<DeadStatAllocationSpec> AllocateDeadStat { get; init; } = [];
 
+    /// <summary>
+    /// Standalone single- or multi-stat <c>Metadata/StatDescriptions/*.txt</c> blocks (e.g. <c>\t2 &lt;stat1&gt; &lt;stat2&gt;</c>
+    /// min/max damage ranges) referencing allocated dead stats via <c>$ref:Stats:&lt;key&gt;</c> or stock <c>Stats.Id</c> names.
+    /// </summary>
+    public IReadOnlyList<MultiStatDescriptionSpec> StatDescriptions { get; init; } = [];
+
+    /// <summary>
+    /// New NPC voice lines, expanded at merge time into <c>NPCTextAudio</c> append entries (see <see cref="VoiceLineSpec"/>).
+    /// </summary>
+    public IReadOnlyList<VoiceLineSpec> VoiceLines { get; init; } = [];
+
     public static DatPatchDocument Parse(string json)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(json);
@@ -108,10 +119,18 @@ public sealed record DatAppendEntry
 
     /// <summary>
     /// Field overrides keyed by schema column name (e.g. <c>"Name"</c>, <c>"__col18"</c>) or byte offset (<c>"@137"</c> / <c>"offset:137"</c>).
-    /// Values may use symbolic cross-table references <c>"$ref:TableName:EntryKey"</c> on row/foreignrow/array fields.
+    /// Values may use symbolic cross-table references <c>"$ref:TableName:EntryKey"</c>, stock ID lookups
+    /// <c>"$lookup:TableName:RowId"</c>, or inline array operation objects (<c>appendItems</c>/<c>removeItems</c>/<c>setIndex</c>).
     /// </summary>
     public IReadOnlyDictionary<string, JsonElement> Fields { get; init; } =
         new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Optional explicit incremental array operations (<c>appendItems</c>, <c>removeItems</c>, <c>setIndex</c>)
+    /// applied to typed array columns without replacing the entire array.
+    /// </summary>
+    public IReadOnlyDictionary<string, DatArrayOperation> ArrayOps { get; init; } =
+        new Dictionary<string, DatArrayOperation>(StringComparer.OrdinalIgnoreCase);
 }
 
 /// <summary>
@@ -128,6 +147,141 @@ public sealed record DatModifyEntry
     /// <summary>Field updates keyed by schema column name or byte offset (<c>"@offset"</c>).</summary>
     public IReadOnlyDictionary<string, JsonElement> Fields { get; init; } =
         new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Optional incremental array operations (<c>appendItems</c>, <c>removeItems</c>, <c>setIndex</c>)
+    /// applied to existing array columns on the target stock row.
+    /// </summary>
+    public IReadOnlyDictionary<string, DatArrayOperation> ArrayOps { get; init; } =
+        new Dictionary<string, DatArrayOperation>(StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// Incremental mutation operations on a <c>.datc64</c> array column so mods can add, remove, or update
+/// individual elements without overwriting the entire array.
+/// Applied in deterministic order: <see cref="RemoveItems"/>, then <see cref="SetIndex"/>, then <see cref="AppendItems"/>.
+/// </summary>
+public sealed record DatArrayOperation
+{
+    /// <summary>Items to append to the end of the array (supports <c>$ref:</c> and <c>$lookup:</c>).</summary>
+    public IReadOnlyList<JsonElement> AppendItems { get; init; } = [];
+
+    /// <summary>Items to remove by resolved value (supports <c>$ref:</c> and <c>$lookup:</c>).</summary>
+    public IReadOnlyList<JsonElement> RemoveItems { get; init; } = [];
+
+    /// <summary>Zero-based element index replacements (<c>{ "0": value }</c>).</summary>
+    public IReadOnlyDictionary<int, JsonElement> SetIndex { get; init; } = new Dictionary<int, JsonElement>();
+
+    /// <summary>Returns <see langword="true"/> when at least one operation is specified.</summary>
+    [JsonIgnore]
+    public bool HasOperations => AppendItems.Count > 0 || RemoveItems.Count > 0 || SetIndex.Count > 0;
+
+    /// <summary>
+    /// Attempts to parse an inline JSON object inside <c>fields</c> as a <see cref="DatArrayOperation"/>
+    /// (recognizing <c>appendItems</c>, <c>removeItems</c>, and <c>setIndex</c>).
+    /// </summary>
+    public static bool TryParseFromJsonObject(JsonElement obj, out DatArrayOperation? operation, out string? error)
+    {
+        operation = null;
+        error = null;
+        if (obj.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        var append = new List<JsonElement>();
+        var remove = new List<JsonElement>();
+        var setIdx = new Dictionary<int, JsonElement>();
+        bool sawAnyOpProp = false;
+
+        foreach (JsonProperty prop in obj.EnumerateObject())
+        {
+            if (prop.Name.Equals("appendItems", StringComparison.OrdinalIgnoreCase))
+            {
+                sawAnyOpProp = true;
+                if (prop.Value.ValueKind != JsonValueKind.Array)
+                {
+                    error = "'appendItems' must be a JSON array.";
+                    return true;
+                }
+
+                foreach (JsonElement el in prop.Value.EnumerateArray())
+                {
+                    append.Add(el.Clone());
+                }
+            }
+            else if (prop.Name.Equals("removeItems", StringComparison.OrdinalIgnoreCase))
+            {
+                sawAnyOpProp = true;
+                if (prop.Value.ValueKind != JsonValueKind.Array)
+                {
+                    error = "'removeItems' must be a JSON array.";
+                    return true;
+                }
+
+                foreach (JsonElement el in prop.Value.EnumerateArray())
+                {
+                    remove.Add(el.Clone());
+                }
+            }
+            else if (prop.Name.Equals("setIndex", StringComparison.OrdinalIgnoreCase))
+            {
+                sawAnyOpProp = true;
+                if (prop.Value.ValueKind == JsonValueKind.Object)
+                {
+                    foreach (JsonProperty idxProp in prop.Value.EnumerateObject())
+                    {
+                        if (!int.TryParse(idxProp.Name, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out int idx) || idx < 0)
+                        {
+                            error = $"'setIndex' key '{idxProp.Name}' must be a non-negative integer index.";
+                            return true;
+                        }
+
+                        setIdx[idx] = idxProp.Value.Clone();
+                    }
+                }
+                else if (prop.Value.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (JsonElement item in prop.Value.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object ||
+                            !item.TryGetProperty("index", out JsonElement idxEl) || !idxEl.TryGetInt32(out int idx) || idx < 0 ||
+                            !item.TryGetProperty("value", out JsonElement valEl))
+                        {
+                            error = "'setIndex' array entries must be objects of shape { \"index\": <non-negative int>, \"value\": <val> }.";
+                            return true;
+                        }
+
+                        setIdx[idx] = valEl.Clone();
+                    }
+                }
+                else
+                {
+                    error = "'setIndex' must be a JSON object mapping index -> value or an array of { index, value } objects.";
+                    return true;
+                }
+            }
+            else
+            {
+                error = $"Unknown array operation property '{prop.Name}'. Expected 'appendItems', 'removeItems', or 'setIndex'.";
+                return true;
+            }
+        }
+
+        if (!sawAnyOpProp)
+        {
+            error = "Array operation object must specify at least one of 'appendItems', 'removeItems', or 'setIndex'.";
+            return true;
+        }
+
+        operation = new DatArrayOperation
+        {
+            AppendItems = append,
+            RemoveItems = remove,
+            SetIndex = setIdx,
+        };
+        return true;
+    }
 }
 
 /// <summary>
@@ -186,6 +340,31 @@ public sealed record DeadStatDescriptionSpec
 
     /// <summary>Explicit multi-variant stat description rules (takes precedence over <see cref="Template"/> when non-empty).</summary>
     public IReadOnlyList<DeadStatDescriptionVariant> Variants { get; init; } = [];
+
+    /// <summary>
+    /// Optional additional stat references (<c>$ref:Stats:&lt;key&gt;</c> or stock <c>Stats.Id</c> names)
+    /// paired with this stat to emit a multi-stat block (<c>\t2 &lt;stat1&gt; &lt;stat2&gt;</c>).
+    /// </summary>
+    public IReadOnlyList<string> AdditionalStats { get; init; } = [];
+}
+
+/// <summary>
+/// Standalone single- or multi-stat <c>Metadata/StatDescriptions/*.txt</c> entry
+/// (e.g. <c>\t2 &lt;minStat&gt; &lt;maxStat&gt;</c> for min/max damage ranges).
+/// </summary>
+public sealed record MultiStatDescriptionSpec
+{
+    /// <summary>
+    /// Ordered stat identifiers (<c>$ref:Stats:&lt;key&gt;</c> resolving to allocated dead slot stock IDs,
+    /// or literal stock <c>Stats.Id</c> names).
+    /// </summary>
+    public IReadOnlyList<string> Stats { get; init; } = [];
+
+    /// <summary>Display template or conditional variants for this stat group.</summary>
+    public required DeadStatDescriptionSpec Description { get; init; }
+
+    /// <summary>Optional virtual path for the generated overlay; defaults to <c>Metadata/StatDescriptions/&lt;modId&gt;_custom_stats.txt</c>.</summary>
+    public string? OutputPath { get; init; }
 }
 
 /// <summary>

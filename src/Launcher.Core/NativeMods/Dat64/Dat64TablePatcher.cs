@@ -77,6 +77,20 @@ public sealed class Dat64TablePatcher
             {
                 SetEmptyArrayHeader(copy, col.Offset);
             }
+            else if (col.IsArray && col.IsInterval)
+            {
+                // Deep-copy 2-element interval array (each item is 2 * ElementSize bytes).
+                if (col.Type == Dat64ColumnType.String)
+                {
+                    string[] rawStrings = ReadStringArrayFromRow(GetFixedRowSpan(templateRowIndex), col.Offset, multiplier: 2);
+                    SetStringIntervalArray(copy, col.Offset, rawStrings);
+                }
+                else
+                {
+                    (ulong count, byte[] rawBytes) = ReadRawArrayFromRow(GetFixedRowSpan(templateRowIndex), col.Offset, col.ElementSize * 2);
+                    SetRawArray(copy, col.Offset, rawBytes, count);
+                }
+            }
             else if (col.IsArray)
             {
                 switch (col.Type)
@@ -90,14 +104,41 @@ public sealed class Dat64TablePatcher
                     case Dat64ColumnType.String:
                         SetStringArray(copy, col.Offset, ReadStringArray(templateRowIndex, col.Offset));
                         break;
+                    case Dat64ColumnType.Bool:
+                        SetBoolArray(copy, col.Offset, ReadBoolArray(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.I8:
+                        SetSByteArray(copy, col.Offset, ReadSByteArray(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.U8:
+                        SetByteArray(copy, col.Offset, ReadByteArray(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.I16:
+                        SetInt16Array(copy, col.Offset, ReadInt16Array(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.U16:
+                        SetUInt16Array(copy, col.Offset, ReadUInt16Array(templateRowIndex, col.Offset));
+                        break;
                     case Dat64ColumnType.I32:
                         SetInt32Array(copy, col.Offset, ReadInt32Array(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.U32:
+                        SetUInt32Array(copy, col.Offset, ReadUInt32Array(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.I64:
+                        SetInt64Array(copy, col.Offset, ReadInt64Array(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.U64:
+                        SetUInt64Array(copy, col.Offset, ReadUInt64Array(templateRowIndex, col.Offset));
                         break;
                     case Dat64ColumnType.EnumRow:
                         SetEnumRowArray(copy, col.Offset, ReadEnumRowArray(templateRowIndex, col.Offset));
                         break;
                     case Dat64ColumnType.F32:
                         SetSingleArray(copy, col.Offset, ReadSingleArray(templateRowIndex, col.Offset));
+                        break;
+                    case Dat64ColumnType.F64:
+                        SetDoubleArray(copy, col.Offset, ReadDoubleArray(templateRowIndex, col.Offset));
                         break;
                     default:
                         SetEmptyArrayHeader(copy, col.Offset);
@@ -108,6 +149,11 @@ public sealed class Dat64TablePatcher
             {
                 string val = ReadString(templateRowIndex, col.Offset);
                 SetStringFresh(copy, col.Offset, val);
+                if (col.IsInterval)
+                {
+                    string val2 = ReadString(templateRowIndex, col.Offset + col.ElementSize);
+                    SetStringFresh(copy, col.Offset + col.ElementSize, val2);
+                }
             }
         }
 
@@ -153,9 +199,11 @@ public sealed class Dat64TablePatcher
         return System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_fixedRows).Slice(rowIndex * _rowStride, _rowStride);
     }
 
-    private ulong[] ReadForeignRowArray(int rowIndex, int columnOffset)
+    public ulong[] ReadForeignRowArray(int rowIndex, int columnOffset) =>
+        ReadForeignRowArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public ulong[] ReadForeignRowArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
@@ -172,9 +220,11 @@ public sealed class Dat64TablePatcher
         return result;
     }
 
-    private ulong[] ReadRowArray(int rowIndex, int columnOffset)
+    public ulong[] ReadRowArray(int rowIndex, int columnOffset) =>
+        ReadRowArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public ulong[] ReadRowArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
@@ -191,15 +241,17 @@ public sealed class Dat64TablePatcher
         return result;
     }
 
-    private string[] ReadStringArray(int rowIndex, int columnOffset)
+    public string[] ReadStringArray(int rowIndex, int columnOffset) =>
+        ReadStringArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public string[] ReadStringArrayFromRow(ReadOnlySpan<byte> row, int columnOffset, int multiplier = 1)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
 
         ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
-        int n = checked((int)count);
+        int n = checked((int)count * multiplier);
         int start = checked((int)varOffset);
         ulong[] offsets = new ulong[n];
         for (int i = 0; i < n; i++)
@@ -216,9 +268,110 @@ public sealed class Dat64TablePatcher
         return result;
     }
 
-    private int[] ReadInt32Array(int rowIndex, int columnOffset)
+    public bool[] ReadBoolArray(int rowIndex, int columnOffset) =>
+        ReadBoolArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public bool[] ReadBoolArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        bool[] result = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = varSpan[start + i] != 0;
+        }
+
+        return result;
+    }
+
+    public sbyte[] ReadSByteArray(int rowIndex, int columnOffset) =>
+        ReadSByteArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public sbyte[] ReadSByteArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        sbyte[] result = new sbyte[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = unchecked((sbyte)varSpan[start + i]);
+        }
+
+        return result;
+    }
+
+    public byte[] ReadByteArray(int rowIndex, int columnOffset) =>
+        ReadByteArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public byte[] ReadByteArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        return varSpan.Slice(start, n).ToArray();
+    }
+
+    public short[] ReadInt16Array(int rowIndex, int columnOffset) =>
+        ReadInt16ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public short[] ReadInt16ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        short[] result = new short[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadInt16LittleEndian(varSpan.Slice(start + (i * 2), 2));
+        }
+
+        return result;
+    }
+
+    public ushort[] ReadUInt16Array(int rowIndex, int columnOffset) =>
+        ReadUInt16ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public ushort[] ReadUInt16ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        ushort[] result = new ushort[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt16LittleEndian(varSpan.Slice(start + (i * 2), 2));
+        }
+
+        return result;
+    }
+
+    public int[] ReadInt32Array(int rowIndex, int columnOffset) =>
+        ReadInt32ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public int[] ReadInt32ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
@@ -235,9 +388,11 @@ public sealed class Dat64TablePatcher
         return result;
     }
 
-    private uint[] ReadEnumRowArray(int rowIndex, int columnOffset)
+    public uint[] ReadUInt32Array(int rowIndex, int columnOffset) =>
+        ReadUInt32ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public uint[] ReadUInt32ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
@@ -254,9 +409,74 @@ public sealed class Dat64TablePatcher
         return result;
     }
 
-    private float[] ReadSingleArray(int rowIndex, int columnOffset)
+    public long[] ReadInt64Array(int rowIndex, int columnOffset) =>
+        ReadInt64ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public long[] ReadInt64ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
     {
-        ReadOnlySpan<byte> row = GetFixedRowSpan(rowIndex);
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        long[] result = new long[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadInt64LittleEndian(varSpan.Slice(start + (i * 8), 8));
+        }
+
+        return result;
+    }
+
+    public ulong[] ReadUInt64Array(int rowIndex, int columnOffset) =>
+        ReadUInt64ArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public ulong[] ReadUInt64ArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        ulong[] result = new ulong[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt64LittleEndian(varSpan.Slice(start + (i * 8), 8));
+        }
+
+        return result;
+    }
+
+    public uint[] ReadEnumRowArray(int rowIndex, int columnOffset) =>
+        ReadEnumRowArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public uint[] ReadEnumRowArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        uint[] result = new uint[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt32LittleEndian(varSpan.Slice(start + (i * 4), 4));
+        }
+
+        return result;
+    }
+
+    public float[] ReadSingleArray(int rowIndex, int columnOffset) =>
+        ReadSingleArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public float[] ReadSingleArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
         ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
         ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
         if (count == 0) return [];
@@ -271,6 +491,39 @@ public sealed class Dat64TablePatcher
         }
 
         return result;
+    }
+
+    public double[] ReadDoubleArray(int rowIndex, int columnOffset) =>
+        ReadDoubleArrayFromRow(GetFixedRowSpan(rowIndex), columnOffset);
+
+    public double[] ReadDoubleArrayFromRow(ReadOnlySpan<byte> row, int columnOffset)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return [];
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        double[] result = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BitConverter.Int64BitsToDouble(BinaryPrimitives.ReadInt64LittleEndian(varSpan.Slice(start + (i * 8), 8)));
+        }
+
+        return result;
+    }
+
+    public (ulong Count, byte[] RawBytes) ReadRawArrayFromRow(ReadOnlySpan<byte> row, int columnOffset, int itemByteSize)
+    {
+        ulong count = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset, 8));
+        ulong varOffset = BinaryPrimitives.ReadUInt64LittleEndian(row.Slice(columnOffset + 8, 8));
+        if (count == 0) return (0UL, []);
+
+        ReadOnlySpan<byte> varSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_variableSection);
+        int totalBytes = checked((int)count * itemByteSize);
+        int start = checked((int)varOffset);
+        return (count, varSpan.Slice(start, totalBytes).ToArray());
     }
 
     /// <summary>
@@ -295,20 +548,25 @@ public sealed class Dat64TablePatcher
                 continue;
             }
 
-            switch (col.Type)
+            int slots = col.IsInterval ? 2 : 1;
+            for (int s = 0; s < slots; s++)
             {
-                case Dat64ColumnType.String:
-                    SetStringFresh(row, col.Offset, string.Empty);
-                    break;
-                case Dat64ColumnType.ForeignRow:
-                    WriteForeignRow(row, col.Offset, null);
-                    break;
-                case Dat64ColumnType.Row:
-                    WriteRow(row, col.Offset, null);
-                    break;
-                case Dat64ColumnType.EnumRow:
-                    WriteEnumRow(row, col.Offset, null);
-                    break;
+                int slotOff = col.Offset + (s * col.ElementSize);
+                switch (col.Type)
+                {
+                    case Dat64ColumnType.String:
+                        SetStringFresh(row, slotOff, string.Empty);
+                        break;
+                    case Dat64ColumnType.ForeignRow:
+                        WriteForeignRow(row, slotOff, null);
+                        break;
+                    case Dat64ColumnType.Row:
+                        WriteRow(row, slotOff, null);
+                        break;
+                    case Dat64ColumnType.EnumRow:
+                        WriteEnumRow(row, slotOff, null);
+                        break;
+                }
             }
         }
 
@@ -389,6 +647,91 @@ public sealed class Dat64TablePatcher
         return offset;
     }
 
+    /// <summary>Appends a <c>bool[]</c> array (1 byte per element) to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendBoolArray(ReadOnlySpan<bool> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        foreach (bool v in values)
+        {
+            _variableSection.Add(v ? (byte)1 : (byte)0);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends an <c>i8[]</c> array (1 byte per element) to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendSByteArray(ReadOnlySpan<sbyte> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        foreach (sbyte v in values)
+        {
+            _variableSection.Add(unchecked((byte)v));
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a <c>u8[]</c> array (1 byte per element) to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendByteArray(ReadOnlySpan<byte> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        _variableSection.AddRange(values);
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>i16[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendInt16Array(ReadOnlySpan<short> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[2];
+        foreach (short v in values)
+        {
+            BinaryPrimitives.WriteInt16LittleEndian(buf, v);
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>u16[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendUInt16Array(ReadOnlySpan<ushort> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[2];
+        foreach (ushort v in values)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(buf, v);
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
     /// <summary>
     /// Appends a little-endian <c>i32[]</c> array to the variable section and returns <c>(count, offset)</c>.
     /// </summary>
@@ -408,6 +751,95 @@ public sealed class Dat64TablePatcher
         }
 
         return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>u32[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendUInt32Array(ReadOnlySpan<uint> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[4];
+        foreach (uint v in values)
+        {
+            BinaryPrimitives.WriteUInt32LittleEndian(buf, v);
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>i64[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendInt64Array(ReadOnlySpan<long> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[8];
+        foreach (long v in values)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(buf, v);
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>u64[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendUInt64Array(ReadOnlySpan<ulong> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[8];
+        foreach (ulong v in values)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(buf, v);
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends a little-endian <c>f64[]</c> array to the variable section.</summary>
+    public (ulong Count, ulong Offset) AppendDoubleArray(ReadOnlySpan<double> values)
+    {
+        if (values.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[8];
+        foreach (double v in values)
+        {
+            BinaryPrimitives.WriteInt64LittleEndian(buf, BitConverter.DoubleToInt64Bits(v));
+            _variableSection.AddRange(buf);
+        }
+
+        return ((ulong)values.Length, offset);
+    }
+
+    /// <summary>Appends raw array bytes for an explicit logical element count (e.g. 2-element interval arrays).</summary>
+    public (ulong Count, ulong Offset) AppendRawArray(ReadOnlySpan<byte> rawBytes, ulong elementCount)
+    {
+        if (elementCount == 0 || rawBytes.IsEmpty)
+        {
+            return (0UL, (ulong)_variableSection.Count);
+        }
+
+        ulong offset = (ulong)_variableSection.Count;
+        _variableSection.AddRange(rawBytes);
+        return (elementCount, offset);
     }
 
     /// <summary>
@@ -539,10 +971,101 @@ public sealed class Dat64TablePatcher
         BinaryPrimitives.WriteUInt64LittleEndian(row.Slice(columnOffset, 8), offset);
     }
 
+    public void SetBoolArray(Span<byte> row, int columnOffset, ReadOnlySpan<bool> values)
+    {
+        var (count, offset) = AppendBoolArray(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetSByteArray(Span<byte> row, int columnOffset, ReadOnlySpan<sbyte> values)
+    {
+        var (count, offset) = AppendSByteArray(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetByteArray(Span<byte> row, int columnOffset, ReadOnlySpan<byte> values)
+    {
+        var (count, offset) = AppendByteArray(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetInt16Array(Span<byte> row, int columnOffset, ReadOnlySpan<short> values)
+    {
+        var (count, offset) = AppendInt16Array(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetUInt16Array(Span<byte> row, int columnOffset, ReadOnlySpan<ushort> values)
+    {
+        var (count, offset) = AppendUInt16Array(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
     public void SetInt32Array(Span<byte> row, int columnOffset, ReadOnlySpan<int> values)
     {
         var (count, offset) = AppendInt32Array(values);
         WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetUInt32Array(Span<byte> row, int columnOffset, ReadOnlySpan<uint> values)
+    {
+        var (count, offset) = AppendUInt32Array(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetInt64Array(Span<byte> row, int columnOffset, ReadOnlySpan<long> values)
+    {
+        var (count, offset) = AppendInt64Array(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetUInt64Array(Span<byte> row, int columnOffset, ReadOnlySpan<ulong> values)
+    {
+        var (count, offset) = AppendUInt64Array(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetDoubleArray(Span<byte> row, int columnOffset, ReadOnlySpan<double> values)
+    {
+        var (count, offset) = AppendDoubleArray(values);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetRawArray(Span<byte> row, int columnOffset, ReadOnlySpan<byte> rawBytes, ulong elementCount)
+    {
+        var (count, offset) = AppendRawArray(rawBytes, elementCount);
+        WriteArrayHeader(row, columnOffset, count, offset);
+    }
+
+    public void SetStringIntervalArray(Span<byte> row, int columnOffset, IReadOnlyList<string> flatPairs)
+    {
+        ArgumentNullException.ThrowIfNull(flatPairs);
+        if ((flatPairs.Count & 1) != 0)
+        {
+            throw new ArgumentException("String interval array must contain an even number of elements (min/max pairs).", nameof(flatPairs));
+        }
+
+        if (flatPairs.Count == 0)
+        {
+            SetEmptyArrayHeader(row, columnOffset);
+            return;
+        }
+
+        ulong[] offsets = new ulong[flatPairs.Count];
+        for (int i = 0; i < flatPairs.Count; i++)
+        {
+            offsets[i] = AppendStringFresh(flatPairs[i] ?? string.Empty);
+        }
+
+        ulong arrayOffset = (ulong)_variableSection.Count;
+        Span<byte> buf = stackalloc byte[8];
+        foreach (ulong off in offsets)
+        {
+            BinaryPrimitives.WriteUInt64LittleEndian(buf, off);
+            _variableSection.AddRange(buf);
+        }
+
+        WriteArrayHeader(row, columnOffset, (ulong)(flatPairs.Count / 2), arrayOffset);
     }
 
     public void SetEnumRowArray(Span<byte> row, int columnOffset, ReadOnlySpan<uint> values)
@@ -581,6 +1104,12 @@ public sealed class Dat64TablePatcher
     public static void WriteBool(Span<byte> row, int columnOffset, bool value) =>
         row[columnOffset] = value ? (byte)1 : (byte)0;
 
+    public static void WriteSByte(Span<byte> row, int columnOffset, sbyte value) =>
+        row[columnOffset] = unchecked((byte)value);
+
+    public static void WriteByte(Span<byte> row, int columnOffset, byte value) =>
+        row[columnOffset] = value;
+
     public static void WriteInt16(Span<byte> row, int columnOffset, short value) =>
         BinaryPrimitives.WriteInt16LittleEndian(row.Slice(columnOffset, 2), value);
 
@@ -593,8 +1122,14 @@ public sealed class Dat64TablePatcher
     public static void WriteUInt32(Span<byte> row, int columnOffset, uint value) =>
         BinaryPrimitives.WriteUInt32LittleEndian(row.Slice(columnOffset, 4), value);
 
+    public static void WriteInt64(Span<byte> row, int columnOffset, long value) =>
+        BinaryPrimitives.WriteInt64LittleEndian(row.Slice(columnOffset, 8), value);
+
     public static void WriteSingle(Span<byte> row, int columnOffset, float value) =>
         BinaryPrimitives.WriteInt32LittleEndian(row.Slice(columnOffset, 4), BitConverter.SingleToInt32Bits(value));
+
+    public static void WriteDouble(Span<byte> row, int columnOffset, double value) =>
+        BinaryPrimitives.WriteInt64LittleEndian(row.Slice(columnOffset, 8), BitConverter.DoubleToInt64Bits(value));
 
     public static void WriteUInt64(Span<byte> row, int columnOffset, ulong value) =>
         BinaryPrimitives.WriteUInt64LittleEndian(row.Slice(columnOffset, 8), value);

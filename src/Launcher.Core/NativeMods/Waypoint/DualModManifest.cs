@@ -24,6 +24,18 @@ public sealed record CustomOpcodeDeclaration(
     [property: JsonPropertyName("direction")] OpcodeDirection Direction = OpcodeDirection.Bidirectional);
 
 /// <summary>
+/// Declares a custom UI sprite entry merged into <c>.merged-cache/art/uiimages1.txt</c>
+/// (No-BOM UTF-16LE CRLF: <c>"&lt;Name&gt;" "&lt;Texture&gt;" &lt;X1&gt; &lt;Y1&gt; &lt;X2&gt; &lt;Y2&gt;</c>).
+/// </summary>
+public sealed record SpritePatchDeclaration(
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("texture")] string Texture,
+    [property: JsonPropertyName("x1")] int X1,
+    [property: JsonPropertyName("y1")] int Y1,
+    [property: JsonPropertyName("x2")] int X2,
+    [property: JsonPropertyName("y2")] int Y2);
+
+/// <summary>
 /// Declares a content registry entry (table row patch) supplied by a dual-side mod.
 /// </summary>
 public sealed record ContentRegistryDeclaration(
@@ -89,6 +101,20 @@ public sealed record NativeClientManifest
     /// </summary>
     [JsonPropertyName("datPatches")]
     public IReadOnlyList<string> DatPatches { get; init; } = [];
+
+    /// <summary>
+    /// Declarative UI sprite sheet definitions merged into <c>Client/Mods/.merged-cache/art/uiimages1.txt</c>
+    /// (strict No-BOM UTF-16LE CRLF) with cross-mod duplicate-name conflict detection.
+    /// </summary>
+    [JsonPropertyName("spritePatches")]
+    public IReadOnlyList<SpritePatchDeclaration> SpritePatches { get; init; } = [];
+
+    /// <summary>
+    /// Relative paths under <see cref="PayloadDir"/> to structural anchor-based <c>.textpatch.json</c> files
+    /// merged into <c>Client/Mods/.merged-cache/</c> by <c>TextAssetPatcher</c> (for <c>.ui</c>, <c>.ot</c>, <c>.ao</c>).
+    /// </summary>
+    [JsonPropertyName("textPatches")]
+    public IReadOnlyList<string> TextPatches { get; init; } = [];
 
     [JsonPropertyName("rawAccess")]
     public bool RawAccess { get; init; }

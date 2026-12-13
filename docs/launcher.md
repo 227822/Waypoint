@@ -1876,11 +1876,12 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   `LocalExile/LocalExile-ClientExtender` releases on GitHub, selects the latest non-prerelease release satisfying all active
   mods' ranges, verifies its SHA-256, updates LECE in place, and rebuilds `Client/Mods/.merged-cache/` if needed (on both
   mod install/enable and pre-launch preflight; offline or conflicting-range cases report an actionable warning/error without
-  silently downgrading). Before install, Waypoint lints `.ui` layouts, validates `.datpatch.json`
-  tables (rejecting closed 3.29 `Stats`/`ItemClasses` appends), checks cross-mod conflicts, and prompts for explicit
-  confirmation whenever `rawAccess` or stock path `replaces` are requested. Server files install into `Mods/Binaries/<id>/`,
-  client payloads into `Client/Mods/<id>/` (excluded from git via `.git/info/exclude`, keeping `Client/` self-contained), and `Client/Mods/.merged-cache/` +
-  `content-row-map.json` rebuild deterministically on install, enable/disable and uninstall. A cache that no longer matches the
+  silently downgrading). Before install, Waypoint lints `.ui` layouts against the 3.29.3d scanner keyword table, validates
+  `.datpatch.json`, `spritePatches`, `textPatches`, and VFX payloads (rejecting closed 3.29 `Stats`/`ItemClasses` appends),
+  checks cross-mod conflicts, and prompts for explicit confirmation whenever `rawAccess` or stock path `replaces` are
+  requested. Server files install into `Mods/Binaries/<id>/`, client payloads into `Client/Mods/<id>/` (excluded from git via
+  `.git/info/exclude`, keeping `Client/` self-contained), and `Client/Mods/.merged-cache/` (`content-row-map.json`, merged
+  `.datc64` tables, `art/uiimages1.txt`, and text patches) rebuilds deterministically on install, enable/disable and uninstall. A cache that no longer matches the
   enabled mods, the client build or Waypoint is rebuilt before an opted-in launch; a failed rebuild removes it, so the client
   starts with the stock tables. The launch still goes ahead, with a warning in its output and on the Mods section that the
   mods' game data could not be built and why. An update whose `mod.json` no longer declares

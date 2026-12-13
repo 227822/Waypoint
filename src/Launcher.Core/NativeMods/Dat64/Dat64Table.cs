@@ -111,6 +111,8 @@ public sealed class Dat64Table
 
     public byte ReadByte(int rowIndex, int columnOffset) => GetRowSpan(rowIndex)[columnOffset];
 
+    public sbyte ReadSByte(int rowIndex, int columnOffset) => unchecked((sbyte)GetRowSpan(rowIndex)[columnOffset]);
+
     public bool ReadBool(int rowIndex, int columnOffset) => GetRowSpan(rowIndex)[columnOffset] != 0;
 
     public short ReadInt16(int rowIndex, int columnOffset) =>
@@ -125,11 +127,57 @@ public sealed class Dat64Table
     public uint ReadUInt32(int rowIndex, int columnOffset) =>
         BinaryPrimitives.ReadUInt32LittleEndian(GetRowSpan(rowIndex).Slice(columnOffset, 4));
 
+    public long ReadInt64(int rowIndex, int columnOffset) =>
+        BinaryPrimitives.ReadInt64LittleEndian(GetRowSpan(rowIndex).Slice(columnOffset, 8));
+
     public float ReadSingle(int rowIndex, int columnOffset) =>
         BitConverter.Int32BitsToSingle(ReadInt32(rowIndex, columnOffset));
 
+    public double ReadDouble(int rowIndex, int columnOffset) =>
+        BitConverter.Int64BitsToDouble(ReadInt64(rowIndex, columnOffset));
+
     public ulong ReadUInt64(int rowIndex, int columnOffset) =>
         BinaryPrimitives.ReadUInt64LittleEndian(GetRowSpan(rowIndex).Slice(columnOffset, 8));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> signed 8-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (sbyte Min, sbyte Max) ReadSByteInterval(int rowIndex, int columnOffset) =>
+        (ReadSByte(rowIndex, columnOffset), ReadSByte(rowIndex, columnOffset + 1));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> unsigned 8-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (byte Min, byte Max) ReadByteInterval(int rowIndex, int columnOffset) =>
+        (ReadByte(rowIndex, columnOffset), ReadByte(rowIndex, columnOffset + 1));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> signed 16-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (short Min, short Max) ReadInt16Interval(int rowIndex, int columnOffset) =>
+        (ReadInt16(rowIndex, columnOffset), ReadInt16(rowIndex, columnOffset + 2));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> unsigned 16-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (ushort Min, ushort Max) ReadUInt16Interval(int rowIndex, int columnOffset) =>
+        (ReadUInt16(rowIndex, columnOffset), ReadUInt16(rowIndex, columnOffset + 2));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> signed 32-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (int Min, int Max) ReadInt32Interval(int rowIndex, int columnOffset) =>
+        (ReadInt32(rowIndex, columnOffset), ReadInt32(rowIndex, columnOffset + 4));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> unsigned 32-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (uint Min, uint Max) ReadUInt32Interval(int rowIndex, int columnOffset) =>
+        (ReadUInt32(rowIndex, columnOffset), ReadUInt32(rowIndex, columnOffset + 4));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> signed 64-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (long Min, long Max) ReadInt64Interval(int rowIndex, int columnOffset) =>
+        (ReadInt64(rowIndex, columnOffset), ReadInt64(rowIndex, columnOffset + 8));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> unsigned 64-bit integer pair <c>(Min, Max)</c>.</summary>
+    public (ulong Min, ulong Max) ReadUInt64Interval(int rowIndex, int columnOffset) =>
+        (ReadUInt64(rowIndex, columnOffset), ReadUInt64(rowIndex, columnOffset + 8));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> 32-bit float pair <c>(Min, Max)</c>.</summary>
+    public (float Min, float Max) ReadSingleInterval(int rowIndex, int columnOffset) =>
+        (ReadSingle(rowIndex, columnOffset), ReadSingle(rowIndex, columnOffset + 4));
+
+    /// <summary>Reads a 2-element <c>IsInterval</c> 64-bit double pair <c>(Min, Max)</c>.</summary>
+    public (double Min, double Max) ReadDoubleInterval(int rowIndex, int columnOffset) =>
+        (ReadDouble(rowIndex, columnOffset), ReadDouble(rowIndex, columnOffset + 8));
 
     public ulong? ReadRow(int rowIndex, int columnOffset)
     {
@@ -182,6 +230,127 @@ public sealed class Dat64Table
         return Encoding.Unicode.GetString(_variableSection, start, end - start);
     }
 
+    public bool[] ReadBoolArray(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + n > _variableSection.Length)
+        {
+            throw new InvalidDataException($"Bool array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        bool[] result = new bool[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = _variableSection[start + i] != 0;
+        }
+
+        return result;
+    }
+
+    public sbyte[] ReadSByteArray(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + n > _variableSection.Length)
+        {
+            throw new InvalidDataException($"SByte array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        sbyte[] result = new sbyte[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = unchecked((sbyte)_variableSection[start + i]);
+        }
+
+        return result;
+    }
+
+    public byte[] ReadByteArray(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + n > _variableSection.Length)
+        {
+            throw new InvalidDataException($"Byte array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        byte[] result = new byte[n];
+        Buffer.BlockCopy(_variableSection, start, result, 0, n);
+        return result;
+    }
+
+    public short[] ReadInt16Array(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 2) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"Int16 array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        short[] result = new short[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadInt16LittleEndian(_variableSection.AsSpan(start + (i * 2), 2));
+        }
+
+        return result;
+    }
+
+    public ushort[] ReadUInt16Array(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 2) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"UInt16 array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        ushort[] result = new ushort[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt16LittleEndian(_variableSection.AsSpan(start + (i * 2), 2));
+        }
+
+        return result;
+    }
+
     public int[] ReadInt32Array(int rowIndex, int columnOffset)
     {
         ulong count = ReadUInt64(rowIndex, columnOffset);
@@ -202,6 +371,107 @@ public sealed class Dat64Table
         for (int i = 0; i < n; i++)
         {
             result[i] = BinaryPrimitives.ReadInt32LittleEndian(_variableSection.AsSpan(start + (i * 4), 4));
+        }
+
+        return result;
+    }
+
+    public uint[] ReadUInt32Array(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 4) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"UInt32 array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        uint[] result = new uint[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt32LittleEndian(_variableSection.AsSpan(start + (i * 4), 4));
+        }
+
+        return result;
+    }
+
+    public long[] ReadInt64Array(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 8) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"Int64 array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        long[] result = new long[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadInt64LittleEndian(_variableSection.AsSpan(start + (i * 8), 8));
+        }
+
+        return result;
+    }
+
+    public ulong[] ReadUInt64Array(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 8) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"UInt64 array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        ulong[] result = new ulong[n];
+        for (int i = 0; i < n; i++)
+        {
+            result[i] = BinaryPrimitives.ReadUInt64LittleEndian(_variableSection.AsSpan(start + (i * 8), 8));
+        }
+
+        return result;
+    }
+
+    public double[] ReadDoubleArray(int rowIndex, int columnOffset)
+    {
+        ulong count = ReadUInt64(rowIndex, columnOffset);
+        ulong varOffset = ReadUInt64(rowIndex, columnOffset + 8);
+        if (count == 0)
+        {
+            return [];
+        }
+
+        int n = checked((int)count);
+        int start = checked((int)varOffset);
+        if (start < 0 || start + checked(n * 8) > _variableSection.Length)
+        {
+            throw new InvalidDataException($"Double array (count={n}, offset={start}) exceeds variable section length {_variableSection.Length}.");
+        }
+
+        double[] result = new double[n];
+        for (int i = 0; i < n; i++)
+        {
+            long bits = BinaryPrimitives.ReadInt64LittleEndian(_variableSection.AsSpan(start + (i * 8), 8));
+            result[i] = BitConverter.Int64BitsToDouble(bits);
         }
 
         return result;

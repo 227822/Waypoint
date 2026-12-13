@@ -19,6 +19,11 @@ public enum Dat64ColumnType
     ForeignRow,
     EnumRow,
     Array,
+    I8,
+    U8,
+    I64,
+    U64,
+    F64,
 }
 
 /// <summary>
@@ -208,8 +213,11 @@ public sealed class Dat64SchemaRegistry
     private const string EmbeddedSchemaResourceName = "LocalExile.Client.AssetPipeline.Schemas.poe-3.29-dat-schema.json";
 
     /// <summary>
-    /// The 22 live-verified appendable registry tables in Path of Exile 3.29.3c/3.29.3d
+    /// The 36 live-verified appendable registry tables in Path of Exile 3.29.3c/3.29.3d
     /// (mirrors <c>DualModPackageValidator.AppendableRegistryTables</c>).
+    /// Every entry has been verified against live 3.29.3d <c>.datc64</c> row strides with zero compiled enum caps.
+    /// Closed tables (<c>Stats</c> fixed 23,362 rows, <c>ItemClasses</c> 103-entry enum) and PoE 2-only tables
+    /// (<c>CraftableModTypes</c>) are strictly excluded.
     /// </summary>
     public static IReadOnlySet<string> AppendableRegistryTables { get; } = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -235,6 +243,26 @@ public sealed class Dat64SchemaRegistry
         "BuffVisuals",
         "NPCTalk",
         "Words",
+        // 1.6.0 audited & live-verified 3.29.3d pure data registry tables (zero compiled enum caps):
+        "Tags",
+        "FlavourText",
+        "SoundEffects",
+        "UniqueStashLayout",
+        "ItemVisualEffect",
+        "DivinationCardStashTabLayout",
+        "HarvestCraftOptions",
+        "UniqueStashTypes",
+        "DropEffects",
+        // Live-verified 3.29.3d: a mod-appended WorldAreas row (cloned from a map area) is entered with /goto and generates
+        // the same layout as its template. Maps and AtlasNode rows point at areas by row index, so they append with it.
+        "WorldAreas",
+        "Maps",
+        "AtlasNode",
+        // Live-verified 3.29.3d: an appended row played through InstanceNpcs TextAudio (0x01c7) on an existing NPC's FMOD event.
+        "NPCTextAudio",
+        // Live-verified 3.29.3d: an appended row (own .dgr) named by an appended WorldAreas row's TopologiesKeys generates
+        // that graph's layout.
+        "Topologies",
     };
 
     /// <summary>
@@ -367,12 +395,17 @@ public sealed class Dat64SchemaRegistry
     public static int GetAtomSize(Dat64ColumnType type) => type switch
     {
         Dat64ColumnType.Bool => 1,
+        Dat64ColumnType.I8 => 1,
+        Dat64ColumnType.U8 => 1,
         Dat64ColumnType.I16 => 2,
         Dat64ColumnType.U16 => 2,
         Dat64ColumnType.I32 => 4,
         Dat64ColumnType.U32 => 4,
         Dat64ColumnType.F32 => 4,
         Dat64ColumnType.EnumRow => 4,
+        Dat64ColumnType.I64 => 8,
+        Dat64ColumnType.U64 => 8,
+        Dat64ColumnType.F64 => 8,
         Dat64ColumnType.String => 8,
         Dat64ColumnType.Row => 8,
         Dat64ColumnType.ForeignRow => 16,
@@ -441,11 +474,16 @@ public sealed class Dat64SchemaRegistry
     private static Dat64ColumnType MapType(string typeStr) => typeStr switch
     {
         "bool" => Dat64ColumnType.Bool,
+        "i8" => Dat64ColumnType.I8,
+        "u8" => Dat64ColumnType.U8,
         "i16" => Dat64ColumnType.I16,
         "u16" => Dat64ColumnType.U16,
         "i32" => Dat64ColumnType.I32,
         "u32" => Dat64ColumnType.U32,
+        "i64" => Dat64ColumnType.I64,
+        "u64" => Dat64ColumnType.U64,
         "f32" => Dat64ColumnType.F32,
+        "f64" => Dat64ColumnType.F64,
         "string" => Dat64ColumnType.String,
         "row" => Dat64ColumnType.Row,
         "foreignrow" => Dat64ColumnType.ForeignRow,
@@ -465,6 +503,201 @@ public sealed class Dat64SchemaRegistry
         }
 
         using var reader = new StreamReader(stream);
-        return LoadFromJson(reader.ReadToEnd());
+        Dat64SchemaRegistry baseRegistry = LoadFromJson(reader.ReadToEnd());
+
+        // Merge live-verified 3.29.3d supplementary table schemas for expanded appendable tables not in the minimal JSON bundle.
+        var combined = new Dictionary<string, Dat64TableSchema>(baseRegistry.Tables, StringComparer.OrdinalIgnoreCase);
+        foreach (Dat64TableSchema extra in BuildSupplementaryVerified329Schemas())
+        {
+            combined.TryAdd(extra.Name, extra);
+        }
+
+        return new Dat64SchemaRegistry(combined);
+    }
+
+    /// <summary>
+    /// Builds exact 3.29.3d stride-verified schemas for supplementary appendable tables:
+    /// <c>ItemVisualEffect</c> (131 B, 336 stock rows), <c>DivinationCardStashTabLayout</c> (18 B, 470 stock rows),
+    /// <c>HarvestCraftOptions</c> (112 B, 74 stock rows), <c>UniqueStashTypes</c> (53 B, 23 stock rows),
+    /// <c>DropEffects</c> (16 B, 11 stock rows), <c>Maps</c> (143 B), <c>AtlasNode</c> (261 B), <c>NPCTextAudio</c> (127 B, 27,828 stock rows), and <c>Topologies</c> (48 B, 2,655 stock rows).
+    /// </summary>
+    private static IReadOnlyList<Dat64TableSchema> BuildSupplementaryVerified329Schemas()
+    {
+        static Dat64TableSchema Build(
+            string name,
+            int validFor,
+            params (string? Name, Dat64ColumnType Type, bool IsArray, bool IsUnique, bool IsLocalized, string? RefTable)[] defs)
+        {
+            var cols = new List<Dat64ColumnSchema>(defs.Length);
+            int offset = 0;
+            for (int i = 0; i < defs.Length; i++)
+            {
+                var d = defs[i];
+                int elemSize = GetAtomSize(d.Type);
+                int size = d.IsArray || d.Type == Dat64ColumnType.Array ? 16 : elemSize;
+                cols.Add(new Dat64ColumnSchema
+                {
+                    Index = i,
+                    Name = string.IsNullOrWhiteSpace(d.Name) ? $"__col{i}" : d.Name,
+                    Type = d.Type,
+                    IsArray = d.IsArray || d.Type == Dat64ColumnType.Array,
+                    IsUnique = d.IsUnique,
+                    IsLocalized = d.IsLocalized,
+                    Offset = offset,
+                    Size = size,
+                    ElementSize = elemSize,
+                    ReferenceTable = d.RefTable,
+                });
+                offset += size;
+            }
+
+            return new Dat64TableSchema(name, validFor, cols);
+        }
+
+        return
+        [
+            Build("ItemVisualEffect", 1,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("DaggerEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("BowEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("OneHandedMaceEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("OneHandedSwordEPKFile", Dat64ColumnType.String, false, false, false, null),
+                (null, Dat64ColumnType.String, false, false, false, null),
+                ("TwoHandedSwordEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("TwoHandedStaffEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("HASH16", Dat64ColumnType.U16, false, false, false, null),
+                ("TwoHandedMaceEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("OneHandedAxeEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("TwoHandedAxeEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("ClawEPKFile", Dat64ColumnType.String, false, false, false, null),
+                ("PETFile", Dat64ColumnType.String, false, false, false, null),
+                ("Shield", Dat64ColumnType.String, true, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.String, false, false, false, null)),
+
+            Build("DivinationCardStashTabLayout", 3,
+                ("StoredItem", Dat64ColumnType.ForeignRow, false, true, false, "BaseItemTypes"),
+                ("IsInGame", Dat64ColumnType.Bool, false, false, false, null),
+                ("IsEnabled", Dat64ColumnType.Bool, false, false, false, null)),
+
+            Build("HarvestCraftOptions", 1,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("Text", Dat64ColumnType.String, false, false, false, null),
+                ("Tier", Dat64ColumnType.ForeignRow, false, false, false, "HarvestCraftTiers"),
+                ("Command", Dat64ColumnType.String, false, false, false, null),
+                ("Parameters", Dat64ColumnType.String, false, false, false, null),
+                ("MirageAchievements", Dat64ColumnType.ForeignRow, true, false, false, "AchievementItems"),
+                ("HASH16", Dat64ColumnType.U16, false, false, false, null),
+                ("Description", Dat64ColumnType.String, false, false, false, null),
+                ("IsEnchant", Dat64ColumnType.Bool, false, false, false, null),
+                ("LifeforceType", Dat64ColumnType.I32, false, false, false, null),
+                ("LifeforceCost", Dat64ColumnType.I32, false, false, false, null),
+                ("SacredCost", Dat64ColumnType.I32, false, false, false, null),
+                ("IsProportionalToStackSize", Dat64ColumnType.Bool, false, false, false, null),
+                ("NecropolisAchievements", Dat64ColumnType.ForeignRow, true, false, false, "AchievementItems"),
+                ("GameMode", Dat64ColumnType.EnumRow, false, false, false, "GameModes"),
+                ("RancourCost", Dat64ColumnType.I32, false, false, false, null)),
+
+            Build("UniqueStashTypes", 3,
+                ("Id", Dat64ColumnType.String, false, false, false, null),
+                ("Order", Dat64ColumnType.I32, false, false, false, null),
+                ("Width", Dat64ColumnType.I32, false, false, false, null),
+                ("Height", Dat64ColumnType.I32, false, false, false, null),
+                ("TotalCount", Dat64ColumnType.I32, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                ("Name", Dat64ColumnType.String, false, false, true, null),
+                ("StandardCount", Dat64ColumnType.I32, false, false, false, null),
+                ("Image", Dat64ColumnType.String, false, false, false, null),
+                ("ChallengeLeagueCount", Dat64ColumnType.I32, false, false, false, null),
+                ("IsDisabled", Dat64ColumnType.Bool, false, false, false, null)),
+
+            Build("DropEffects", 3,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("AOFile", Dat64ColumnType.String, false, false, false, null)),
+
+            Build("Maps", 1,
+                ("BaseItemTypesKey", Dat64ColumnType.ForeignRow, false, true, false, "BaseItemTypes"),
+                ("Regular_WorldAreasKey", Dat64ColumnType.ForeignRow, false, false, false, "WorldAreas"),
+                ("Unique_WorldAreasKey", Dat64ColumnType.ForeignRow, false, false, false, "WorldAreas"),
+                ("MapUpgrade_BaseItemTypesKey", Dat64ColumnType.ForeignRow, false, false, false, "BaseItemTypes"),
+                ("MonsterPacksKeys", Dat64ColumnType.ForeignRow, true, false, false, "MonsterPacks"),
+                ("AchievementItem", Dat64ColumnType.ForeignRow, false, false, false, "AchievementItems"),
+                ("Tier", Dat64ColumnType.I32, false, false, false, null),
+                ("Shaped_Base_MapsKey", Dat64ColumnType.Row, false, false, false, "Maps"),
+                ("Shaped_AreaLevel", Dat64ColumnType.I32, false, false, false, null),
+                ("UpgradedFrom_MapsKey", Dat64ColumnType.Row, false, false, false, "Maps"),
+                ("MapsKey2", Dat64ColumnType.Row, false, false, false, "Maps"),
+                ("MapsKey3", Dat64ColumnType.Row, false, false, false, "Maps"),
+                ("MapGeneration", Dat64ColumnType.EnumRow, false, false, false, "MapGenerations"),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null)),
+
+            Build("AtlasNode", 3,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("Area1", Dat64ColumnType.ForeignRow, false, false, false, "WorldAreas"),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                ("FlavourText", Dat64ColumnType.ForeignRow, false, false, false, "FlavourText"),
+                ("Connections", Dat64ColumnType.Row, true, false, false, "AtlasNode"),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                ("UniqueArt", Dat64ColumnType.String, false, false, false, null),
+                ("StartingNode", Dat64ColumnType.Bool, false, false, false, null),
+                ("NotOnAtlas", Dat64ColumnType.Bool, false, false, false, null),
+                ("DivCards", Dat64ColumnType.ForeignRow, true, false, false, "BaseItemTypes"),
+                ("DivCardsHardmode", Dat64ColumnType.ForeignRow, true, false, false, "BaseItemTypes"),
+                ("Tier", Dat64ColumnType.I32, false, false, false, null),
+                ("HASH16", Dat64ColumnType.U16, false, false, false, null),
+                ("IsUniqueMap", Dat64ColumnType.Bool, false, false, false, null),
+                ("Region", Dat64ColumnType.ForeignRow, false, false, false, "AtlasRegions"),
+                ("Node_DDSFile", Dat64ColumnType.String, false, false, false, null),
+                ("IsNormalMap", Dat64ColumnType.Bool, false, false, false, null),
+                ("RequiresSpecificItem", Dat64ColumnType.Bool, false, false, false, null),
+                ("VoidstoneSlot", Dat64ColumnType.ForeignRow, false, false, false, "AtlasVoidstoneSlots"),
+                ("MapDeviceLayout", Dat64ColumnType.ForeignRow, false, false, false, "MapDeviceLayouts"),
+                ("QuestStates", Dat64ColumnType.I32, true, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                ("NodeDisplayName", Dat64ColumnType.ForeignRow, false, false, false, "ClientStrings2"),
+                ("Area2", Dat64ColumnType.ForeignRow, false, false, false, "WorldAreas"),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                ("MapNodeHeader", Dat64ColumnType.ForeignRow, false, false, false, "MapNodeHeader"),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null)),
+
+            Build("NPCTextAudio", 1,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("Characters", Dat64ColumnType.ForeignRow, true, false, false, "Characters"),
+                ("Text", Dat64ColumnType.String, false, false, true, null),
+                ("Mono_AudioFile", Dat64ColumnType.String, false, false, false, null),
+                ("Stereo_AudioFile", Dat64ColumnType.String, false, false, false, null),
+                ("HasStereo", Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                ("Video", Dat64ColumnType.String, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                ("NPCs", Dat64ColumnType.ForeignRow, true, false, false, "NPCs"),
+                ("NPCPortrait", Dat64ColumnType.ForeignRow, false, false, false, "NPCPortraits"),
+                (null, Dat64ColumnType.Bool, false, false, false, null),
+                (null, Dat64ColumnType.F32, false, false, false, null),
+                ("Cooldown", Dat64ColumnType.ForeignRow, true, false, false, "MiscCooldowns"),
+                (null, Dat64ColumnType.I32, false, false, false, null)),
+
+            // 48 B. The level generator picks one of an area's topologies by Variant, then an orientation from Orientations.
+            Build("Topologies", 1,
+                ("Id", Dat64ColumnType.String, false, true, false, null),
+                ("DGRFile", Dat64ColumnType.String, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                (null, Dat64ColumnType.I32, false, false, false, null),
+                ("Orientations", Dat64ColumnType.I32, true, false, false, null),
+                ("Variant", Dat64ColumnType.I32, false, false, false, null)),
+        ];
     }
 }

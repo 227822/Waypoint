@@ -1,10 +1,24 @@
 using System.Buffers.Binary;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace LocalExile.Client.Waypoint;
+
+/// <summary>
+/// Block encoding mode used inside <c>NMB1</c> mod bundles.
+/// </summary>
+public enum BundleCompressionMode
+{
+    /// <summary>Uncompressed Oodle-compatible stored blocks (<c>0xCC 0x06</c>).</summary>
+    Stored = 0,
+    /// <summary>RFC 1951 raw Deflate compressed blocks (<c>0xCC 0x07</c>).</summary>
+    Deflate = 1,
+    /// <summary>RFC 7932 Brotli compressed blocks (<c>0xCC 0x08</c>).</summary>
+    Brotli = 2,
+}
 
 /// <summary>Metadata for a single file stored inside a NativeMods prototype bundle.</summary>
 public sealed record BundleFileEntry(
@@ -24,7 +38,8 @@ public sealed record ModBundleManifest(
     [property: JsonPropertyName("bundleFile")] string BundleFile,
     [property: JsonPropertyName("bundleSha256")] string BundleSha256,
     [property: JsonPropertyName("blockSize")] int BlockSize,
-    [property: JsonPropertyName("files")] IReadOnlyList<BundleFileEntry> Files);
+    [property: JsonPropertyName("files")] IReadOnlyList<BundleFileEntry> Files,
+    [property: JsonPropertyName("compression")] string Compression = "stored");
 
 /// <summary>Result of packing a mod's <c>client/</c> directory into a deterministic bundle.</summary>
 public sealed record PackedBundleResult(
@@ -48,6 +63,8 @@ public static class ModBundlePacker
     public const int StoredBlockSize = 0x40000; // 256 KiB, matching PoE bundle granule size
     public static readonly byte[] Magic = "NMB1"u8.ToArray();
     private static readonly byte[] OodleStoredBlockHeader = [0xCC, 0x06];
+    private static readonly byte[] DeflateBlockHeader = [0xCC, 0x07];
+    private static readonly byte[] BrotliBlockHeader = [0xCC, 0x08];
 
     private static readonly Encoding Utf16LeNoBom = new UnicodeEncoding(bigEndian: false, byteOrderMark: false);
 
@@ -145,13 +162,15 @@ public static class ModBundlePacker
     /// <summary>
     /// Packs all files under <paramref name="sourceClientDir"/> into a deterministic
     /// <c>&lt;modId&gt;-&lt;shortHash&gt;.bundle.bin</c> and <c>manifest.json</c> in <paramref name="outputDir"/>.
+    /// Supports Oodle-compatible stored blocks (<c>0xCC 0x06</c>), Deflate (<c>0xCC 0x07</c>), and Brotli (<c>0xCC 0x08</c>).
     /// </summary>
     public static PackedBundleResult Pack(
         string modId,
         string modVersion,
         string sourceClientDir,
         string outputDir,
-        bool encodeTextAsUtf16Le = true)
+        bool encodeTextAsUtf16Le = true,
+        BundleCompressionMode compression = BundleCompressionMode.Stored)
     {
         if (!DualModManifest.IsValidId(modId))
             throw new ArgumentException($"Invalid mod id '{modId}'.", nameof(modId));
@@ -198,7 +217,7 @@ public static class ModBundlePacker
 
             string payloadSha = Convert.ToHexStringLower(SHA256.HashData(payloadBytes));
             long entryOffset = bundleStream.Position;
-            int blockCount = WriteStoredBlocks(bundleStream, payloadBytes);
+            int blockCount = WriteBlocks(bundleStream, payloadBytes, compression);
             int storedSize = checked((int)(bundleStream.Position - entryOffset));
 
             entries.Add(new BundleFileEntry(
@@ -220,6 +239,14 @@ public static class ModBundlePacker
 
         File.WriteAllBytes(bundlePath, bundleBytes);
 
+        string compressionName = compression switch
+        {
+            BundleCompressionMode.Stored => "stored",
+            BundleCompressionMode.Deflate => "deflate",
+            BundleCompressionMode.Brotli => "brotli",
+            _ => throw new ArgumentOutOfRangeException(nameof(compression)),
+        };
+
         var manifest = new ModBundleManifest(
             FormatVersion,
             modId,
@@ -227,7 +254,8 @@ public static class ModBundlePacker
             bundleFileName,
             bundleSha256,
             StoredBlockSize,
-            entries);
+            entries,
+            compressionName);
 
         File.WriteAllText(
             manifestPath,
@@ -377,10 +405,10 @@ public static class ModBundlePacker
     }
 
     /// <summary>
-    /// Writes payload as 0x40000-byte stored chunks: [u32 chunkRawLen][0xCC 0x06][raw bytes...].
-    /// An empty 0-byte file writes a single 0-length stored block.
+    /// Writes payload as 0x40000-byte chunks using stored (<c>0xCC 0x06</c>), Deflate (<c>0xCC 0x07</c>), or Brotli (<c>0xCC 0x08</c>) framing.
+    /// Stored blocks use <c>[u32 rawLen][0xCC 0x06][raw...]</c>; compressed blocks use <c>[u32 compLen][0xCC 0x07|0x08][u32 rawLen][compressed...]</c>.
     /// </summary>
-    private static int WriteStoredBlocks(Stream stream, byte[] payload)
+    private static int WriteBlocks(Stream stream, byte[] payload, BundleCompressionMode compression)
     {
         Span<byte> lenBuf = stackalloc byte[4];
         if (payload.Length == 0)
@@ -396,14 +424,93 @@ public static class ModBundlePacker
         while (offset < payload.Length)
         {
             int chunkLen = Math.Min(StoredBlockSize, payload.Length - offset);
-            BinaryPrimitives.WriteInt32LittleEndian(lenBuf, chunkLen);
-            stream.Write(lenBuf);
-            stream.Write(OodleStoredBlockHeader);
-            stream.Write(payload, offset, chunkLen);
+            if (compression == BundleCompressionMode.Stored)
+            {
+                BinaryPrimitives.WriteInt32LittleEndian(lenBuf, chunkLen);
+                stream.Write(lenBuf);
+                stream.Write(OodleStoredBlockHeader);
+                stream.Write(payload, offset, chunkLen);
+            }
+            else
+            {
+                byte[] compressed = CompressChunk(payload.AsSpan(offset, chunkLen), compression);
+                // Fall back to stored block if compression did not shrink the chunk.
+                if (compressed.Length + 4 >= chunkLen)
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(lenBuf, chunkLen);
+                    stream.Write(lenBuf);
+                    stream.Write(OodleStoredBlockHeader);
+                    stream.Write(payload, offset, chunkLen);
+                }
+                else
+                {
+                    BinaryPrimitives.WriteInt32LittleEndian(lenBuf, compressed.Length);
+                    stream.Write(lenBuf);
+                    stream.Write(compression == BundleCompressionMode.Deflate ? DeflateBlockHeader : BrotliBlockHeader);
+                    BinaryPrimitives.WriteInt32LittleEndian(lenBuf, chunkLen);
+                    stream.Write(lenBuf);
+                    stream.Write(compressed);
+                }
+            }
+
             offset += chunkLen;
             blocks++;
         }
+
         return blocks;
+    }
+
+    private static byte[] CompressChunk(ReadOnlySpan<byte> raw, BundleCompressionMode mode)
+    {
+        using var ms = new MemoryStream(raw.Length);
+        if (mode == BundleCompressionMode.Deflate)
+        {
+            using var ds = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true);
+            ds.Write(raw);
+        }
+        else if (mode == BundleCompressionMode.Brotli)
+        {
+            using var bs = new BrotliStream(ms, CompressionLevel.Optimal, leaveOpen: true);
+            bs.Write(raw);
+        }
+        else
+        {
+            return raw.ToArray();
+        }
+
+        return ms.ToArray();
+    }
+
+    private static byte[] DecompressChunk(byte[] bundleBytes, int offset, int compLen, int expectedRawLen, byte markerSubType)
+    {
+        using var src = new MemoryStream(bundleBytes, offset, compLen, writable: false);
+        using Stream decompressor = markerSubType switch
+        {
+            0x07 => new DeflateStream(src, CompressionMode.Decompress),
+            0x08 => new BrotliStream(src, CompressionMode.Decompress),
+            _ => throw new InvalidDataException($"Unsupported NMB1 compression block subtype 0x{markerSubType:X2}."),
+        };
+
+        byte[] dst = new byte[expectedRawLen];
+        int totalRead = 0;
+        while (totalRead < expectedRawLen)
+        {
+            int n = decompressor.Read(dst, totalRead, expectedRawLen - totalRead);
+            if (n == 0)
+            {
+                break;
+            }
+
+            totalRead += n;
+        }
+
+        if (totalRead != expectedRawLen || decompressor.ReadByte() != -1)
+        {
+            throw new InvalidDataException(
+                $"Compressed NMB1 block decompressed size mismatch (expected {expectedRawLen}, read {totalRead}).");
+        }
+
+        return dst;
     }
 
     private static byte[] ReadEntryBytes(byte[] bundleBytes, BundleFileEntry entry)
@@ -411,10 +518,15 @@ public static class ModBundlePacker
         if (entry.Offset < 16 || entry.StoredSize < 0 || entry.Offset > bundleBytes.Length - entry.StoredSize)
             throw new InvalidDataException("Entry offset/size falls outside bundle bounds.");
 
-        if (entry.UncompressedSize < 0 || entry.UncompressedSize > entry.StoredSize)
-            throw new InvalidDataException($"Invalid NMB1 uncompressedSize {entry.UncompressedSize} for stored size {entry.StoredSize}.");
+        if (entry.BlockCount <= 0)
+            throw new InvalidDataException($"Invalid NMB1 blockCount {entry.BlockCount}.");
 
-        using var output = new MemoryStream(entry.UncompressedSize);
+        long maxAllowedUncompressed = (long)entry.BlockCount * StoredBlockSize;
+        if (entry.UncompressedSize < 0 || entry.UncompressedSize > maxAllowedUncompressed)
+            throw new InvalidDataException($"Invalid NMB1 uncompressedSize {entry.UncompressedSize} for {entry.BlockCount} block(s) (max {maxAllowedUncompressed}).");
+
+        int initialCapacity = Math.Min(entry.UncompressedSize, Math.Max(entry.StoredSize, 65536));
+        using var output = new MemoryStream(initialCapacity);
         long pos = entry.Offset;
         long end = entry.Offset + entry.StoredSize;
         int blocksRead = 0;
@@ -422,21 +534,52 @@ public static class ModBundlePacker
         while (pos < end)
         {
             if (pos + 6 > end)
-                throw new InvalidDataException("Truncated stored block header.");
+                throw new InvalidDataException("Truncated NMB1 block header.");
 
-            int chunkLen = BinaryPrimitives.ReadInt32LittleEndian(bundleBytes.AsSpan((int)pos, 4));
-            if (chunkLen < 0 || chunkLen > StoredBlockSize)
-                throw new InvalidDataException($"Invalid stored block length {chunkLen}.");
-
-            if (bundleBytes[pos + 4] != OodleStoredBlockHeader[0] || bundleBytes[pos + 5] != OodleStoredBlockHeader[1])
-                throw new InvalidDataException("Invalid Oodle stored block marker (expected 0xCC 0x06).");
-
+            int payloadLen = BinaryPrimitives.ReadInt32LittleEndian(bundleBytes.AsSpan((int)pos, 4));
+            byte marker0 = bundleBytes[pos + 4];
+            byte marker1 = bundleBytes[pos + 5];
             pos += 6;
-            if (chunkLen > end - pos)
-                throw new InvalidDataException("Truncated stored block payload.");
 
-            output.Write(bundleBytes, (int)pos, chunkLen);
-            pos += chunkLen;
+            if (marker0 != 0xCC)
+                throw new InvalidDataException($"Invalid NMB1 block marker 0x{marker0:X2} 0x{marker1:X2}.");
+
+            if (marker1 == 0x06)
+            {
+                // Stored block: [u32 rawLen][0xCC 0x06][raw bytes]
+                if (payloadLen < 0 || payloadLen > StoredBlockSize)
+                    throw new InvalidDataException($"Invalid stored block length {payloadLen}.");
+                if (payloadLen > end - pos)
+                    throw new InvalidDataException("Truncated stored block payload.");
+
+                output.Write(bundleBytes, (int)pos, payloadLen);
+                pos += payloadLen;
+            }
+            else if (marker1 is 0x07 or 0x08)
+            {
+                // Compressed block: [u32 compLen][0xCC 0x07|0x08][u32 rawLen][compressed bytes]
+                if (pos + 4 > end)
+                    throw new InvalidDataException("Truncated compressed block raw-length header.");
+
+                int rawLen = BinaryPrimitives.ReadInt32LittleEndian(bundleBytes.AsSpan((int)pos, 4));
+                pos += 4;
+                if (rawLen < 0 || rawLen > StoredBlockSize)
+                    throw new InvalidDataException($"Invalid compressed block raw length {rawLen}.");
+                if (payloadLen < 0 || payloadLen > end - pos)
+                    throw new InvalidDataException("Truncated compressed block payload.");
+
+                byte[] decompressed = DecompressChunk(bundleBytes, (int)pos, payloadLen, rawLen, marker1);
+                output.Write(decompressed, 0, decompressed.Length);
+                pos += payloadLen;
+            }
+            else
+            {
+                throw new InvalidDataException($"Invalid NMB1 block marker (expected 0xCC 0x06/0x07/0x08, got 0x{marker0:X2} 0x{marker1:X2}).");
+            }
+
+            if (output.Length > entry.UncompressedSize)
+                throw new InvalidDataException($"NMB1 entry expanded beyond declared uncompressedSize ({entry.UncompressedSize}).");
+
             blocksRead++;
         }
 

@@ -147,10 +147,11 @@ public static class NativeModsExtender
                 diagnostics.Add(L.Text("LECE is enabled in Import patch mode, but Game.patched.exe is not patched with .nmimp."));
         }
 
-        // Check .merged-cache status for enabled datPatches mods.
+        // Check .merged-cache status for enabled datPatches / spritePatches / textPatches mods.
         string stockKind = DetectStockDatSourceKind(clientDir);
         string mergedCacheDir = WaypointModInstaller.GetMergedCacheDirectory(root);
-        bool mergedCachePresent = File.Exists(Path.Combine(mergedCacheDir, "content-row-map.json"));
+        bool mergedCachePresent = File.Exists(Path.Combine(mergedCacheDir, "content-row-map.json"))
+            || File.Exists(Path.Combine(mergedCacheDir, "art", "uiimages1.txt"));
         bool hasEnabledDatPatches = HasEnabledDatPatchMods(root);
         bool mergedCacheStale = !NativeModsClientStore.IsMergedCacheCurrent(root);
         if (hasEnabledDatPatches && !mergedCachePresent && stockKind == "StandaloneGgpk")
@@ -613,7 +614,7 @@ public static class NativeModsExtender
         var choices = ModCatalog.ReadChoices(Path.Combine(root, "Mods", "Binaries"));
         return ledger.Mods.Any(m =>
             choices.GetValueOrDefault(m.Id, m.Manifest.Enabled) &&
-            ((m.DatPatches is { Count: > 0 }) || (m.Manifest.NativeClient?.DatPatches.Count > 0)));
+            NativeModsClientStore.HasMergedCacheContent(m));
     }
 
     private static void UpdateStateRecord(string root, ExtenderStateRecord state)

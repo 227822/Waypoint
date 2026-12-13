@@ -28,6 +28,7 @@ public sealed class Pe32PlusImage
     public int OptionalHeaderOffset => PeHeaderOffset + 24;
     public ushort Machine { get; }
     public ushort NumberOfSections { get; }
+    public uint TimeDateStamp { get; }
     public ushort SizeOfOptionalHeader { get; }
     public ulong ImageBase { get; }
     public uint SectionAlignment { get; }
@@ -55,6 +56,7 @@ public sealed class Pe32PlusImage
         int peHeaderOffset,
         ushort machine,
         ushort numberOfSections,
+        uint timeDateStamp,
         ushort sizeOfOptionalHeader,
         ulong imageBase,
         uint sectionAlignment,
@@ -72,6 +74,7 @@ public sealed class Pe32PlusImage
         PeHeaderOffset = peHeaderOffset;
         Machine = machine;
         NumberOfSections = numberOfSections;
+        TimeDateStamp = timeDateStamp;
         SizeOfOptionalHeader = sizeOfOptionalHeader;
         ImageBase = imageBase;
         SectionAlignment = sectionAlignment;
@@ -108,6 +111,7 @@ public sealed class Pe32PlusImage
             throw new InvalidDataException($"Unsupported PE machine 0x{machine:X4}; expected AMD64 (0x8664).");
 
         ushort numberOfSections = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(fileHdr + 2, 2));
+        uint timeDateStamp = BinaryPrimitives.ReadUInt32LittleEndian(bytes.AsSpan(fileHdr + 4, 4));
         ushort sizeOfOptionalHeader = BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(fileHdr + 16, 2));
 
         int optHdr = peOffset + 24;
@@ -167,6 +171,7 @@ public sealed class Pe32PlusImage
             peOffset,
             machine,
             numberOfSections,
+            timeDateStamp,
             sizeOfOptionalHeader,
             imageBase,
             sectionAlignment,
