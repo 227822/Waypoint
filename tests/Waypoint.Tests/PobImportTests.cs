@@ -663,9 +663,10 @@ public sealed class PobImportTests : IDisposable
     [Theory]
     [InlineData(45, 45, true, false)]
     [InlineData(45, 45, false, false, true)]
+    [InlineData(45, 45, false, false, true, 28)]
     [InlineData(48, 45, true, true)]
     [InlineData(45, 30, false, false)]
-    public void Preview_InfersMirroredFromThreeOversizedPositiveAffixes(int fire, int cold, bool mirrored, bool beyondMist, bool mergedLife = false)
+    public void Preview_InfersMirroredFromThreeOversizedPositiveAffixes(int fire, int cold, bool mirrored, bool beyondMist, bool mergedLife = false, int domain = 1)
     {
         string repo = CreateSyntheticRepo();
         AddImportData(repo, "client.db", """
@@ -675,10 +676,10 @@ public sealed class PobImportTests : IDisposable
                 (9, 'RingCold', 110, 1, 2, 1, 2, 20, 30, '[3]', '[1000]');
             """);
         if (mergedLife)
-            AddImportData(repo, "client.db", """
+            AddImportData(repo, "client.db", $"""
                 INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
                     SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
-                    (10, 'RingExtraLife', 111, 1, 1, 1, 0, 25, 30, '[3]', '[1000]');
+                    (10, 'RingExtraLife', 111, {domain}, 1, 1, 0, 25, 30, '[3]', '[1000]');
                 """);
         var ring = PreviewItem(repo, $$"""
             Rarity: RARE
@@ -722,6 +723,51 @@ public sealed class PobImportTests : IDisposable
         var mod = Assert.Single(item.Mods!);
         Assert.Equal((expected, life), (mod.Id, mod.Values[0]));
         Assert.DoesNotContain(warnings, w => w.Contains("native roll", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void Preview_SelectsJewelSynthesisImplicitOverEquipmentAndUniqueLookalikes()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO ItemClasses VALUES (5, 'Jewel', 0);
+            INSERT INTO BaseItemTypes VALUES
+                (6,'Metadata/Items/Jewels/TestCobalt','Cobalt Jewel',8001,1,1,0,5,0,1,'[]','[]',10);
+            INSERT INTO item_types VALUES (6,'Metadata/Items/Jewels/TestCobalt','["Base","Mods"]',2,'[]');
+            INSERT INTO PassiveSkills VALUES
+                (4,'socket','Socket',103,'[]',0,0,NULL,0,'[]',NULL,0,0,0,0,0,1,0,NULL);
+            INSERT INTO PassiveJewelSlots VALUES (0,4,2,0,'[0,0,0]',NULL,0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max) VALUES
+                (8,'UniqueJewelLife',109,10,3,1,0,4,4),
+                (9,'SynthesisImplicitLife1',110,1,3,1,0,4,4),
+                (10,'SynthesisImplicitLifeJewel1_',111,1,3,1,0,3,4);
+            """);
+        var preview = PobBuildImporter.Preview("""
+            <PathOfBuilding>
+              <Build className="Witch" level="80" />
+              <Tree activeSpec="1">
+                <Spec treeVersion="3_29" classId="3" ascendClassId="0" nodes="100,101,103">
+                  <Sockets><Socket nodeId="103" itemId="1" /></Sockets>
+                </Spec>
+              </Tree>
+              <Items activeItemSet="1">
+                <Item id="1">
+            Rarity: UNIQUE
+            Eyes of the Greatwolf
+            Cobalt Jewel
+            Implicits: 1
+            {synthesis}+4 to maximum Life
+                </Item>
+                <ItemSet id="1" />
+              </Items>
+            </PathOfBuilding>
+            """, repo, strict: true);
+
+        Assert.True(preview.Success, string.Join(Environment.NewLine, preview.Errors.Concat(preview.Warnings)));
+        var jewel = Assert.Single(preview.PreparedBuild!.Inventories[23]).Item;
+        Assert.True(jewel.Synthesised);
+        var mod = Assert.Single(jewel.Mods!);
+        Assert.Equal((PobModSection.Implicit, "SynthesisImplicitLifeJewel1_", 4), (mod.Section, mod.Id, mod.Values[0]));
     }
 
     [Theory]
@@ -784,7 +830,65 @@ public sealed class PobImportTests : IDisposable
     }
 
     [Fact]
-    public void Preview_RecoversNativeRollsOfScaledUnveiledModifiers()
+    public void Preview_SeparatesUnveilsFromOrdinaryAndBenchRollsWithIdenticalWording()
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES
+                (8,'JunLife',109,28,1,1,0,45,55,'[3]','[100]'),
+                (9,'JunCold',110,28,2,1,2,20,25,'[3]','[100]'),
+                (10,'BenchLife',111,9,1,1,0,45,55,'[3]','[100]');
+            """);
+        var ring = PreviewItem(repo, """
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 0
+            +50 to maximum Life
+            {unveiled}{tags:life}+51 to maximum Life
+            {unveiled}+22% to Cold Resistance
+            {crafted}+52 to maximum Life
+            """, "Ring 1", 6, out var warnings);
+
+        Assert.Empty(warnings);
+        Assert.False(ring.Mirrored);
+        Assert.Equal(4, ring.Mods!.Count);
+        Assert.Contains(ring.Mods, m => m.Id == "IncreasedLifeRing1" && m.Values[0] == 50);
+        Assert.Contains(ring.Mods, m => m.Id == "JunLife" && m.Values[0] == 51);
+        Assert.Contains(ring.Mods, m => m.Id == "JunCold" && m.Values[0] == 22);
+        Assert.Contains(ring.Mods, m => m.Id == "BenchLife" && m.Values[0] == 52);
+    }
+
+    [Theory]
+    [InlineData(-75, true)]
+    [InlineData(50, false)]
+    public void Preview_KeepsTaggedUnveiledRollWhenAnOrdinaryAffixAlsoFits(int life, bool mirrored)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max,
+                SpawnWeight_TagsKeys, SpawnWeight_Values) VALUES (8,'JunLife',109,28,1,1,0,45,55,'[3]','[100]');
+            """);
+        var ring = PreviewItem(repo, $$"""
+            Rarity: RARE
+            Dread Shell
+            Iron Ring
+            Item Level: 86
+            Implicits: 0
+            {unveiled}{{life:+0;-0}} to maximum Life
+            """, "Ring 1", 6, out var warnings);
+
+        Assert.Empty(warnings);
+        Assert.Equal(mirrored, ring.Mirrored);
+        Assert.Equal("JunLife", Assert.Single(ring.Mods!).Id);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Preview_RecoversNativeRollsOfScaledUnveiledModifiers(bool options)
     {
         string repo = CreateSyntheticRepo();
         AddImportData(repo, "client.db", """
@@ -797,11 +901,12 @@ public sealed class PobImportTests : IDisposable
             INSERT INTO stat_descriptions VALUES
                 (6,'description' || char(10) || '1 unveiled_mod_effect_+%' || char(10) || '1' || char(10) || '# "{0}% increased Unveiled Modifier magnitudes"');
             """);
-        AddImportData(repo, "world.db", """
-            UPDATE unique_item_mods SET mod='VeiledEffect';
+        AddImportData(repo, "client.db", "UPDATE Mods SET GrantedEffectsPerLevelKeys='[0]' WHERE Id='VeiledLife';");
+        AddImportData(repo, "world.db", "UPDATE unique_item_mods SET mod='VeiledEffect';");
+        AddImportData(repo, "world.db", options ? """
             CREATE TABLE unique_item_roll_options (name TEXT, base_type TEXT, grp INTEGER, ord INTEGER, mod TEXT);
             INSERT INTO unique_item_roll_options SELECT name,base_type,0,0,'VeiledLife' FROM unique_items;
-            """);
+            """ : "CREATE TABLE unique_item_roll_options (name TEXT, base_type TEXT);");
         var item = PreviewItem(repo, """
             Rarity: UNIQUE
             Eyes of the Greatwolf
@@ -855,8 +960,10 @@ public sealed class PobImportTests : IDisposable
         Assert.DoesNotContain(mods, m => m.Id == "NotAnAffix");
     }
 
-    [Fact]
-    public void Preview_SplitsConsumedAbyssJewelModifiers()
+    [Theory]
+    [InlineData(4041, 4)]
+    [InlineData(-819, 1)]
+    public void Preview_SplitsConsumedAbyssJewelModifiers(int displayed, int count)
     {
         string repo = CreateSyntheticRepo();
         AddImportData(repo, "client.db", """
@@ -878,19 +985,21 @@ public sealed class PobImportTests : IDisposable
             UPDATE unique_item_mods SET mod='Magnitude';
             INSERT INTO unique_item_mods SELECT name,base_type,0,1,'ConsumeAbyssJewelUnique__1' FROM unique_items;
             """);
-        var item = PreviewItem(repo, """
+        if (displayed < 0)
+            AddImportData(repo, "client.db", "UPDATE Mods SET Stat1Min=-300, Stat1Max=-241 WHERE Id='AbyssAccuracy';");
+        var item = PreviewItem(repo, $"""
             Rarity: UNIQUE
             Eyes of the Greatwolf
             Greatwolf Talisman
             Implicits: 0
             240% increased Explicit Modifier magnitudes
-            +4041 to Accuracy Rating
+            {displayed:+0;-0} to Accuracy Rating
             """, "Amulet", 5, out var warnings);
 
         var retained = item.Mods!.Where(m => m.Id == "AbyssAccuracy").ToArray();
-        Assert.Equal(4, retained.Length);
-        Assert.All(retained, m => Assert.InRange(m.Values[0], 241, 300));
-        Assert.Equal(4041, retained.Sum(m => m.Values[0] * 340 / 100));
+        Assert.Equal(count, retained.Length);
+        Assert.All(retained, m => Assert.InRange(Math.Abs(m.Values[0]), 241, 300));
+        Assert.Equal(displayed, retained.Sum(m => m.Values[0] * 340 / 100));
         Assert.DoesNotContain(item.Mods!, m => m.Id == "LocalAccuracyUnique");
         Assert.DoesNotContain(warnings, w => w.Contains("native roll", StringComparison.Ordinal));
     }
@@ -923,8 +1032,10 @@ public sealed class PobImportTests : IDisposable
         Assert.Equal(warns, warnings.Any(w => w.Contains("beyond the native roll", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void Preview_AcceptsPearlOfTsoathaWithOneSupport()
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void Preview_KeepsSelectedPearlOfTsoathaSupports(int variant)
     {
         string repo = CreateSyntheticRepo();
         AddImportData(repo, "client.db", """
@@ -937,16 +1048,58 @@ public sealed class PobImportTests : IDisposable
             UPDATE unique_item_mods SET mod='UniquePearlSupportOne';
             INSERT INTO unique_item_mods SELECT name,base_type,0,1,'UniquePearlSupportTwo' FROM unique_items;
             """);
-        var item = PreviewItem(repo, """
+        var item = PreviewItem(repo, $$"""
             Rarity: UNIQUE
             Eyes of the Greatwolf
             Greatwolf Talisman
+            Selected Variant: {{variant}}
             Implicits: 0
-            +5 to maximum Life
+            {variant:1,2}{range:0.5}+(4-6) to maximum Life
+            {variant:2}{range:0}(4-6)% increased Spell Damage
             """, "Amulet", 5, out var warnings);
 
-        Assert.Equal("UniquePearlSupportOne", Assert.Single(item.Mods!).Id);
-        Assert.DoesNotContain(warnings, w => w.Contains("could not be completed", StringComparison.Ordinal));
+        Assert.Empty(warnings);
+        Assert.Equal(variant, item.Mods!.Count);
+        Assert.Equal(5, Assert.Single(item.Mods, m => m.Id == "UniquePearlSupportOne").Values[0]);
+        if (variant == 2) Assert.Equal(4, Assert.Single(item.Mods, m => m.Id == "UniquePearlSupportTwo").Values[0]);
+    }
+
+    [Theory]
+    [InlineData("Eyes of the Greatwolf", "WolfLife")]
+    [InlineData("Foulborn Eyes of the Greatwolf", "WolfLife")]
+    [InlineData("Replica Eyes of the Greatwolf", "ReplicaLife")]
+    public void Preview_UsesOnlyRollOptionsForTheMatchingUniqueAndBase(string name, string expected)
+    {
+        string repo = CreateSyntheticRepo();
+        AddImportData(repo, "client.db", """
+            INSERT INTO Words VALUES (5, 'Replica Eyes of the Greatwolf', '', 906, 6);
+            INSERT INTO UniqueStashLayout VALUES (1, 5, 5, 0);
+            INSERT INTO Mods (_row, Id, HASH16, Domain, GenerationType, Level, StatsKey1, Stat1Min, Stat1Max) VALUES
+                (8,'WolfLife',109,1,3,1,0,40,60),
+                (9,'ReplicaLife',110,1,3,1,0,40,60),
+                (10,'DifferentBaseLife',111,1,3,1,0,50,50);
+            """);
+        AddImportData(repo, "world.db", """
+            DELETE FROM unique_item_mods;
+            INSERT INTO unique_items (name,base_type) SELECT 'Replica Eyes of the Greatwolf',base_type FROM unique_items;
+            CREATE TABLE unique_item_roll_options (name TEXT, base_type TEXT, mod TEXT);
+            INSERT INTO unique_item_roll_options SELECT name,base_type,
+                CASE WHEN name LIKE 'Replica %' THEN 'ReplicaLife' ELSE 'WolfLife' END FROM unique_items;
+            INSERT INTO unique_item_roll_options SELECT name,'Metadata/Items/Amulets/Talisman4','DifferentBaseLife' FROM unique_items;
+            """);
+        var item = PreviewItem(repo, $"""
+            Rarity: UNIQUE
+            {name}
+            Greatwolf Talisman
+            Implicits: 0
+            +50 to maximum Life
+            Corrupted
+            """, "Amulet", 5, out var warnings);
+
+        Assert.Empty(warnings);
+        Assert.True(item.Corrupted);
+        Assert.False(item.Mirrored);
+        Assert.Equal(expected, Assert.Single(item.Mods!).Id);
     }
 
     [Theory]

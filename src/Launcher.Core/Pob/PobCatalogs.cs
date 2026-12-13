@@ -848,15 +848,26 @@ internal sealed class UniqueCatalog
                 var rollOptions = new Dictionary<(string, string), HashSet<string>>();
                 if (tables.Contains("unique_item_roll_options"))
                 {
-                    using var oCmd = db.CreateCommand();
-                    oCmd.CommandText = "SELECT name, base_type, mod FROM unique_item_roll_options";
-                    using var or = oCmd.ExecuteReader();
-                    while (or.Read())
+                    try
                     {
-                        var key = (or.GetString(0), or.GetString(1));
-                        if (!rollOptions.TryGetValue(key, out var options))
-                            rollOptions[key] = options = new HashSet<string>(StringComparer.Ordinal);
-                        options.Add(or.GetString(2));
+                        using var oCmd = db.CreateCommand();
+                        oCmd.CommandText = """
+                            SELECT name, base_type, mod FROM unique_item_roll_options
+                            WHERE name IS NOT NULL AND base_type IS NOT NULL AND mod IS NOT NULL
+                            """;
+                        using var or = oCmd.ExecuteReader();
+                        while (or.Read())
+                        {
+                            var key = (or.GetString(0), or.GetString(1));
+                            if (!rollOptions.TryGetValue(key, out var options))
+                                rollOptions[key] = options = new HashSet<string>(StringComparer.Ordinal);
+                            options.Add(or.GetString(2));
+                        }
+                    }
+                    catch (SqliteException)
+                    {
+                        // Partial extracts can lack the option columns. Keep the base and fixed modifiers.
+                        rollOptions.Clear();
                     }
                 }
 

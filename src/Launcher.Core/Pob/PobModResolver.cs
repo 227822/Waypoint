@@ -404,7 +404,7 @@ internal static class IndexedMods
 internal sealed class ModText
 {
     internal sealed record Line(PobModSection Section, string Text, int? Eldritch = null, bool Vestigial = false,
-        bool Crafted = false, bool Fractured = false, bool Mutated = false, string? Group = null);
+        bool Crafted = false, bool Fractured = false, bool Mutated = false, string? Group = null, bool Unveiled = false);
     internal sealed record Found(ItemMod Mod, IReadOnlyList<int> Lines, bool OutsideRoll);
 
     sealed record Entry(NativeModText.Pattern Pattern)
@@ -461,7 +461,8 @@ internal sealed class ModText
     static IEnumerable<double> Values(string line) => Number.Matches(Canonical(line)).Select(m => Parse(m.Value));
 
     public IReadOnlyList<Found> Resolve(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods,
-        UniqueCatalog.UniqueDefinition? unique = null, Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit = null)
+        UniqueCatalog.UniqueDefinition? unique = null, Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit = null,
+        bool scaledUnveils = false)
     {
         var classLines = new List<Line>();
         var classSources = new List<int>();
@@ -499,29 +500,29 @@ internal sealed class ModText
             classSources.Add(header);
         }
 
-        // PoB tags only the first physical line of a wrapped vestigial or Foulborn modifier.
+        // PoB tags only the first physical line of a wrapped vestigial, Foulborn or unveiled modifier.
         // Carry the tag across the exact continuation in the native description.
         for (int i = 0; i < classLines.Count; i++)
         {
             var first = classLines[i];
-            if (!first.Vestigial && !first.Mutated) continue;
+            if (!first.Vestigial && !first.Mutated && !first.Unveiled) continue;
             foreach (var entry in _byWording.Value[Wording(first.Text)].Where(e => e.Lines.Length > 1
-                && mods.ById(e.Id) is { } wrapped && (first.Vestigial ? wrapped.Vestigial : wrapped.IsMutation)
+                && mods.ById(e.Id) is { } wrapped && (first.Vestigial ? wrapped.Vestigial : first.Unveiled ? wrapped.Domain == 28 : wrapped.IsMutation)
                 && i + e.Lines.Length <= classLines.Count))
             {
                 if (!entry.Lines.Select((part, n) => Wording(part) == Wording(classLines[i + n].Text)
-                    && (classLines[i + n] with { Text = "", Vestigial = first.Vestigial, Mutated = first.Mutated })
+                    && (classLines[i + n] with { Text = "", Vestigial = first.Vestigial, Mutated = first.Mutated, Unveiled = first.Unveiled })
                         == (first with { Text = "" })).All(v => v))
                     continue;
                 for (int n = 1; n < entry.Lines.Length; n++)
-                    classLines[i + n] = classLines[i + n] with { Vestigial = first.Vestigial, Mutated = first.Mutated };
+                    classLines[i + n] = classLines[i + n] with { Vestigial = first.Vestigial, Mutated = first.Mutated, Unveiled = first.Unveiled };
                 break;
             }
         }
 
         var (expanded, socketSources) = IndexedMods.ExpandSockets(classLines, _entries);
         int[] source = [.. socketSources.Select(i => classSources[i])];
-        return ResolveCore(expanded, type, item, mods, unique, scoreExplicit)
+        return ResolveCore(expanded, type, item, mods, unique, scoreExplicit, scaledUnveils)
             .Select(f => f with { Lines = f.Lines.Select(i => source[i]).Distinct().ToArray() })
             .ToArray();
     }
@@ -558,7 +559,8 @@ internal sealed class ModText
     }
 
     IReadOnlyList<Found> ResolveCore(IReadOnlyList<Line> lines, ItemCatalog.BaseType type, NativeItem item, ModCatalog mods,
-        UniqueCatalog.UniqueDefinition? unique, Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit)
+        UniqueCatalog.UniqueDefinition? unique, Func<ItemMod, ModCatalog.Mod, (bool Outside, double Distance)>? scoreExplicit,
+        bool scaledUnveils)
     {
         var candidates = new List<Candidate>();
         // Two similarly worded lines can belong to a craft and a natural affix, or
@@ -598,7 +600,7 @@ internal sealed class ModText
         var eldritchOrigins = new HashSet<int>();
 
         foreach (var candidate in candidates
-            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique, c.Outside ? null : essence, c.Outside))
+            .OrderByDescending(c => OriginFit(lines[c.Lines[0]], c.Mod, type, item, unique, c.Outside ? null : essence, c.Outside, scaledUnveils))
             .ThenByDescending(c => SectionFits(c.Mod, c.Section, item))
             .ThenByDescending(c => DomainFit(c.Mod, type) > 0 && !c.Outside ? c.Lines.Length : 0)
             .ThenByDescending(c => DomainFit(c.Mod, type))
@@ -679,6 +681,8 @@ internal sealed class ModText
             return line.Section == PobModSection.Explicit && item.Foulborn && mod.IsMutation
                 && (line.Mutated || !item.TaggedMutations)
                 && (line.Mutated || mod.BelongsToMutation(item.MutationPrefix));
+        if (line.Section == PobModSection.Explicit && line.Unveiled && !line.Crafted)
+            return mod.Domain == 28 && mod.GenerationType is 1 or 2;
         if (line.Section == PobModSection.Explicit && (line.Crafted || mod.Domain == 9))
             return line.Crafted && mod.FitsCraft(type.ClassRow);
         if (line.Section == PobModSection.Implicit && mod.GenerationType is 1 or 2) return false;
@@ -724,7 +728,7 @@ internal sealed class ModText
         && mod.Influence == PobItemInfluence.None && mod.SpawnWeights.All(w => w.Weight <= 0);
 
     internal static int OriginFit(Line line, ModCatalog.Mod mod, ItemCatalog.BaseType type, NativeItem item, UniqueCatalog.UniqueDefinition? unique,
-        IReadOnlySet<int>? essence = null, bool outside = true)
+        IReadOnlySet<int>? essence = null, bool outside = true, bool scaledUnveils = false)
     {
         if (line.Section == PobModSection.Implicit)
         {
@@ -747,6 +751,8 @@ internal sealed class ModText
             if (mod.BelongsToMutation(item.MutationPrefix) && item.Foulborn) return 6;
             if (unique?.Jewel is { } jewel && (jewel.Conversion == mod.Id || jewel.Variants.Contains(mod.Id))) return 5;
             if (unique?.Mods.Contains(mod.Id) == true || unique?.RollOptions?.Contains(mod.Id) == true) return 5;
+            // A unique that scales unveils can predate the optional roll catalogue.
+            if (scaledUnveils && !outside && mod.Domain == 28) return 2;
             if (mod.GenerationType == 3) return 1;
         }
         return 0;
