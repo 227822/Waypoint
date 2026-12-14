@@ -12205,4 +12205,10 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>опережает LocalExile на {0} коммит(ов)</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint не может перемещать связанные файлы или папки.</value>
+  </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>Перед изменением каталога данных удалите переменную WAYPOINT_DATA. Текущая папка данных: {0}</value>
+  </data>
 </root>

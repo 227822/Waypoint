@@ -305,7 +305,7 @@ partial class SettingsTab : UserControl
     void ShowData()
     {
         var location = DataLocation.Current;
-        bool fixedHome = Settings.EnvironmentHome is not null;
+        bool fixedHome = PathChoices.FixedDataDirectory;
         DataRows.Children.Clear();
         var field = new TextBox { Text = location.Root ?? "", Margin = new Thickness(0, 0, 8, 0) };
         var browse = new Button { Content = L.Text("Browse…"), Margin = new Thickness(0, 0, 8, 0) };

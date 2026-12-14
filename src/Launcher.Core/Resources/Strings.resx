@@ -12205,4 +12205,10 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>{0} commit(s) ahead of LocalExile</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint cannot move linked files or folders.</value>
+  </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>Unset WAYPOINT_DATA before changing the data directory. Current data folder: {0}</value>
+  </data>
 </root>

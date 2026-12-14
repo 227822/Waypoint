@@ -122,6 +122,37 @@ public sealed class DataLocationTests : IDisposable
         Assert.Empty(Directory.GetFileSystemEntries(to));
     }
 
+    [Fact]
+    public void Failed_location_switch_keeps_the_old_files_and_removes_copies()
+    {
+        string from = Path.Combine(Local, "Waypoint"), to = Read().PortableFolder;
+        Write(Path.Combine(from, "settings.json"), "original");
+        Directory.CreateDirectory(Path.Combine(Program, DataLocation.Pointer));
+        Assert.Throws<IOException>(() => Folders.Move([(from, to)], DataLocation.Pointer, () => Read().Choose(to)));
+        Assert.Equal("original", File.ReadAllText(Path.Combine(from, "settings.json")));
+        Assert.True(Folders.Empty(to));
+    }
+
+    [Fact]
+    public void A_destination_inside_the_other_source_is_refused()
+    {
+        string home = Read().StandardHome, data = Read().StandardData;
+        Write(Path.Combine(data, "backup"), "kept");
+        string to = Path.Combine(data, "nested");
+        Assert.Throws<IOException>(() => Folders.Move([(home, to), (data, Path.Combine(_top, "out"))]));
+        Assert.Equal("kept", File.ReadAllText(Path.Combine(data, "backup")));
+    }
+
+    [Fact]
+    public void First_start_does_not_adopt_another_applications_settings()
+    {
+        string folder = Read().PortableFolder;
+        Write(Path.Combine(folder, "settings.json"), "{}");
+        Assert.False(Read().CanBePortable);
+        Write(Path.Combine(folder, "settings.json"), """{"ServerPath":null,"AutomaticBackups":true}""");
+        Assert.True(Read().CanBePortable);
+    }
+
     static void Write(string file, string text)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);

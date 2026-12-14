@@ -61,7 +61,31 @@ public sealed class DataLocation
         && (!Directory.Exists(StandardData) || !Directory.EnumerateFileSystemEntries(StandardData).Any());
 
     /// <summary>A portable install can be made: the program's own folder takes files.</summary>
-    public bool CanBePortable => Folders.Unusable(_program) is null;
+    public bool CanBePortable
+    {
+        get
+        {
+            try { return Folders.Unusable(_program) is null && !File.Exists(PortableFolder) && CanAdopt(PortableFolder); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
+
+    // A generic settings.json is common in unrelated folders. Never adopt one and move its siblings later.
+    public static bool CanAdopt(string folder)
+    {
+        try
+        {
+            string file = Path.Combine(folder, "settings.json");
+            if (!ModCatalog.Physical(file)) return false;
+            if (Folders.Empty(folder)) return true;
+            if (!File.Exists(file) || new FileInfo(file).Length > 16 * 1024 * 1024) return false;
+            using var doc = System.Text.Json.JsonDocument.Parse(File.ReadAllText(file));
+            return doc.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("ServerPath", out _)
+                && doc.RootElement.TryGetProperty("AutomaticBackups", out _);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException) { return false; }
+    }
 
     void Read()
     {
@@ -87,19 +111,32 @@ public sealed class DataLocation
         if (root is not null) root = Full(root);
         if (root is not null && Same(root, StandardHome)) root = null;
         string beside = Path.Combine(_program, Pointer), own = Path.Combine(StandardHome, Pointer);
+        bool inside = root is not null && (Same(root, _program) || root.StartsWith(_program + Path.DirectorySeparatorChar, Comparison));
+        string pointer = inside ? beside : own, other = inside ? own : beside;
         if (root is null)
         {
-            Delete(beside);
+            // The program pointer takes precedence. Keep it active until the last step.
             Delete(own);
+            Delete(beside);
             return;
         }
-        bool inside = Same(root, _program) || root.StartsWith(_program + Path.DirectorySeparatorChar, Comparison);
-        string pointer = inside ? beside : own, other = inside ? own : beside;
-        // The one beside the program is read first, so it must go before the user's own counts.
-        if (!inside) Delete(other);
         Directory.CreateDirectory(Path.GetDirectoryName(pointer)!);
-        File.WriteAllText(pointer, inside ? Path.GetRelativePath(_program, root) : root);
-        if (inside) Delete(other);
+        string staged = pointer + "." + Guid.NewGuid().ToString("N");
+        try
+        {
+            File.WriteAllText(staged, inside ? Path.GetRelativePath(_program, root) : root);
+            File.Move(staged, pointer, overwrite: true);
+            if (!Same(pointer, other))
+            {
+                try { Delete(other); }
+                catch
+                {
+                    Delete(pointer);
+                    throw;
+                }
+            }
+        }
+        finally { Delete(staged); }
     }
 
     /// <summary>This run keeps its files in <paramref name="root"/> from now on: they have been moved there.</summary>

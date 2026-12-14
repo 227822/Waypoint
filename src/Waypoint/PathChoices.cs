@@ -70,7 +70,7 @@ static class PathChoices
             if (location.Unusable is not null) location.Choose(to);
             return false;
         }
-        if (Running(shared, ask)) return false;
+        if (FixedDataDirectory || Running(shared, ask)) return false;
         // A backups folder of its own inside one of these would move along and be lost to its setting.
         if (settings.BackupsFolder is { Length: > 0 } backups && (Within(backups, home) || Within(backups, data)))
         {
@@ -88,17 +88,22 @@ static class PathChoices
             if (ask(DialogKind.Question, L.Text("Move {0} to {1}?", L.Text("Waypoint's data"), to ?? newHome),
                     L.Text("Waypoint copies the files there, checks them, removes the old ones and starts again. If anything goes wrong, nothing changes."),
                     [L.Text("Move and start again"), L.Text("Cancel")]) != 0) return false;
-            SessionLog.Current?.Release();
-            bool moved = await MoveAsync(() => Folders.Move([(home, newHome), (data, newData)], DataLocation.Pointer), home, newHome, ask, open);
+            bool moved = false;
+            await shared.RunExclusiveAsync(L.Text("Data directory"), async () =>
+            {
+                SessionLog.Current?.Release();
+                moved = await MoveAsync(() => Folders.Move([(home, newHome), (data, newData)], DataLocation.Pointer,
+                    () => location.Choose(to)), home, newHome, ask, open);
+            });
             SessionLog.Current?.Release(moved && Settings.EnvironmentHome is null ? Path.Combine(newHome, "logs") : null);
-            if (!moved || !Point(location, to, ask)) return false;
+            if (!moved) return false;
             location.Use(to);
             settings.DataFolder = null;
             SettingsStore.DataDirectory = newData;
             settings.Save();
             return true;
         }
-        if (to is not null && !File.Exists(Path.Combine(to, "settings.json")))
+        if (to is not null && !DataLocation.CanAdopt(to))
         {
             ask(DialogKind.Warning, L.Text("Choose an empty folder"),
                 L.Text("{0} holds other files. Choose an empty folder, a new one, or one that already is a Waypoint data directory.", to), [L.Text("OK")]);
@@ -121,11 +126,15 @@ static class PathChoices
         return true;
     }
 
-    /// <summary>What the Data directory row says: where Waypoint's files are now.</summary>
+    public static bool FixedDataDirectory => Settings.EnvironmentHome is not null
+        || Environment.GetEnvironmentVariable("WAYPOINT_DATA") is { Length: > 0 };
+
     public static string DataDirectoryDetail()
     {
         var location = DataLocation.Current;
         if (Settings.EnvironmentHome is { } home) return L.Text("WAYPOINT_HOME keeps the settings in {0}, so the data directory can't be changed here.", home);
+        if (Environment.GetEnvironmentVariable("WAYPOINT_DATA") is { Length: > 0 })
+            return L.Text("Unset WAYPOINT_DATA before changing the data directory. Current data folder: {0}", SettingsStore.DataDirectory);
         string text = location.Root is not { } root ? L.Text("In use: the standard folders, {0} and {1}", location.StandardHome, SettingsStore.DataDirectory)
             : location.IsPortable ? L.Text("Portable: everything is in {0}, beside Waypoint.", root) : L.Text("In use: {0}", root);
         if (location.Root is not null && !Same(SettingsStore.DataDirectory, location.Data))

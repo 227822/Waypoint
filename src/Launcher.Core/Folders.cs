@@ -50,13 +50,15 @@ public static class Folders
     /// <summary>Several folders' contents, each into its own, as one move: no file that is there is overwritten, and a failure
     /// takes back all that was copied. A folder of the list that lies inside another one of it goes where its own pair says.
     /// Files named <paramref name="leave"/> at the top of a folder stay where they are.</summary>
-    public static IReadOnlyList<string> Move(IReadOnlyList<(string From, string To)> folders, string? leave = null)
+    public static IReadOnlyList<string> Move(IReadOnlyList<(string From, string To)> folders, string? leave = null, Action? beforeCleanup = null)
     {
         var pairs = folders.Select(pair => (From: Full(pair.From), To: Full(pair.To))).ToList();
         var moving = pairs.Where(pair => !Same(pair.From, pair.To)).ToList();
         foreach (var (from, to) in moving)
         {
-            if (Inside(from, to) || Inside(to, from))
+            if (!ModCatalog.Physical(from) || !ModCatalog.Physical(to))
+                throw new IOException(L.Text("Waypoint cannot move linked files or folders."));
+            if (pairs.Any(p => Same(p.From, to) || Inside(p.From, to) || Inside(to, p.From)))
                 throw new IOException(L.Text("One of these folders is inside the other: {0}, {1}.", from, to));
             if (Unusable(to) is { } why) throw new IOException(L.Text("Waypoint cannot write to {0}: {1}", to, why));
         }
@@ -79,15 +81,25 @@ public static class Folders
                 if (!Directory.Exists(from)) continue;
                 // Another pair's folder inside this one is that pair's to move.
                 bool Own(string path) => !pairs.Any(other => Inside(other.From, from) && (Same(path, other.From) || Inside(path, other.From)));
-                directories.Add(from);
-                foreach (string folder in Directory.EnumerateDirectories(from, "*", SearchOption.AllDirectories).Where(Own))
+                void Collect(string folder)
                 {
                     directories.Add(folder);
-                    Make(Path.Combine(to, Path.GetRelativePath(from, folder)));
+                    foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
+                    {
+                        if (!Own(entry.FullName)) continue;
+                        if (entry.Attributes.HasFlag(FileAttributes.ReparsePoint))
+                            throw new IOException(L.Text("Waypoint cannot move linked files or folders."));
+                        string relative = Path.GetRelativePath(from, entry.FullName);
+                        if (entry is DirectoryInfo)
+                        {
+                            Make(Path.Combine(to, relative));
+                            Collect(entry.FullName);
+                        }
+                        else if (!string.Equals(relative, leave, Comparison))
+                            files.Add((entry.FullName, Path.Combine(to, relative)));
+                    }
                 }
-                foreach (string file in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories).Where(Own))
-                    if (leave is null || Path.GetRelativePath(from, file) != leave)
-                        files.Add((file, Path.Combine(to, Path.GetRelativePath(from, file))));
+                Collect(from);
             }
             foreach (var (source, target) in files)
             {
@@ -96,6 +108,8 @@ public static class Folders
                 copied.Add(target);
                 if (new FileInfo(target).Length != new FileInfo(source).Length) throw new IOException(L.Text("{0} was not copied whole.", source));
             }
+            // Publish the new location while rollback can still leave every original in place.
+            beforeCleanup?.Invoke();
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {

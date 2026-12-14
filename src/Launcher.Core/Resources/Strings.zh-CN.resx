@@ -12205,4 +12205,10 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>领先 LocalExile {0} 个提交</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint 无法移动链接文件或文件夹。</value>
+  </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>更改数据目录前请取消设置 WAYPOINT_DATA。当前数据文件夹：{0}</value>
+  </data>
 </root>

@@ -248,7 +248,8 @@ standard folders, `%LOCALAPPDATA%\Waypoint` and `%LOCALAPPDATA%\EmulatorWorkspac
 
 - **Make portable** puts everything in `WaypointData` beside the program. **Use the standard folders** goes back, and a typed
   or browsed folder can be saved. A new folder must be empty; one that already is a data directory is used as it is.
-  Changing moves the files and starts Waypoint again, only while nothing runs.
+  Changing moves the files and starts Waypoint again, only while nothing runs. Waypoint refuses linked files and
+  folders and keeps the originals until the new location is saved. Unset `WAYPOINT_DATA` before changing directories.
 - On the first start, when nothing is kept for the user yet and the program's folder is writable, Waypoint asks:
   **Standard** or **Portable**.
 - The choice is one line in `waypoint.location`: beside the program for a folder there (relative, so it moves along), else
