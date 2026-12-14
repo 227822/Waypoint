@@ -18,6 +18,9 @@
   <data name="Text_00316f35c7ee" xml:space="preserve">
     <value>Метка задания</value>
   </data>
+  <data name="Text_004187b9af44" xml:space="preserve">
+    <value>Журналы операций и резервные копии находятся в {0}.</value>
+  </data>
   <data name="Text_0054e707d5a9" xml:space="preserve">
     <value>Создать копию</value>
   </data>
@@ -47,6 +50,9 @@
   </data>
   <data name="Text_011cc4bbe97f" xml:space="preserve">
     <value>LocalExile перешёл на клиент Path of Exile {0}, и он есть у вас в {1}. В этой папке всё ещё LocalExile для {2}: обновите его, чтобы играть на {0}. Сохранения, аккаунты и ключи входа останутся.</value>
+  </data>
+  <data name="Text_011f55a9bcba" xml:space="preserve">
+    <value>Пока продолжить</value>
   </data>
   <data name="Text_0126dc853a0e" xml:space="preserve">
     <value>клиент: {0}</value>
@@ -212,6 +218,9 @@
   <data name="Text_04175d173865" xml:space="preserve">
     <value>Предварительная проверка PE не удалась. {0}</value>
   </data>
+  <data name="Text_041b4c264fe4" xml:space="preserve">
+    <value>Игровые режимы</value>
+  </data>
   <data name="Text_043a718774c5" xml:space="preserve">
     <value>с</value>
   </data>
@@ -331,6 +340,9 @@
   </data>
   <data name="Text_06cade4850f6" xml:space="preserve">
     <value>На этом диске свободно {0:0.#} ГБ.</value>
+  </data>
+  <data name="Text_06e08ef1bdc8" xml:space="preserve">
+    <value>Отключено: {0}</value>
   </data>
   <data name="Text_06f8025705e4" xml:space="preserve">
     <value>Без {0} эта лига будет работать без правил или содержимого, в честь которых она названа. Её персонажи останутся как есть, и модуль можно включить снова.</value>
@@ -911,6 +923,9 @@
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE включён в режиме прокси, но Client/version.dll не активен.</value>
   </data>
+  <data name="Text_125a446885a5" xml:space="preserve">
+    <value>Каталог данных не изменён</value>
+  </data>
   <data name="Text_12613d02b38b" xml:space="preserve">
     <value>Здоровье за выбор</value>
   </data>
@@ -1271,6 +1286,9 @@
   <data name="Text_1a56ffc0af65" xml:space="preserve">
     <value>Серверы работают</value>
   </data>
+  <data name="Text_1a5a09824bba" xml:space="preserve">
+    <value>Отключена: не предлагается, а её персонажами нельзя играть, пока её снова не включат. Они сохраняются.</value>
+  </data>
   <data name="Text_1a5ac0bd0b6b" xml:space="preserve">
     <value>Исходный проект: </value>
   </data>
@@ -1494,6 +1512,9 @@
   <data name="Text_1f366271c806" xml:space="preserve">
     <value>Скарабеи</value>
   </data>
+  <data name="Text_1f3b2501f508" xml:space="preserve">
+    <value>Использовать стандартные папки</value>
+  </data>
   <data name="Text_1f3c387a4c2d" xml:space="preserve">
     <value>Автокопия перед изменением модов</value>
   </data>
@@ -1508,6 +1529,9 @@
   </data>
   <data name="Text_1f6fa6f69d18" xml:space="preserve">
     <value>мин</value>
+  </data>
+  <data name="Text_1f75422306a9" xml:space="preserve">
+    <value>Каталог данных Waypoint недоступен</value>
   </data>
   <data name="Text_1f88699e6094" xml:space="preserve">
     <value>Предыдущая карта</value>
@@ -2242,6 +2266,9 @@
   <data name="Text_2d57859aa2b6" xml:space="preserve">
     <value>Шанс — 1 из</value>
   </data>
+  <data name="Text_2d80337413e9" xml:space="preserve">
+    <value>В {0} лежат другие файлы. Выберите пустую или новую папку либо ту, что уже служит каталогом данных Waypoint.</value>
+  </data>
   <data name="Text_2d895f09eb26" xml:space="preserve">
     <value>Нет выпуска: устанавливается исходный код</value>
   </data>
@@ -2259,6 +2286,9 @@
   </data>
   <data name="Text_2ddb065697fb" xml:space="preserve">
     <value>С заданным интервалом автоматически объединяет совместимые неполные стопки на земле поблизости.</value>
+  </data>
+  <data name="Text_2deb92b5e699" xml:space="preserve">
+    <value>Файл отключённых лиг не читается, поэтому LocalExile ничего не отключает: {0}</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>Waypoint предложит установить её при отправке команд из консоли, управлении модами в игре или записи карт проходимости.</value>
@@ -3381,6 +3411,9 @@
   <data name="Text_46124e023603" xml:space="preserve">
     <value>Звук</value>
   </data>
+  <data name="Text_462e3498d66f" xml:space="preserve">
+    <value>Отключена</value>
+  </data>
   <data name="Text_4644ac536e76" xml:space="preserve">
     <value>Откройте фильтр FilterBlade или NeverSink, чтобы продолжить его правку здесь. Любой другой фильтр копируется в игру без того, чего этот клиент не знает.</value>
   </data>
@@ -3746,6 +3779,9 @@
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>Дальше к Изаро</value>
+  </data>
+  <data name="Text_4d94edfeb621" xml:space="preserve">
+    <value>Лиги с именем {0} нет.</value>
   </data>
   <data name="Text_4d95f1b334f2" xml:space="preserve">
     <value>Отложенные изменения возвращены.</value>
@@ -4409,6 +4445,9 @@
   <data name="Text_5c41787dc15a" xml:space="preserve">
     <value>Профили персонажей</value>
   </data>
+  <data name="Text_5c434ffd6df5" xml:space="preserve">
+    <value>Хотя бы одна лига должна остаться включённой для новых персонажей.</value>
+  </data>
   <data name="Text_5c4824060366" xml:space="preserve">
     <value>Вы можете удалить папку сами: {0}</value>
   </data>
@@ -4471,6 +4510,9 @@
   </data>
   <data name="Text_5e24fd7f469c" xml:space="preserve">
     <value>Скрывает явный мусор. Для кампании и первых карт.</value>
+  </data>
+  <data name="Text_5e6050c24c42" xml:space="preserve">
+    <value>Каталог данных</value>
   </data>
   <data name="Text_5e6a5030240a" xml:space="preserve">
     <value>Изменяет количество предметов и валюты, получаемых за доставленные грузы.</value>
@@ -4633,6 +4675,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_612ffc5ce9d4" xml:space="preserve">
     <value>Ожидание…</value>
+  </data>
+  <data name="Text_61349ac32677" xml:space="preserve">
+    <value>Отключённые лиги и режимы</value>
   </data>
   <data name="Text_6144214b4f33" xml:space="preserve">
     <value>пок. 1</value>
@@ -5035,6 +5080,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_693121728736" xml:space="preserve">
     <value>Применяет к наёмникам и приспешникам штраф Светоча «Благородная кровь» на 30% меньше урона. По умолчанию отключено, как в 3.26.</value>
   </data>
+  <data name="Text_6932da5f8649" xml:space="preserve">
+    <value>Waypoint не может использовать {0}: {1}</value>
+  </data>
   <data name="Text_694b88b90bb9" xml:space="preserve">
     <value>При последней проверке загружено: {0}</value>
   </data>
@@ -5344,6 +5392,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_70a3eff5efdf" xml:space="preserve">
     <value>Сообщить о проблеме: скопируйте или сохраните журналы для того, кто вам помогает</value>
   </data>
+  <data name="Text_70adcf93a532" xml:space="preserve">
+    <value>После следующего запуска сервера будут отключены: {0}. Их персонажи и тайники сохраняются, но играть ими нельзя, пока их снова не включат. Ничего не удаляется.</value>
+  </data>
   <data name="Text_70b4554c1108" xml:space="preserve">
     <value>Старые персонажи останутся в {0}, пока вы не удалите эту папку.</value>
   </data>
@@ -5529,6 +5580,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_74f849ea06bc" xml:space="preserve">
     <value>Установка из исходного кода</value>
+  </data>
+  <data name="Text_74f95c2beb30" xml:space="preserve">
+    <value>Портативный режим: всё хранится в {0}, рядом с Waypoint.</value>
   </data>
   <data name="Text_74feac5eb8d9" xml:space="preserve">
     <value>Префикс</value>
@@ -6066,6 +6120,12 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_801545905b87" xml:space="preserve">
     <value>Снять отметки</value>
+  </data>
+  <data name="Text_801582c068d4" xml:space="preserve">
+    <value>Стандартный режим хранит настройки, журналы и резервные копии сохранений в вашей пользовательской папке. Портативный — в {0}, рядом с Waypoint, и они переезжают вместе с ним. Это можно изменить позже в настройках.</value>
+  </data>
+  <data name="Text_8025f706c69d" xml:space="preserve">
+    <value>Чтобы отключать лиги и режимы, нужна более новая версия LocalExile.</value>
   </data>
   <data name="Text_8042721ff5f2" xml:space="preserve">
     <value>Этот выпуск не заявляет совместимость с загружаемыми модами. Для установки и обновления модов используйте актуальную копию исходного кода.</value>
@@ -7203,6 +7263,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_984c29f084d4" xml:space="preserve">
     <value>Сборка из исходников</value>
   </data>
+  <data name="Text_984d0fb53fcd" xml:space="preserve">
+    <value>Отключение лиг и режимов</value>
+  </data>
   <data name="Text_984f80d3f5cd" xml:space="preserve">
     <value>Waypoint переносит файлы только в пустую папку. Эту папку можно использовать как есть, вместе с её содержимым; файлы в {0} останутся на месте.</value>
   </data>
@@ -7669,6 +7732,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Проверка принадлежности каждого необходимого прослушиваемого порта.</value>
   </data>
+  <data name="Text_a1b07b7ba1ed" xml:space="preserve">
+    <value>Сделать портативным</value>
+  </data>
   <data name="Text_a1f461ca3723" xml:space="preserve">
     <value>Установить LECE</value>
   </data>
@@ -7980,6 +8046,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a7543ccb9b4a" xml:space="preserve">
     <value>Эта папка не пуста. Выберите новую или пустую папку.</value>
+  </data>
+  <data name="Text_a75d6864a5b1" xml:space="preserve">
+    <value>WAYPOINT_HOME хранит настройки в {0}, поэтому каталог данных здесь изменить нельзя.</value>
   </data>
   <data name="Text_a7626cdbe094" xml:space="preserve">
     <value>Мод без исходников</value>
@@ -8293,6 +8362,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_aeb925989fbb" xml:space="preserve">
     <value>Свойства: {0}</value>
   </data>
+  <data name="Text_aed583d010d2" xml:space="preserve">
+    <value>Выберите пустую папку</value>
+  </data>
   <data name="Text_aee5cf83a5dd" xml:space="preserve">
     <value>У вас ещё нет «Новейшей»</value>
   </data>
@@ -8535,6 +8607,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b3b5b3e4ac49" xml:space="preserve">
     <value>Теперь используется {0}. Ссылка удалена. Папка, на которую она вела, не изменена.</value>
   </data>
+  <data name="Text_b3eb37acb66b" xml:space="preserve">
+    <value>Выйти</value>
+  </data>
   <data name="Text_b3f384f14d32" xml:space="preserve">
     <value>Сначала скопируйте полный клиент в папку Client этого репозитория. Подготовка создаст недостающие локальные ключи и исполняемый файл, затем выберет локальный шлюз в этой копии. Перед изменениями закройте игру и остановите службы.</value>
   </data>
@@ -8628,6 +8703,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b63f548e775a" xml:space="preserve">
     <value>Когда новая копия заработает, Waypoint спросит вас перед удалением старой.</value>
   </data>
+  <data name="Text_b64d5d2e2574" xml:space="preserve">
+    <value>Отключённые лиги сохранены. Изменения применятся при следующем запуске сервера.</value>
+  </data>
   <data name="Text_b6578325df01" xml:space="preserve">
     <value>Как работают изменения модов</value>
   </data>
@@ -8660,6 +8738,15 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b6df2441064f" xml:space="preserve">
     <value>Требуется настройка</value>
+  </data>
+  <data name="Text_b6e2f62d6ea6" xml:space="preserve">
+    <value>Где Waypoint должен хранить свои файлы?</value>
+  </data>
+  <data name="Text_b7149c86d85e" xml:space="preserve">
+    <value>Отключённые лиги и режимы ({0})</value>
+  </data>
+  <data name="Text_b71df594a127" xml:space="preserve">
+    <value>Сохранить отключённые лиги</value>
   </data>
   <data name="Text_b72026d96f3c" xml:space="preserve">
     <value>Журнал Gateway</value>
@@ -10209,6 +10296,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d8831332ef86" xml:space="preserve">
     <value>Локальных/полученных веток: {0}. Загружаем PR GitHub…</value>
   </data>
+  <data name="Text_d8a7d882ec55" xml:space="preserve">
+    <value>Можно пока продолжить со стандартными папками — выбор сохранится. Или выйдите и запустите снова, когда папка вернётся.</value>
+  </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>Повторить</value>
   </data>
@@ -10229,6 +10319,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d921a507c60b" xml:space="preserve">
     <value>Значок модуля сохранён в Waypoint и используется в разделах «Модули» и «Лиги». LocalExile не изменён.</value>
+  </data>
+  <data name="Text_d925d14bd40e" xml:space="preserve">
+    <value>Не сохранено — применится после перезапуска сервера.</value>
   </data>
   <data name="Text_d92649c8a743" xml:space="preserve">
     <value>(нет области)</value>
@@ -10336,6 +10429,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_db4cea7c5a2c" xml:space="preserve">
     <value>Path of Exile, подготовленный для локальных серверов</value>
+  </data>
+  <data name="Text_db6fbf13e454" xml:space="preserve">
+    <value>Портативный</value>
   </data>
   <data name="Text_db96ee29e4ed" xml:space="preserve">
     <value>Выжившие</value>
@@ -10926,6 +11022,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e7f11fb3f882" xml:space="preserve">
     <value>Теперь используется ссылка. Клиент, который она заменила, сохранён.</value>
   </data>
+  <data name="Text_e7f53b22c119" xml:space="preserve">
+    <value>Все лиги включены.</value>
+  </data>
   <data name="Text_e802a1d6a8c0" xml:space="preserve">
     <value>Один репозиторий совпадает с HEAD LocalExile. Выберите его ниже или укажите другую папку.</value>
   </data>
@@ -11385,6 +11484,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f10e12da4cc1" xml:space="preserve">
     <value>Не удалось завершить автоматический поиск. Выберите репозиторий вручную. </value>
   </data>
+  <data name="Text_f117c7088bdf" xml:space="preserve">
+    <value>Отключённая лига или игровой режим не предлагается для новых персонажей и миграции. Её персонажи и тайники сохраняются: они видны в списке с пометкой, но играть ими нельзя, пока её снова не включат. Применяется при следующем запуске сервера.</value>
+  </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>Уже подготовлен для LocalExile</value>
   </data>
@@ -11411,6 +11513,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f2042b0b650a" xml:space="preserve">
     <value>Открывает мастер настройки, который подготовит LocalExile в выбранной вами папке</value>
+  </data>
+  <data name="Text_f217ab8de0b3" xml:space="preserve">
+    <value>Сохраните или отмените текущий черновик, прежде чем отключать лиги или режимы.</value>
   </data>
   <data name="Text_f237dfaaffc4" xml:space="preserve">
     <value>Скопируйте всю папку Path of Exile в:
@@ -11961,6 +12066,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Для начала выберите репозиторий.</value>
   </data>
+  <data name="Text_fca92520cdbe" xml:space="preserve">
+    <value>Используются стандартные папки: {0} и {1}</value>
+  </data>
   <data name="Text_fcd4fe1982a4" xml:space="preserve">
     <value>npm ci в папке Tools/ooz этого репозитория</value>
   </data>
@@ -12096,5 +12204,11 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>опережает LocalExile на {0} коммит(ов)</value>
+  </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint не может перемещать связанные файлы или папки.</value>
+  </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>Перед изменением каталога данных удалите переменную WAYPOINT_DATA. Текущая папка данных: {0}</value>
   </data>
 </root>

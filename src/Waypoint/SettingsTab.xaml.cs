@@ -215,6 +215,7 @@ public partial class SettingsTab : UserControl
     /// now under it.</summary>
     void ShowPaths()
     {
+        ShowData();
         PathRows.Children.Clear();
         GameSettingsRow.Children.Clear();
         // A power user's page: with Developer Mode, and whenever something there is chosen or cannot be used, so that what
@@ -222,7 +223,6 @@ public partial class SettingsTab : UserControl
         PathsGroup.Visibility = S.Developer || !Repo.IsInstall && Editions.Advanced(S) || S.PathsChosen || Settings.PathProblems.Count > 0
             ? Visibility.Visible : Visibility.Collapsed;
         if (Settings.PathProblems.Count > 0) AdvancedSettingsExpander.IsExpanded = true;
-        AddPathRow(PathKind.Data, null, L.Text("Waypoint's data"), S.DataFolder);
         AddPathRow(PathKind.Backups, null, L.Text("Save backups"), S.BackupsFolder);
         AddGameSettingsRow();
         foreach (var (tool, label) in ToolLabels) AddPathRow(PathKind.Tool, tool, label, S.Tools.GetValueOrDefault(tool));
@@ -261,16 +261,75 @@ public partial class SettingsTab : UserControl
         GameSettingsRow.Children.Add(detail);
     }
 
-    void AddPathRow(PathKind kind, string? tool, string label, string? value)
+    /// <summary>A one-line field has nothing to scroll, but its own scroll viewer keeps the wheel: the page gets it instead.</summary>
+    static TextBox PathField(string? value)
     {
         var field = new TextBox { Text = value ?? "", Margin = new Thickness(0, 0, 8, 0) };
-        // A one-line field has nothing to scroll, but its own scroll viewer keeps the wheel: the page gets it instead.
         field.PreviewMouseWheel += (_, e) =>
         {
             e.Handled = true;
             ((UIElement)field.Parent).RaiseEvent(new System.Windows.Input.MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
                 { RoutedEvent = MouseWheelEvent, Source = field });
         };
+        return field;
+    }
+
+    /// <summary>Settings → Data directory: the folder for all of Waypoint's own files, in a field that takes a typed path,
+    /// Browse… and Save, then the two ready choices.</summary>
+    void ShowData()
+    {
+        var location = DataLocation.Current;
+        bool fixedHome = PathChoices.FixedDataDirectory;
+        DataRows.Children.Clear();
+        var field = PathField(location.Root);
+        var browse = new Button { Content = L.Text("Browse…"), Margin = new Thickness(0, 0, 8, 0) };
+        var save = new Button { Content = L.Text("Save"), Margin = new Thickness(0) };
+        browse.Click += (_, _) =>
+        {
+            var pick = new Microsoft.Win32.OpenFolderDialog { Title = L.Text("Data directory") };
+            if (pick.ShowDialog(Window.GetWindow(this)) == true) field.Text = pick.FolderName;
+        };
+        save.Click += (_, _) => ChangeData(field.Text.Trim() is { Length: > 0 } text ? text : null);
+        var line = new DockPanel();
+        DockPanel.SetDock(save, Dock.Right);
+        DockPanel.SetDock(browse, Dock.Right);
+        line.Children.Add(save);
+        line.Children.Add(browse);
+        line.Children.Add(field);
+        var choices = new WrapPanel { Margin = new Thickness(0, 8, 0, -6) };
+        if (!location.IsPortable && location.CanBePortable)
+        {
+            var portable = new Button { Content = L.Text("Make portable") };
+            portable.Click += (_, _) => ChangeData(location.PortableFolder);
+            choices.Children.Add(portable);
+        }
+        if (location.Root is not null)
+        {
+            var standard = new Button { Content = L.Text("Use the standard folders") };
+            standard.Click += (_, _) => ChangeData(null);
+            choices.Children.Add(standard);
+        }
+        var open = new Button { Content = L.Text("Open") };
+        open.Click += (_, _) => { if (Directory.Exists(Settings.Home)) OpenFolder(Settings.Home); };
+        choices.Children.Add(open);
+        line.IsEnabled = !fixedHome;
+        foreach (Button choice in choices.Children) choice.IsEnabled = !fixedHome || choice == open;
+        DataRows.Children.Add(new TextBlock { Style = (Style)FindResource("Shell.Secondary"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8),
+            Text = PathChoices.DataDirectoryDetail() });
+        DataRows.Children.Add(line);
+        DataRows.Children.Add(choices);
+    }
+
+    async void ChangeData(string? chosen)
+    {
+        var owner = Window.GetWindow(this);
+        int Ask(DialogKind k, string title, string message, string[] buttons) => Dialog.Show(owner, k, title, message, null, buttons);
+        if (await PathChoices.ChangeDataDirectoryAsync(_shared, chosen, Ask, OpenFolder)) App.StartAgain(owner);
+    }
+
+    void AddPathRow(PathKind kind, string? tool, string label, string? value)
+    {
+        var field = PathField(value);
         var browse = new Button { Content = L.Text("Browse…"), Margin = new Thickness(0, 0, 8, 0) };
         var save = new Button { Content = L.Text("Save"), Margin = new Thickness(0) };
         var detail = new TextBlock { Style = (Style)FindResource("Shell.Secondary"), TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 4, 0, 12) };
@@ -299,7 +358,7 @@ public partial class SettingsTab : UserControl
             {
                 if (await PathChoices.ChangeToolAsync(S, tool!, chosen, Ask)) await Describe();
             }
-            else if (await PathChoices.ChangeFolderAsync(_shared, kind, chosen, Ask, OpenFolder)) App.StartAgain(owner);
+            else if (await PathChoices.ChangeBackupsAsync(_shared, chosen, Ask, OpenFolder)) App.StartAgain(owner);
         };
         var line = new DockPanel();
         DockPanel.SetDock(save, Dock.Right);

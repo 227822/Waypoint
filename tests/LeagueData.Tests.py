@@ -283,6 +283,21 @@ class LeagueDataTests(unittest.TestCase):
         with self.assertRaisesRegex(data.AccountError, "changed"):
             self.run_request(request)
 
+    def test_an_empty_mods_folder_reviews_as_none_and_its_choices_file_as_a_change(self):
+        # LocalExile creates an empty Mods/Binaries at its first start: a draft read before that is not stale.
+        mods = self.root / "Mods/Binaries"
+        before = data.review(self.modules, self.leagues, self.choices, mods)
+        mods.mkdir(parents=True)
+        self.assertEqual(data.review(self.modules, self.leagues, self.choices, mods), before)
+        data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague",
+                 {**self.request(), "review": before}, True, mods=mods)
+        # Mod choices written since are a change.
+        before = data.review(self.modules, self.leagues, self.choices, mods)
+        (mods / "mod-state.txt").write_text("", encoding="utf-8")
+        with self.assertRaisesRegex(data.AccountError, "changed"):
+            data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague",
+                     {**self.request(name="Other League"), "review": before}, True, mods=mods)
+
     def test_existing_folders_paths_and_reserved_names_are_never_overwritten(self):
         for name in ("../outside", "Standard", "standard", "CON", "Event.", " Event", "A/B", "Void", "My\nLeague"):
             with self.subTest(name=name), self.assertRaises(data.AccountError):
@@ -435,6 +450,51 @@ class LeagueDataTests(unittest.TestCase):
             self.skipTest("Creating symlinks is not permitted on this host.")
         with self.assertRaisesRegex(data.AccountError, "Redirected"):
             self.request()
+
+    def turn_off(self, leagues=(), modes=(), previous=None):
+        target = self.root / "data/disabled-leagues.json"
+        return {"review": self.review(), "previous": previous or data.digest(target), "leagues": list(leagues), "modes": list(modes)}
+
+    def test_turning_leagues_and_modes_off_writes_only_the_user_file(self):
+        target = self.root / "data/disabled-leagues.json"
+        before = (self.leagues / "Standard/league.json").read_bytes()
+        with patch.dict(os.environ, {"WAYPOINT_DISABLED_LEAGUES": str(target)}):
+            self.run_request(self.turn_off(["Survivors"], ["ssf"]), action="SetDisabledLeagues")
+            self.assertEqual({"leagues": ["Survivors"], "modes": ["ssf"]}, data.read_json(target))
+            self.assertEqual(before, (self.leagues / "Standard/league.json").read_bytes())
+            # The earlier file goes to the history first.
+            self.run_request(self.turn_off(["Hardcore"]), action="SetDisabledLeagues")
+            self.assertEqual(["Hardcore"], data.read_json(target)["leagues"])
+            self.assertEqual(1, len(list(self.history.iterdir())))
+            # A change made since it was read is refused.
+            with self.assertRaisesRegex(Exception, "changed since"):
+                self.run_request(self.turn_off(previous="missing"), action="SetDisabledLeagues")
+            # A league that does not exist, a mode that is no id, or none left to create a character in.
+            for leagues, modes, message in ((["Nowhere"], [], "no league"), ([], ["Hard Core"], "Invalid"),
+                                            (["Standard", "Survivors", "Hardcore"], [], "At least one")):
+                with self.subTest(message=message), self.assertRaisesRegex(Exception, message):
+                    self.run_request(self.turn_off(leagues, modes), action="SetDisabledLeagues")
+            self.assertEqual(["Hardcore"], data.read_json(target)["leagues"])
+
+    def test_turned_off_follows_modes_and_the_check_boxes_on_a_card(self):
+        _, profiles = data.catalogue(self.modules, self.leagues)
+        self.assertEqual({"standard", "ssf standard"}, data.turned_off(profiles, ["standard"], []))
+        self.assertEqual({"hardcore"}, data.turned_off(profiles, [], ["hardcore"]))
+
+    def test_visibility_and_restrictions_keep_one_enabled_card_in_both_orders(self):
+        target = self.root / "data/disabled-leagues.json"
+        with patch.dict(os.environ, {"WAYPOINT_DISABLED_LEAGUES": str(target)}):
+            self.run_request(self.turn_off(["Survivors", "Hardcore"]), "SetDisabledLeagues")
+            with self.assertRaisesRegex(data.AccountError, "at least one playable"):
+                self.run_request(self.visibility("Standard", False), "SetLeagueVisibility")
+            self.run_request(self.turn_off(), "SetDisabledLeagues")
+            self.run_request(self.visibility("Standard", False), "SetLeagueVisibility")
+            with self.assertRaisesRegex(data.AccountError, "At least one"):
+                self.run_request(self.turn_off(["Survivors", "Hardcore"]), "SetDisabledLeagues")
+
+    def test_turning_off_needs_a_localexile_that_reads_it(self):
+        with patch.dict(os.environ, {"WAYPOINT_DISABLED_LEAGUES": ""}), self.assertRaisesRegex(Exception, "cannot turn"):
+            self.run_request(self.turn_off(), action="SetDisabledLeagues")
 
     def visibility(self, name, visible):
         return {"league": name, "visible": visible, "review": self.review()}

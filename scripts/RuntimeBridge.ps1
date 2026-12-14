@@ -1,7 +1,7 @@
 # Adapter v1: Windows PowerShell 5.1, upstream LocalExile 3.29.3c / .NET 10 Debug layout.
 # All operations use result files; live.ps1 never runs in a pipeline or with captured stdout.
 param(
-    [Parameter(Mandatory=$true)][ValidateSet('Inspect','Start','Play','Stop','CloseGame','Restart','Build','PrepareClient','Dependencies','Register','Switch','Fetch','ReloadData','Backup','RestoreBackup','ImportSaves','DeleteBackup','BuildMod','BuildMods','EnableMod','DisableMod','ReloadMod','QueryMods','RestoreModChoices','InstallMod','SaveModSettings','UninstallMod','SaveContentSettings','SaveLeagueModules','CreateLeague','SetLeagueVisibility','QueryAccounts','ManageAccount','CheckCapture','SetupCapture','StartCapture','StopCapture','FreshSaves')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('Inspect','Start','Play','Stop','CloseGame','Restart','Build','PrepareClient','Dependencies','Register','Switch','Fetch','ReloadData','Backup','RestoreBackup','ImportSaves','DeleteBackup','BuildMod','BuildMods','EnableMod','DisableMod','ReloadMod','QueryMods','RestoreModChoices','InstallMod','SaveModSettings','UninstallMod','SaveContentSettings','SaveLeagueModules','CreateLeague','SetLeagueVisibility','SetDisabledLeagues','QueryAccounts','ManageAccount','CheckCapture','SetupCapture','StartCapture','StopCapture','FreshSaves')][string]$Action,
     [Parameter(Mandatory=$true)][string]$RepoRoot,
     [ValidateSet('All','Auth','Patch','Gateway')][string]$Service = 'All',
     [Parameter(Mandatory=$true)][string]$ResultPath,
@@ -197,8 +197,9 @@ function Get-ContentEnvironment {
     $modules = if ($env:Game_MODULES_FOLDER) { Join-Relative $env:Game_MODULES_FOLDER } else { At 'Modules' }
     $leagues = if ($env:Game_LEAGUES_FOLDER) { Join-Relative $env:Game_LEAGUES_FOLDER } else { At 'Leagues' }
     $choices = if ($env:Game_LEAGUE_MODULES) { Join-Relative $env:Game_LEAGUE_MODULES } else { At 'data/league-modules.json' }
+    $disabled = if ($env:Game_DISABLED_LEAGUES) { Join-Relative $env:Game_DISABLED_LEAGUES } else { At 'data/disabled-leagues.json' }
     $hook = At 'src/GameServer.Core/Accounts/LeagueCatalog.cs'
-    $canChoose = $false; $leagueMods = $false
+    $canChoose = $false; $leagueMods = $false; $canDisable = $false
     if (Test-Path -LiteralPath $hook -PathType Leaf) {
         Assert-Physical $hook
         if ((Get-Item -LiteralPath $hook).Length -lt 1048576) {
@@ -206,6 +207,8 @@ function Get-ContentEnvironment {
             $canChoose = $catalog.Contains('Game_LEAGUE_MODULES')
             # A mod of the leagues that list it, and the leagues a mod brings (LocalExile's ModFolders, 2026-11-26).
             $leagueMods = $catalog.Contains('ModFolders.On')
+            # Leagues and modes turned off by their user (LocalExile's LeagueCatalog.Disable, data/disabled-leagues.json).
+            $canDisable = $catalog.Contains('Game_DISABLED_LEAGUES')
         }
     }
     $settingsHook = At 'src/GameServer.Gateway/Modding/ModSettings.cs'
@@ -223,8 +226,31 @@ function Get-ContentEnvironment {
     # compiler that builds them at each start, so a league made here loads like its own, and an update, which writes only
     # the files of its zip, leaves that league's folder alone. The leagues that came with the release are the release's
     # files, which an update writes over: those are not hidden or shown here (ShippedLeaguesFixed).
-    if ($script:isRelease) { $canChoose = $canEditSettings = $canCreate = -not (Test-LegacyReleaseMods); $leagueMods = Test-ReleaseAfter '0.6.0' }
-    return @{ Modules=[IO.Path]::GetFullPath($modules); Leagues=[IO.Path]::GetFullPath($leagues); Choices=[IO.Path]::GetFullPath($choices); CanChoose=$canChoose; CanEditSettings=$canEditSettings; CanCreate=$canCreate; ShippedLeaguesFixed=[bool]$script:isRelease; Mods=$(if ($leagueMods -and $env:Game_MODS -ne '0') { [IO.Path]::GetFullPath((Get-ModFolder)) } else { '' }) }
+    # A release reads data\disabled-leagues.json when its GameServer.Core names the setting (a release built with
+    # LocalExile's LeagueCatalog.Disable, or one with it added as a core patch); without it the leagues and modes stay as they are.
+    if ($script:isRelease) {
+        $canChoose = $canEditSettings = $canCreate = -not (Test-LegacyReleaseMods); $leagueMods = Test-ReleaseAfter '0.6.0'; $canDisable = $false
+        $core = At 'app/GameServer.Core.dll'
+        if ((Test-Path -LiteralPath $core -PathType Leaf) -and (Get-Item -LiteralPath $core).Length -lt 67108864) {
+            Assert-Physical $core
+            # The name as the assembly stores it: UTF-16, read byte for byte so either alignment is found.
+            $name = -join ('Game_DISABLED_LEAGUES'.ToCharArray() | ForEach-Object { "$_`0" })
+            # Keep only one block and enough overlap to find a name across the boundary.
+            $encoding = [Text.Encoding]::GetEncoding(28591)
+            $block = New-Object byte[] 32768
+            $keep = 0
+            $stream = [IO.File]::OpenRead($core)
+            try {
+                while (($read = $stream.Read($block, $keep, $block.Length - $keep)) -gt 0) {
+                    $length = $keep + $read
+                    if ($encoding.GetString($block, 0, $length).Contains($name)) { $canDisable = $true; break }
+                    $keep = [Math]::Min($length, $name.Length - 1)
+                    [Array]::Copy($block, $length - $keep, $block, 0, $keep)
+                }
+            } finally { $stream.Dispose() }
+        }
+    }
+    return @{ Modules=[IO.Path]::GetFullPath($modules); Leagues=[IO.Path]::GetFullPath($leagues); Choices=[IO.Path]::GetFullPath($choices); Disabled=[IO.Path]::GetFullPath($disabled); CanDisable=$canDisable; CanChoose=$canChoose; CanEditSettings=$canEditSettings; CanCreate=$canCreate; ShippedLeaguesFixed=[bool]$script:isRelease; Mods=$(if ($leagueMods -and $env:Game_MODS -ne '0') { [IO.Path]::GetFullPath((Get-ModFolder)) } else { '' }) }
 }
 function Join-Relative([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { At $path } }
 function Get-Inventory {
@@ -1208,7 +1234,7 @@ public static class NativeRuntime {
         'StopCapture' { Stop-Capture }
         'QueryAccounts' { $script:accountData = Invoke-AccountData @{ Action='List' } }
         'ManageAccount' { Manage-Account $snapshot }
-        { $_ -in @('SaveContentSettings','SaveLeagueModules','CreateLeague','SetLeagueVisibility') } { Save-ContentFile $snapshot }
+        { $_ -in @('SaveContentSettings','SaveLeagueModules','CreateLeague','SetLeagueVisibility','SetDisabledLeagues') } { Save-ContentFile $snapshot }
         { $_ -in @('BuildMod','BuildMods','EnableMod','DisableMod','ReloadMod','QueryMods','RestoreModChoices','InstallMod','SaveModSettings','UninstallMod') } { Invoke-ModOperation $snapshot }
         'Switch' { Switch-Source $snapshot }
         'FreshSaves' { Start-FreshSaves $snapshot }

@@ -29,6 +29,11 @@
                 </DockPanel>
             </GroupBox>
 
+            <!-- Where Waypoint keeps its own files (PathChoices): made in code. -->
+            <GroupBox Header="{l:Loc 'Data directory'}">
+                <StackPanel x:Name="DataRows" />
+            </GroupBox>
+
             <!-- Opt-in LECE (LocalExile Client Extender) (OFF by default). -->
             <GroupBox x:Name="NativeModsGroup" Header="{l:Loc 'LECE (LocalExile Client Extender)'}">
                 <StackPanel>

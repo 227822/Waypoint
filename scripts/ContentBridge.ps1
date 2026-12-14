@@ -4,16 +4,18 @@ function Invoke-LeagueData($environment, $request, [string]$action, [string]$pha
     foreach ($database in $databases) { Assert-Physical $database }
     $python = Get-Python
     $OutputEncoding = [Text.UTF8Encoding]::new($false)
-    $oldEncoding = $env:PYTHONIOENCODING
+    $oldEncoding = $env:PYTHONIOENCODING; $oldDisabled = $env:WAYPOINT_DISABLED_LEAGUES
     try {
         $env:PYTHONIOENCODING = 'utf-8'
+        # The file of leagues and modes turned off, for SetDisabledLeagues.
+        $env:WAYPOINT_DISABLED_LEAGUES = if ($environment.CanDisable) { [string]$environment.Disabled } else { '' }
         $history = Join-Path (Get-WaypointData) 'config-history'
         $raw = ($request | ConvertTo-Json -Depth 30 -Compress) | & $python (Join-Path $PSScriptRoot 'LeagueData.py') $environment.Modules $environment.Leagues $environment.Choices $databases[0] $history $action $phase $(if ($environment.Mods) { $environment.Mods } else { '-' }) @($databases | Select-Object -Skip 1)
         $code = $LASTEXITCODE
         try { $reply = ($raw -join "`n") | ConvertFrom-Json } catch { throw 'The league helper did not return a valid result. Nothing can be confirmed.' }
         Require ($code -eq 0 -and $reply.Ok) $(if ($reply.Message) { [string]$reply.Message } else { 'League validation failed.' })
         return $reply
-    } finally { $env:PYTHONIOENCODING = $oldEncoding }
+    } finally { $env:PYTHONIOENCODING = $oldEncoding; $env:WAYPOINT_DISABLED_LEAGUES = $oldDisabled }
 }
 function Save-ContentFile($snapshot) {
     # A release older than 0.2.0-beta does not read these files (Get-ContentEnvironment); what a newer one takes is checked
@@ -28,7 +30,7 @@ function Save-ContentFile($snapshot) {
     $json = [IO.File]::ReadAllText($staged)
     $parsed = $json | ConvertFrom-Json
     Require ($parsed -is [Management.Automation.PSCustomObject]) 'Settings must be a JSON object.'
-    if ($Action -in @('CreateLeague','SaveLeagueModules','SetLeagueVisibility')) {
+    if ($Action -in @('CreateLeague','SaveLeagueModules','SetLeagueVisibility','SetDisabledLeagues')) {
         # Nothing here waits for the servers to stop: LocalExile reads its leagues and their module lists once, when a
         # server starts, so a change made while one runs is what its next start reads, as for module choices. The save
         # database is only read (for a new league's name), and backed up as before every change.
@@ -40,7 +42,8 @@ function Save-ContentFile($snapshot) {
                 Require ($name -and $name.Length -le 128 -and $name -notin @('.','..') -and $name -notmatch '[\\/:*?"<>|\x00-\x1F]') 'Select a league with a safe name.'
                 Require (Test-Path -LiteralPath (Join-Path (Join-Path $environment.Leagues $name) '.waypoint-league.json') -PathType Leaf) 'A league that came with this release cannot be hidden or shown here: an update of LocalExile would undo it.'
             }
-        } else { Require $environment.CanChoose 'This server has no supported league system overrides.' }
+        } elseif ($Action -eq 'SetDisabledLeagues') { Require $environment.CanDisable 'This LocalExile cannot turn leagues and modes off. Update it first.' }
+        else { Require $environment.CanChoose 'This server has no supported league system overrides.' }
         $null = Invoke-LeagueData $environment $parsed $Action 'check'
         Backup-Saves $snapshot
         Set-Stage 'Saving league configuration' 'Validating compatibility and preserving existing characters and league definitions.'

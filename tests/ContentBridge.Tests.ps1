@@ -4,6 +4,7 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('Waypoint-content-' + [guid]::N
 $script:root = Join-Path $fixture 'checkout with spaces'
 $script:isRelease = $false
 $script:passed = 0; $script:backups = 0; $script:failBackup = $false; $script:changeDuringBackup = $false
+$oldDisabledPath = $env:Game_DISABLED_LEAGUES; $env:Game_DISABLED_LEAGUES = ''
 $oldModules = $env:Game_MODULES_FOLDER; $oldLeagues = $env:Game_LEAGUES_FOLDER; $oldChoices = $env:Game_LEAGUE_MODULES
 $env:Game_MODULES_FOLDER = ''; $env:Game_LEAGUES_FOLDER = ''; $env:Game_LEAGUE_MODULES = ''
 . (Join-Path $PSScriptRoot '../scripts/ModBridge.ps1')
@@ -82,6 +83,22 @@ try {
     Refused { Save-ContentFile $snapshot } 'adapter rejects removal of core gameplay'
     $ModStaged=StageLeague '{"Standard":{"add":["../outside"],"remove":[]}}'
     Refused { Save-ContentFile $snapshot } 'adapter rejects escaping module paths'
+    # Leagues and modes turned off: only a LocalExile that reads data\disabled-leagues.json takes them.
+    function StageOff($leagues, $modes) {
+        $review=(Invoke-LeagueData (Get-ContentEnvironment) @{} 'Inspect' 'check').Review
+        Stage (@{review=$review; previous=$(if (Test-Path -LiteralPath (At 'data/disabled-leagues.json')) { Get-ModFileHash (At 'data/disabled-leagues.json') } else { 'missing' }); leagues=@($leagues); modes=@($modes)} | ConvertTo-Json -Depth 30)
+    }
+    Check (-not (Get-ContentEnvironment).CanDisable) 'a server without the hook takes no turned-off leagues'
+    $actionBefore=$Action; $Action='SetDisabledLeagues'; $ModStaged=StageOff @() @('ssf')
+    Refused { Save-ContentFile $snapshot } 'turning modes off is refused without the hook'
+    Set-Content -LiteralPath (At 'src/GameServer.Core/Accounts/LeagueCatalog.cs') '// Game_LEAGUE_MODULES Game_DISABLED_LEAGUES'
+    Check ((Get-ContentEnvironment).CanDisable) 'the hook lets leagues and modes be turned off'
+    $ModStaged=StageOff @() @('ssf')
+    Save-ContentFile $snapshot
+    Check (([IO.File]::ReadAllText((At 'data/disabled-leagues.json')) | ConvertFrom-Json).modes -contains 'ssf') 'turned-off modes are written to the user file'
+    $ModStaged=StageOff @('Standard') @()
+    Refused { Save-ContentFile $snapshot } 'the last league for new characters stays on'
+    $Action=$actionBefore
     # A mod of the leagues that list it is ticked by its id; the adapter reads the mods' folder as the servers do.
     Check (-not (Get-ContentEnvironment).Mods) 'a server without listed mods has no mods read for its leagues'
     Set-Content -LiteralPath (At 'src/GameServer.Core/Accounts/LeagueCatalog.cs') '// Game_LEAGUE_MODULES ModFolders.On'
@@ -160,6 +177,11 @@ try {
     $envInfo=Get-ContentEnvironment
     Check ($envInfo.CanChoose -and $envInfo.CanEditSettings -and $envInfo.CanCreate) 'a release from 0.2.0-beta on takes module choices, settings and new leagues'
     Check ($envInfo.ShippedLeaguesFixed) 'the leagues that came with a release are the release''s own'
+    Check (-not $envInfo.CanDisable) 'a release whose GameServer.Core does not read disabled-leagues.json takes no turned-off leagues'
+    New-Item -ItemType Directory -Force (At 'app') | Out-Null
+    [IO.File]::WriteAllBytes((At 'app/GameServer.Core.dll'), [byte[]]((@(0x4d) * 32765) + [Text.Encoding]::Unicode.GetBytes('Game_DISABLED_LEAGUES')))
+    Check ((Get-ContentEnvironment).CanDisable) 'a release whose GameServer.Core reads it (a newer release, or a core patch) takes them'
+    Remove-Item -LiteralPath (At 'app') -Recurse
     $before=$script:backups; $ModStaged=Stage '{"count":5}'
     Save-ContentFile $snapshot
     Check ([IO.File]::ReadAllText((At 'data/modules/Example.json')) -eq '{"count":5}' -and $script:backups -eq $before + 1) 'a release saves module values after a backup, under its data folder'
@@ -193,6 +215,7 @@ try {
     Refused { Save-ContentFile $snapshot } 'ownership conflicts block configuration writes'
     Write-Host "$script:passed content bridge checks passed."
 } finally {
+    $env:Game_DISABLED_LEAGUES=$oldDisabledPath
     $env:Game_MODULES_FOLDER=$oldModules; $env:Game_LEAGUES_FOLDER=$oldLeagues; $env:Game_LEAGUE_MODULES=$oldChoices
     $resolved=[IO.Path]::GetFullPath($fixture)
     if ((Test-ModChildPath $resolved ([IO.Path]::GetTempPath())) -and (Split-Path $resolved -Leaf) -match '^Waypoint-content-[0-9a-f]{32}$') { Remove-Item -LiteralPath $resolved -Recurse -Force }

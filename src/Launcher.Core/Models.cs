@@ -41,8 +41,9 @@ public sealed record AppearanceSettings(string Mode = "System", string Scheme = 
 public static class SettingsStore
 {
     // This identity is deliberately independent of the product's display name.
-    /// <summary>Where Waypoint's data goes when the player has chosen nothing: what every install before the choice used.</summary>
-    public static string DefaultDataDirectory => Path.Combine(Platform.LocalData, "EmulatorWorkspaceLauncher");
+    /// <summary>Where Waypoint's data goes when no data folder is named: <c>data</c> in the chosen data directory
+    /// (<see cref="DataLocation"/>), else what every install before the choice used.</summary>
+    public static string DefaultDataDirectory => DataLocation.Current.Data;
 
     static string? _data, _backups;
 

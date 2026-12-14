@@ -418,6 +418,40 @@ public sealed class LeagueCustomizationTests : IDisposable
         catalog = new(Environment); standard = catalog.Leagues.Single(l => l.Name == "Standard");
         Assert.Throws<InvalidOperationException>(() => catalog.VisibilityPlan(standard, false));
     }
+    [Fact]
+    public void Turned_off_leagues_and_modes_follow_LocalExiles_rules()
+    {
+        Catalog();
+        Profile("Hardcore", "Standard", """["Core/Game"]""", ",\"hardcore\":true,\"entryOf\":\"Standard\",\"entryKind\":\"hardcore\"");
+        Profile("Ruthless", "Standard", """["Core/Game"]""", ",\"form\":\"ruthless\",\"entryOf\":\"Standard\",\"entryKind\":\"form\"");
+        var environment = Environment with { Disabled = Path.Combine(_root, "data/disabled-leagues.json"), CanDisable = true };
+        var catalog = new GameSystems(environment);
+        Assert.Equal(["hardcore", "ssf", "ruthless"], catalog.ModeIds);
+        Assert.Empty(catalog.CurrentlyOff);
+        // A card takes its check boxes; a mode takes its leagues.
+        Assert.Equal(["Hardcore", "Ruthless", "SSF Standard", "Standard"], catalog.TurnedOff(["standard"], []).Order());
+        Assert.Equal(["Ruthless"], catalog.TurnedOff([], ["ruthless"]));
+        Assert.Contains("no league named Nowhere", catalog.TurnOffError(["Nowhere"], []));
+        Assert.Contains("At least one", catalog.TurnOffError(["Standard", "Survivors"], []));
+        var plan = catalog.TurnOffPlan(["survivors"], ["SSF"]);
+        Assert.Equal("""{"leagues":["Survivors"],"modes":["ssf"]}""", plan.ToJsonString());
+        Write("data/disabled-leagues.json", plan.ToJsonString());
+        catalog = new GameSystems(environment);
+        Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Survivors")));
+        Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "SSF Standard")));
+        Assert.False(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Standard")));
+        Assert.NotEqual("missing", catalog.OffHash);
+        var standard = catalog.Leagues.Single(l => l.Name == "Standard");
+        Assert.Contains("at least one playable", Assert.Throws<InvalidOperationException>(() => catalog.VisibilityPlan(standard, false)).Message);
+        Assert.Empty(new GameSystems(environment with { CanDisable = false }).CurrentlyOff);
+        Write("data/disabled-leagues.json", """{"leagues":["Removed mod"],"modes":["ssf"]}""");
+        Assert.Contains("SSF Standard", new GameSystems(environment).CurrentlyOff);
+        // A file LocalExile cannot read turns nothing off; an older LocalExile takes no change.
+        Write("data/disabled-leagues.json", "{\"leagues\":\"Survivors\"}");
+        catalog = new GameSystems(environment);
+        Assert.NotEmpty(catalog.OffError); Assert.Empty(catalog.CurrentlyOff);
+        Assert.Throws<InvalidOperationException>(() => new GameSystems(environment with { CanDisable = false }).TurnOffPlan([], []));
+    }
     // The adapter's own inventory of the same folders (scripts/LeagueData.py, as ContentBridge.ps1 runs it).
     async Task<JsonNode?> AdapterReview(ContentEnvironment environment)
     {
@@ -438,6 +472,22 @@ public sealed class LeagueCustomizationTests : IDisposable
     {
         var catalog = Catalog();
         Assert.True(JsonNode.DeepEquals(catalog.Review, await AdapterReview(Environment)));
+    }
+    [Fact]
+    public async Task An_empty_mods_folder_reviews_as_none_on_both_sides()
+    {
+        // LocalExile creates an empty Mods/Binaries at its first start: a draft read before that is not stale.
+        Catalog();
+        var environment = Environment with { Mods = Path.Combine(_root, "Mods", "Binaries") };
+        var before = new GameSystems(environment).Review;
+        Directory.CreateDirectory(environment.Mods);
+        Assert.True(JsonNode.DeepEquals(before, new GameSystems(environment).Review));
+        Assert.True(JsonNode.DeepEquals(before, await AdapterReview(environment)));
+        // Mod choices written since are a change, the same on both sides.
+        Write("Mods/Binaries/mod-state.txt", "");
+        var after = new GameSystems(environment).Review;
+        Assert.False(JsonNode.DeepEquals(before, after));
+        Assert.True(JsonNode.DeepEquals(after, await AdapterReview(environment)));
     }
     [Fact]
     public void What_a_module_or_mod_declares_holds_for_the_whole_list()

@@ -174,9 +174,9 @@ public sealed partial class GameSystemsTab
                     + (apart.Length > 0 ? "\n\n" + apart : ""), L.Text("Create"), L.Text("Cancel"))) return;
             var result = await SaveAsync("CreateLeague", request);
             if (result?.Ok != true) return;
-            _creating = false; _choicesDirty = false; await RefreshAsync();
-            _list.SelectedItem = _list.Items.OfType<GameLeagueCard>().FirstOrDefault(f => f.Variants.Any(l => l.Name == name));
-            SetStatus(L.Text("League created. It becomes available after the next server start."));
+            _creating = false; _choicesDirty = false;
+            RefreshAfterSave(L.Text("League created. It becomes available after the next server start."),
+                () => _list.SelectedItem = _list.Items.OfType<GameLeagueCard>().FirstOrDefault(f => f.Variants.Any(l => l.Name == name)));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException) { SetStatus(e.Message); }
     }

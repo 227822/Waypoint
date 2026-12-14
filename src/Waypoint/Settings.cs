@@ -7,7 +7,7 @@ namespace Waypoint;
 sealed record MapLayerSettings(bool Walkability = true, bool Grid = false, bool Markers = true, bool TeleportLinks = false,
     bool MonsterPacks = false, bool Encounters = false, bool InternalMarkers = false, bool AllTiles = false);
 
-/// <summary>Waypoint's own choices, per Windows user (%LOCALAPPDATA%\Waypoint\settings.json): never in the repository, and
+/// <summary>Waypoint's own choices, in <see cref="Home"/>'s settings.json: never in the repository, and
 /// never game data or credentials. The first start takes over what LocalExile Launcher and earlier Waypoint builds kept.</summary>
 sealed class Settings
 {
@@ -21,8 +21,9 @@ sealed class Settings
     /// (<see cref="FolderList"/>). Paths only; what each folder is now is read from it. Empty in settings saved before the
     /// list, where the three folders above stand in.</summary>
     public List<string> KnownFolders { get; set; } = [];
-    /// <summary>Waypoint's data folder (operation logs, the adapter's scripts, backups unless <see cref="BackupsFolder"/> says
-    /// otherwise); empty: the default (<see cref="SettingsStore.DefaultDataDirectory"/>). Settings → Folders and tools.</summary>
+    /// <summary>A data folder of its own, chosen before there was a data directory (<see cref="DataLocation"/>): operation
+    /// logs, the adapter's scripts and the backups stay there until the data directory is changed. Empty: the default
+    /// (<see cref="SettingsStore.DefaultDataDirectory"/>).</summary>
     public string? DataFolder { get; set; }
     /// <summary>The save backups' folder; empty: <c>backups</c> in the data folder.</summary>
     public string? BackupsFolder { get; set; }
@@ -32,7 +33,7 @@ sealed class Settings
     public string? WinePrefix { get; set; }
     /// <summary>Something under Settings → Folders and tools is chosen: the group then shows without Developer Mode.</summary>
     [JsonIgnore]
-    public bool PathsChosen => DataFolder is { Length: > 0 } || BackupsFolder is { Length: > 0 } || WinePrefix is { Length: > 0 }
+    public bool PathsChosen => BackupsFolder is { Length: > 0 } || WinePrefix is { Length: > 0 }
         || Tools.Values.Any(v => v.Length > 0);
     /// <summary>The game settings folders made with Create (Settings → Folders and tools): the only ones Delete offers.</summary>
     public List<string> MadeGameSettings { get; set; } = [];
@@ -155,9 +156,11 @@ sealed class Settings
     static string LocalData => Platform.LocalData;
 #endif
     /// <summary>Where Waypoint keeps its settings and saved items: <c>WAYPOINT_HOME</c> when that is a folder it can use, else
-    /// <c>Waypoint</c> in the user's local data. The one folder not chosen in Settings, since the choice is kept in it.</summary>
-    public static string Home { get; } = Environment.GetEnvironmentVariable("WAYPOINT_HOME") is { Length: > 0 } home && Folders.Unusable(home) is null
-        ? home : Path.Combine(LocalData, "Waypoint");
+    /// the chosen data directory, else <c>Waypoint</c> in the user's local data (<see cref="DataLocation"/>).</summary>
+    public static string Home => EnvironmentHome ?? DataLocation.Current.Home;
+    /// <summary><c>WAYPOINT_HOME</c>, which wins over any choice made in Waypoint.</summary>
+    public static string? EnvironmentHome { get; } = Environment.GetEnvironmentVariable("WAYPOINT_HOME") is { Length: > 0 } home
+        && Folders.Unusable(home) is null ? home : null;
     static string File => Path.Combine(Home, "settings.json");
 
     /// <summary>What <see cref="ApplyPaths"/> could not use, for the window to say once it is open.</summary>

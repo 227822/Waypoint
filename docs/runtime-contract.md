@@ -315,7 +315,8 @@ leagues. A source/archive identity check precedes cache publication, and hashes 
 colours live solely in Waypoint's settings, scoped by checkout and flag; they never enter the adapter's write requests.
 
 `Content` in an inspection names the selected profile's `Game_MODULES_FOLDER`, `Game_LEAGUES_FOLDER` and
-`Game_LEAGUE_MODULES` paths (default Modules, Leagues and data/league-modules.json). `CanEditSettings` requires the source
+`Game_LEAGUE_MODULES` paths (default Modules, Leagues and data/league-modules.json), and `Disabled`, the
+`Game_DISABLED_LEAGUES` path (data/disabled-leagues.json). `CanEditSettings` requires the source
 shared settings hook, `CanChoose` the source league-override hook, and `CanCreate` the source league loader for creation and
 visibility editing. A release has no source to inspect, so its version decides: from v0.2.0-beta on (the releases whose
 servers read `data/league-modules.json`, `data/modules/` and `data/leagues/` from the release's own folder) it has
@@ -340,7 +341,8 @@ league definition/list/settings/source file and custom marker to its SHA-256, pl
 (`ContentEnvironment.Mods`, the mods' folder; empty under `Game_MODS=0`) it also maps `mod-state.txt`, every mod's
 `mod.json` and the league files of every mod's `Leagues/` (`league/<mod id>:<path>`): which mods are on, which belong to
 leagues and which leagues they bring follows from those, read the same way by `GameSystems` and `LeagueData.py` (the
-mods' folder is the helper's eighth argument, `-` for none). The inventory
+mods' folder is the helper's eighth argument, `-` for none; `mod-state.txt` only once there is one, so the empty folder
+LocalExile creates at its first start changes nothing). The inventory
 must match exactly, including new/deleted files. `LeagueData.py` validates dependencies, cycles, required dedicated bundles,
 parent chains and a whole-composition witness from an existing same-family/mode profile. Only the selected league's
 override can change; other entries remain byte-value equivalent. Prior configuration is retained before atomic replacement.
@@ -360,6 +362,13 @@ last playable main card cannot be hidden. Writers need not be stopped; the leagu
 and current review inventory are required. Original definitions are retained, each replacement is atomic, and failures
 roll back only files still matching this operation's output. Ordering keeps intermediate card states valid. No save
 database is read or written for visibility. It is a global creation-list control, never per-account filtering or ending.
+
+`SetDisabledLeagues` takes `leagues` (names), `modes` (`hardcore`, `ssf` or a league form, lower case), `previous` (the
+SHA-256 of `data/disabled-leagues.json` as read, or `missing`) and `review`. It needs `CanDisable` (the source loader names
+`Game_DISABLED_LEAGUES`, or a release's `app/GameServer.Core.dll` does), and writes only that file (`Game_DISABLED_LEAGUES` moves it; the adapter passes the
+path to `LeagueData.py` as `WAYPOINT_DISABLED_LEAGUES`), atomically, after copying the old one to config history. It refuses
+a league that is not defined and a choice that leaves no main card to create a character in, as LocalExile would ignore it.
+No league definition or save database is read or written.
 
 Both actions hold the existing writer lock and reject ownership conflicts. A failed optional save backup blocks the write;
 the expected hash is checked again after backup. Before replacement, the previous configuration is copied to a unique
