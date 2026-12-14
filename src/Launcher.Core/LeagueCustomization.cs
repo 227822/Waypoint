@@ -310,7 +310,7 @@ public sealed partial class GameSystems
         if (changes.Any(l => l.Mod.Length > 0) || league.Mod.Length > 0)
             throw new InvalidOperationException(L.Text("A league that a mod brings can't be hidden or shown here: an update of the mod would undo it."));
         bool Offered(GameLeague item) => (changes.Contains(item) ? visible : item.Creatable) && !item.Ended && Rooted(item);
-        if (!Systems.Any(s => s.Id.Equals("Game", StringComparison.OrdinalIgnoreCase)) || !Leagues.Any(l => Offered(l) && l.EntryOf.Length == 0
+        if (!Systems.Any(s => s.Id.Equals("Game", StringComparison.OrdinalIgnoreCase)) || !Leagues.Any(l => Offered(l) && !IsOff(l) && l.EntryOf.Length == 0
             && l.BaseSystems.Any(p => Id(p).Equals("Game", StringComparison.OrdinalIgnoreCase))))
             throw new InvalidOperationException(L.Text("Keep at least one playable league card available for new characters."));
         foreach (var item in Leagues.Where(l => Offered(l) && l.EntryOf.Length > 0))

@@ -505,7 +505,8 @@ def visibility_plan(profiles, name, visible):
     changed = {p["name"].casefold() for p in changes}
     available = {p["name"].casefold(): (visible if p["name"].casefold() in changed else p["data"].get("creatable", True))
                  and not p["data"].get("ended", False) and p["rooted"] for p in profiles}
-    require(any(available[p["name"].casefold()] and not p["data"].get("entryOf")
+    off = saved_restrictions(profiles)
+    require(any(available[p["name"].casefold()] and p["name"].casefold() not in off and not p["data"].get("entryOf")
                 and any(m.rsplit("/", 1)[-1].casefold() == "game" for m in p["modules"]) for p in profiles),
             "Keep at least one playable league card available for new characters.")
     for profile in profiles:
@@ -596,6 +597,28 @@ def turned_off(profiles, names, modes):
     return off
 
 
+def card(p):
+    return not p["data"].get("entryOf") and p["data"].get("creatable", True) and not p["data"].get("ended", False)
+
+
+def saved_restrictions(profiles):
+    """Only count restrictions the server accepts when checking the last visible card."""
+    target = os.environ.get("WAYPOINT_DISABLED_LEAGUES")
+    if not target or not physical(Path(target)).exists():
+        return set()
+    try:
+        saved = read_json(Path(target))
+    except (ValueError, AccountError):
+        return set()
+    names, modes = saved.get("leagues", []), saved.get("modes", [])
+    if not all(isinstance(group, list) and all(isinstance(n, str) for n in group) for group in (names, modes)):
+        return set()
+    off = turned_off(profiles, names, [mode.casefold() for mode in modes])
+    if any(map(card, profiles)) and not any(card(p) and p["name"].casefold() not in off for p in profiles):
+        return set()
+    return off
+
+
 def set_disabled(profiles, request, history, apply):
     target = os.environ.get("WAYPOINT_DISABLED_LEAGUES", "")
     require(target, "This LocalExile cannot turn leagues and modes off.")
@@ -608,9 +631,6 @@ def set_disabled(profiles, request, history, apply):
     for name in names:
         require(any(p["name"].casefold() == name.casefold() for p in profiles), "There is no league named " + name + ".")
     off = turned_off(profiles, names, modes)
-
-    def card(p):
-        return not p["data"].get("entryOf") and p["data"].get("creatable", True) and not p["data"].get("ended", False)
 
     require(not any(card(p) for p in profiles) or any(card(p) and p["name"].casefold() not in off for p in profiles),
             "At least one league must stay on for new characters.")

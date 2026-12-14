@@ -441,6 +441,8 @@ public sealed class LeagueCustomizationTests : IDisposable
         Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "SSF Standard")));
         Assert.False(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Standard")));
         Assert.NotEqual("missing", catalog.OffHash);
+        var standard = catalog.Leagues.Single(l => l.Name == "Standard");
+        Assert.Contains("at least one playable", Assert.Throws<InvalidOperationException>(() => catalog.VisibilityPlan(standard, false)).Message);
         Assert.Empty(new GameSystems(environment with { CanDisable = false }).CurrentlyOff);
         Write("data/disabled-leagues.json", """{"leagues":["Removed mod"],"modes":["ssf"]}""");
         Assert.Contains("SSF Standard", new GameSystems(environment).CurrentlyOff);

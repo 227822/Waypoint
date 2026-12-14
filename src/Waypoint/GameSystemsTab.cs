@@ -179,11 +179,12 @@ public sealed partial class GameSystemsTab : UserControl
         if (primary) Primary(button);
         _actions.Children.Add(button); return button;
     }
-    bool Discard() => !Dirty || Dialog.Ask(Owner, DialogKind.Question, L.Text("Unsaved changes"), L.Text("Discard the changes you have not saved?"), L.Text("Discard"), L.Text("Cancel"));
+    bool Discard(bool includeRestrictions = false) => !(Dirty || includeRestrictions && TurnedOffDirty) || ConfirmDiscard();
+    bool ConfirmDiscard() => Dialog.Ask(Owner, DialogKind.Question, L.Text("Unsaved changes"), L.Text("Discard the changes you have not saved?"), L.Text("Discard"), L.Text("Cancel"));
     void DiscardCurrent() { if (!Busy && Discard()) RenderSelection(focusMode: true); }
     async Task RefreshAsync(bool discard = false)
     {
-        if (Busy || discard && !Discard() || !discard && Dirty) return;
+        if (Busy || discard && !Discard(includeRestrictions: true) || !discard && Dirty) return;
         _refreshing = true; UpdateLock(); SetStatus(L.Text("Refreshing leagues and modules…"));
         try
         {
@@ -660,6 +661,9 @@ public sealed partial class GameSystemsTab : UserControl
     async Task<BridgeResult?> SaveAsync(string action, JsonObject values, string id = "", string target = "", string expected = "")
     {
         if (Busy) return null;
+        // These operations reload the league list, including the independent restrictions draft.
+        if (action is "CreateLeague" or "SetLeagueVisibility" or "SaveLeagueModules"
+            && TurnedOffDirty && !ConfirmDiscard()) return null;
         _applying = true; UpdateLock(); SetStatus(L.Text(LeagueView ? "Saving league configuration…" : "Saving module settings…"));
         string folder = Path.Combine(ModRepository.DownloadsFolder, Guid.NewGuid().ToString("N")); string file = Path.Combine(folder, "values.json");
         try

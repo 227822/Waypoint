@@ -8,7 +8,7 @@ function Invoke-LeagueData($environment, $request, [string]$action, [string]$pha
     try {
         $env:PYTHONIOENCODING = 'utf-8'
         # The file of leagues and modes turned off, for SetDisabledLeagues.
-        $env:WAYPOINT_DISABLED_LEAGUES = [string]$environment.Disabled
+        $env:WAYPOINT_DISABLED_LEAGUES = if ($environment.CanDisable) { [string]$environment.Disabled } else { '' }
         $history = Join-Path (Get-WaypointData) 'config-history'
         $raw = ($request | ConvertTo-Json -Depth 30 -Compress) | & $python (Join-Path $PSScriptRoot 'LeagueData.py') $environment.Modules $environment.Leagues $environment.Choices $databases[0] $history $action $phase $(if ($environment.Mods) { $environment.Mods } else { '-' }) @($databases | Select-Object -Skip 1)
         $code = $LASTEXITCODE

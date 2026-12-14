@@ -481,6 +481,17 @@ class LeagueDataTests(unittest.TestCase):
         self.assertEqual({"standard", "ssf standard"}, data.turned_off(profiles, ["standard"], []))
         self.assertEqual({"hardcore"}, data.turned_off(profiles, [], ["hardcore"]))
 
+    def test_visibility_and_restrictions_keep_one_enabled_card_in_both_orders(self):
+        target = self.root / "data/disabled-leagues.json"
+        with patch.dict(os.environ, {"WAYPOINT_DISABLED_LEAGUES": str(target)}):
+            self.run_request(self.turn_off(["Survivors", "Hardcore"]), "SetDisabledLeagues")
+            with self.assertRaisesRegex(data.AccountError, "at least one playable"):
+                self.run_request(self.visibility("Standard", False), "SetLeagueVisibility")
+            self.run_request(self.turn_off(), "SetDisabledLeagues")
+            self.run_request(self.visibility("Standard", False), "SetLeagueVisibility")
+            with self.assertRaisesRegex(data.AccountError, "At least one"):
+                self.run_request(self.turn_off(["Survivors", "Hardcore"]), "SetDisabledLeagues")
+
     def test_turning_off_needs_a_localexile_that_reads_it(self):
         with patch.dict(os.environ, {"WAYPOINT_DISABLED_LEAGUES": ""}), self.assertRaisesRegex(Exception, "cannot turn"):
             self.run_request(self.turn_off(), action="SetDisabledLeagues")
