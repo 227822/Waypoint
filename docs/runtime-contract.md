@@ -340,7 +340,8 @@ league definition/list/settings/source file and custom marker to its SHA-256, pl
 (`ContentEnvironment.Mods`, the mods' folder; empty under `Game_MODS=0`) it also maps `mod-state.txt`, every mod's
 `mod.json` and the league files of every mod's `Leagues/` (`league/<mod id>:<path>`): which mods are on, which belong to
 leagues and which leagues they bring follows from those, read the same way by `GameSystems` and `LeagueData.py` (the
-mods' folder is the helper's eighth argument, `-` for none). The inventory
+mods' folder is the helper's eighth argument, `-` for none; `mod-state.txt` only once there is one, so the empty folder
+LocalExile creates at its first start changes nothing). The inventory
 must match exactly, including new/deleted files. `LeagueData.py` validates dependencies, cycles, required dedicated bundles,
 parent chains and a whole-composition witness from an existing same-family/mode profile. Only the selected league's
 override can change; other entries remain byte-value equivalent. Prior configuration is retained before atomic replacement.

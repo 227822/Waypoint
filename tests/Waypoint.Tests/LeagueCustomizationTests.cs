@@ -440,6 +440,22 @@ public sealed class LeagueCustomizationTests : IDisposable
         Assert.True(JsonNode.DeepEquals(catalog.Review, await AdapterReview(Environment)));
     }
     [Fact]
+    public async Task An_empty_mods_folder_reviews_as_none_on_both_sides()
+    {
+        // LocalExile creates an empty Mods/Binaries at its first start: a draft read before that is not stale.
+        Catalog();
+        var environment = Environment with { Mods = Path.Combine(_root, "Mods", "Binaries") };
+        var before = new GameSystems(environment).Review;
+        Directory.CreateDirectory(environment.Mods);
+        Assert.True(JsonNode.DeepEquals(before, new GameSystems(environment).Review));
+        Assert.True(JsonNode.DeepEquals(before, await AdapterReview(environment)));
+        // Mod choices written since are a change, the same on both sides.
+        Write("Mods/Binaries/mod-state.txt", "");
+        var after = new GameSystems(environment).Review;
+        Assert.False(JsonNode.DeepEquals(before, after));
+        Assert.True(JsonNode.DeepEquals(after, await AdapterReview(environment)));
+    }
+    [Fact]
     public void What_a_module_or_mod_declares_holds_for_the_whole_list()
     {
         // As LocalExile's ModFolders reads them: a module's "conflicts", a mod's "only", one that is no list, a key in another

@@ -152,7 +152,9 @@ def review(modules, leagues, choices, mods=None):
     # Every mod's manifest, the choices that turn mods on and off, and the leagues the mods bring: which mods are on, and
     # what they are, follows from these. GameSystems.CaptureReview takes the same inventory.
     if mods is not None and physical(mods).is_dir():
-        result["mods"] = digest(mods / "mod-state.txt")
+        # No choices file reads as no mods folder: LocalExile creates an empty one at its first start, which changes nothing.
+        if physical(mods / "mod-state.txt").exists():
+            result["mods"] = digest(mods / "mod-state.txt")
         for folder in mod_folders(mods):
             result["mod/" + folder.name + "/mod.json"] = digest(folder / "mod.json")
             try:

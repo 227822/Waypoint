@@ -43,7 +43,9 @@ public sealed partial class GameSystems
         if (environment.Mods.Length > 0 && Directory.Exists(environment.Mods))
         {
             if (!ModCatalog.Physical(environment.Mods)) throw new IOException(L.Text("Redirected module paths are not supported."));
-            result["mods"] = Hash(Path.Combine(environment.Mods, "mod-state.txt"));
+            // No choices file reads as no mods folder: LocalExile creates an empty one at its first start, which changes nothing.
+            string choices = Path.Combine(environment.Mods, "mod-state.txt");
+            if (File.Exists(choices)) result["mods"] = Hash(choices);
             foreach (string folder in Directory.GetDirectories(environment.Mods).OrderBy(f => Path.GetFileName(f), StringComparer.Ordinal).Take(512))
             {
                 string id = Path.GetFileName(folder), file = Path.Combine(folder, "mod.json");

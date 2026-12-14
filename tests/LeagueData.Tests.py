@@ -283,6 +283,21 @@ class LeagueDataTests(unittest.TestCase):
         with self.assertRaisesRegex(data.AccountError, "changed"):
             self.run_request(request)
 
+    def test_an_empty_mods_folder_reviews_as_none_and_its_choices_file_as_a_change(self):
+        # LocalExile creates an empty Mods/Binaries at its first start: a draft read before that is not stale.
+        mods = self.root / "Mods/Binaries"
+        before = data.review(self.modules, self.leagues, self.choices, mods)
+        mods.mkdir(parents=True)
+        self.assertEqual(data.review(self.modules, self.leagues, self.choices, mods), before)
+        data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague",
+                 {**self.request(), "review": before}, True, mods=mods)
+        # Mod choices written since are a change.
+        before = data.review(self.modules, self.leagues, self.choices, mods)
+        (mods / "mod-state.txt").write_text("", encoding="utf-8")
+        with self.assertRaisesRegex(data.AccountError, "changed"):
+            data.run(self.modules, self.leagues, self.choices, self.database, self.history, "CreateLeague",
+                     {**self.request(name="Other League"), "review": before}, True, mods=mods)
+
     def test_existing_folders_paths_and_reserved_names_are_never_overwritten(self):
         for name in ("../outside", "Standard", "standard", "CON", "Event.", " Event", "A/B", "Void", "My\nLeague"):
             with self.subTest(name=name), self.assertRaises(data.AccountError):
