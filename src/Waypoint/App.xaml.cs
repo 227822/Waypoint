@@ -28,19 +28,24 @@ public partial class App : Application
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         // Before anything is started: a PowerShell 7 shell's module path would break the scripts Windows PowerShell runs.
         Platform.UseWindowsPowerShellModules();
-        Settings = Settings.Load();
-        // The folder the settings name before anything else writes one: the guide saves its own.
-        string? saved = Settings.ServerPath;
-        // Waypoint's own log, from the first moment: the setup guide runs before there is a checkout.
-        SessionLog.Open(SupportReport.LogFolder, $"Waypoint {Updates.Current} · {Environment.OSVersion} · .NET {Environment.Version}");
-        // Path validation prepares warnings for the window in the selected language.
-        L.Current.SetLanguage(Settings.Language);
-        Theme.Apply(Settings.Appearance);
-        Repo.UseLocalProfile = Settings.UseLocalProfile;
+        // Where Waypoint keeps its files is settled before any of them is read or written: until then, the system's language
+        // and theme.
+        bool ask = PathChoices.NeedsFirstStartQuestion || DataLocation.Current.Unusable is not null;
+        string? saved = null;
+        if (ask) { L.Current.SetLanguage(""); Theme.Apply(null); }
+        else saved = LoadSettings();
         try
         {
             var options = AppStartupOptions.Parse(e.Args, Environment.CurrentDirectory);
             if (!options.AllowMultiple && !await BecomePrimary(options)) { Shutdown(0); return; }
+            if (ask)
+            {
+                if (!PathChoices.AskWhereToKeepFiles((kind, title, message, buttons) => Dialog.Show(null, kind, title, message, null, buttons)))
+                { ReleaseInstance(); Shutdown(0); return; }
+                saved = LoadSettings();
+                // Kept at once, so that the question is not asked again.
+                if (!File.Exists(Path.Combine(Settings.Home, "settings.json"))) Settings.Save();
+            }
             // Resolve the data folder before the setup guide or main window opens the adapter.
             Settings.ApplyPaths();
             string? root = Repo.Find(options.RepositoryPath ?? Settings.ServerPath, Environment.CurrentDirectory);
@@ -108,6 +113,20 @@ public partial class App : Application
             _createAccount = true;
         }
         if (_createAccount) window.CreateFirstAccount();
+    }
+
+    /// <summary>The settings, the log and the look they name; the folder the settings name, before anything else writes one:
+    /// the guide saves its own.</summary>
+    string? LoadSettings()
+    {
+        Settings = Settings.Load();
+        // Waypoint's own log, from the first moment: the setup guide runs before there is a checkout.
+        SessionLog.Open(SupportReport.LogFolder, $"Waypoint {Updates.Current} · {Environment.OSVersion} · .NET {Environment.Version}");
+        // Path validation prepares warnings for the window in the selected language.
+        L.Current.SetLanguage(Settings.Language);
+        Theme.Apply(Settings.Appearance);
+        Repo.UseLocalProfile = Settings.UseLocalProfile;
+        return Settings.ServerPath;
     }
 
     protected override void OnExit(ExitEventArgs e)

@@ -3,11 +3,11 @@ using Launcher.Core;
 namespace Waypoint;
 
 /// <summary>Which of the chosen paths a row of Settings → Folders and tools is.</summary>
-enum PathKind { Data, Backups, WinePrefix, Tool }
+enum PathKind { Backups, WinePrefix, Tool }
 
 /// <summary>
-/// Settings → Folders and tools: Waypoint's data folder, the backups folder, the Linux Wine prefix and the program for each of
-/// LocalExile's tools. An empty choice is the default, and every choice can be taken back. Moving data never leaves the player
+/// Settings → Data directory, and Settings → Folders and tools: the backups folder, the Linux Wine prefix and the program for
+/// each of LocalExile's tools. An empty choice is the default, and every choice can be taken back. Moving data never leaves the player
 /// stuck: a move that cannot be done changes nothing and says how to do it by hand, and a folder can always be used as it is.
 /// </summary>
 static class PathChoices
@@ -18,47 +18,27 @@ static class PathChoices
     /// <summary>The folder or program in use now for a row.</summary>
     public static string Now(PathKind kind, string? tool = null) => kind switch
     {
-        PathKind.Data => SettingsStore.DataDirectory,
         PathKind.Backups => SettingsStore.BackupsDirectory,
         PathKind.WinePrefix => Platform.GamePrefix,
         _ => ToolPaths.Usable(tool!) ?? "",
     };
 
-    /// <summary>A new data or backups folder (null: the default). True when it was saved and Waypoint must start again.</summary>
-    public static async Task<bool> ChangeFolderAsync(Shared shared, PathKind kind, string? chosen, Ask ask, Action<string> open)
+    /// <summary>A new backups folder (null: the default). True when it was saved and Waypoint must start again.</summary>
+    public static async Task<bool> ChangeBackupsAsync(Shared shared, string? chosen, Ask ask, Action<string> open)
     {
         var settings = shared.Settings;
-        string from = Now(kind);
-        string to = chosen is { Length: > 0 } ? Path.GetFullPath(chosen.Trim())
-            : kind == PathKind.Data ? SettingsStore.DefaultDataDirectory : Path.Combine(SettingsStore.DataDirectory, "backups");
-        string what = kind == PathKind.Data ? L.Text("Waypoint's data") : L.Text("the save backups");
-        if (string.Equals(Path.TrimEndingDirectorySeparator(from), Path.TrimEndingDirectorySeparator(to), StringComparison.OrdinalIgnoreCase))
+        string from = SettingsStore.BackupsDirectory;
+        string to = chosen is { Length: > 0 } ? Path.GetFullPath(chosen.Trim()) : Path.Combine(SettingsStore.DataDirectory, "backups");
+        if (Same(from, to))
         {
-            Save(settings, kind, chosen);
+            SaveBackups(settings, chosen);
             return false;
         }
-        if (shared.IsLiveRunning || shared.Monitor.Latest.Any(s => s.Running))
-        {
-            ask(DialogKind.Info, L.Text("Stop LocalExile first"), L.Text("Waypoint moves its files only while nothing runs. Press Stop playing, then try again."), [L.Text("OK")]);
-            return false;
-        }
-        // A backups folder of its own inside the data folder would move along and be lost to its setting.
-        if (kind == PathKind.Data && settings.BackupsFolder is { Length: > 0 } backups
-            && Path.GetFullPath(backups).StartsWith(Path.TrimEndingDirectorySeparator(from) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-        {
-            ask(DialogKind.Warning, L.Text("Your backups folder is inside it"),
-                L.Text("Choose another backups folder first, or the default one, then move Waypoint's data."), [L.Text("OK")]);
-            return false;
-        }
-        if (Folders.Unusable(to) is { } why)
-        {
-            ask(DialogKind.Warning, L.Text("That folder can't be used"), L.Text("Waypoint cannot write to {0}: {1}", to, why), [L.Text("OK")]);
-            return false;
-        }
+        if (Running(shared, ask) || !Writable(to, ask)) return false;
         bool move;
         if (Folders.Empty(to))
         {
-            int answer = ask(DialogKind.Question, L.Text("Move {0} to {1}?", what, to),
+            int answer = ask(DialogKind.Question, L.Text("Move {0} to {1}?", L.Text("the save backups"), to),
                 L.Text("Waypoint copies the files there, checks them, removes the old ones and starts again. If anything goes wrong, nothing changes."),
                 [L.Text("Move and start again"), L.Text("Use the folder as it is"), L.Text("Cancel")]);
             if (answer is < 0 or 2) return false;
@@ -67,40 +47,179 @@ static class PathChoices
         else
         {
             // Only into an empty folder; one with files in it (moved there by hand, say) is used as it is.
-            int answer = ask(DialogKind.Question, L.Text("{0} is not empty", to),
-                L.Text("Waypoint moves files only into an empty folder. You can use this one as it is, with what is in it; the files in {0} stay there.", from),
-                [L.Text("Use it as it is"), L.Text("Cancel")]);
-            if (answer != 0) return false;
+            if (!UseAsItIs(from, to, ask)) return false;
             move = false;
         }
-        if (move)
-        {
-            IReadOnlyList<string> left;
-            try { left = await Task.Run(() => Folders.Move(from, to)); }
-            catch (IOException e)
-            {
-                if (ask(DialogKind.Error, L.Text("The files weren't moved"),
-                        e.Message + "\n\n" + L.Text("Waypoint still uses {0}. You can move the files yourself, then choose the new folder again and pick Use it as it is.", from),
-                        [L.Text("Open both folders"), L.Text("OK")]) == 0)
-                {
-                    open(from);
-                    if (Directory.Exists(to)) open(to);
-                }
-                return false;
-            }
-            if (left.Count > 0)
-                ask(DialogKind.Info, L.Text("Some old files stayed behind"),
-                    L.Text("Everything is in {0}, but these could not be removed from {1}; you can delete them:", to, from) + "\n" + string.Join("\n", left.Take(10)),
-                    [L.Text("OK")]);
-        }
-        Save(settings, kind, chosen);
+        if (move && !await MoveAsync(() => Folders.Move(from, to), from, to, ask, open)) return false;
+        SaveBackups(settings, chosen);
         return true;
     }
 
-    static void Save(Settings settings, PathKind kind, string? chosen)
+    /// <summary>A new data directory for all of Waypoint's own files (null: the standard folders of the user's local data).
+    /// True when it was chosen and Waypoint must start again.</summary>
+    public static async Task<bool> ChangeDataDirectoryAsync(Shared shared, string? chosen, Ask ask, Action<string> open)
     {
-        string? value = chosen is { Length: > 0 } ? Path.GetFullPath(chosen.Trim()) : null;
-        if (kind == PathKind.Data) settings.DataFolder = value; else settings.BackupsFolder = value;
+        var location = DataLocation.Current;
+        var settings = shared.Settings;
+        string? to = chosen is { Length: > 0 } ? Path.TrimEndingDirectorySeparator(Path.GetFullPath(chosen.Trim().Trim('"'))) : null;
+        if (to is not null && Same(to, location.StandardHome)) to = null;
+        string home = location.Home, data = SettingsStore.DataDirectory, newHome = location.HomeOf(to), newData = location.DataOf(to);
+        if (Same(home, newHome) && Same(data, newData))
+        {
+            // Nothing to move. A choice that could not be used at start is replaced by this one.
+            if (location.Unusable is not null) location.Choose(to);
+            return false;
+        }
+        if (Running(shared, ask)) return false;
+        // A backups folder of its own inside one of these would move along and be lost to its setting.
+        if (settings.BackupsFolder is { Length: > 0 } backups && (Within(backups, home) || Within(backups, data)))
+        {
+            ask(DialogKind.Warning, L.Text("Your backups folder is inside it"),
+                L.Text("Choose another backups folder first, or the default one, then move Waypoint's data."), [L.Text("OK")]);
+            return false;
+        }
+        if (!Writable(newHome, ask) || !Writable(location.StandardHome, ask)) return false;
+
+        // Waypoint's own folders may be used with what they hold. Another folder must be empty, or one Waypoint has kept its
+        // files in: moving it later takes everything in it, which must not be the player's other files.
+        bool empty = (Same(home, newHome) || Folders.Empty(newHome, DataLocation.Pointer)) && (Same(data, newData) || Folders.Empty(newData));
+        if (empty)
+        {
+            if (ask(DialogKind.Question, L.Text("Move {0} to {1}?", L.Text("Waypoint's data"), to ?? newHome),
+                    L.Text("Waypoint copies the files there, checks them, removes the old ones and starts again. If anything goes wrong, nothing changes."),
+                    [L.Text("Move and start again"), L.Text("Cancel")]) != 0) return false;
+            SessionLog.Current?.Release();
+            bool moved = await MoveAsync(() => Folders.Move([(home, newHome), (data, newData)], DataLocation.Pointer), home, newHome, ask, open);
+            SessionLog.Current?.Release(moved && Settings.EnvironmentHome is null ? Path.Combine(newHome, "logs") : null);
+            if (!moved || !Point(location, to, ask)) return false;
+            location.Use(to);
+            settings.DataFolder = null;
+            SettingsStore.DataDirectory = newData;
+            settings.Save();
+            return true;
+        }
+        if (to is not null && !File.Exists(Path.Combine(to, "settings.json")))
+        {
+            ask(DialogKind.Warning, L.Text("Choose an empty folder"),
+                L.Text("{0} holds other files. Choose an empty folder, a new one, or one that already is a Waypoint data directory.", to), [L.Text("OK")]);
+            return false;
+        }
+        if (!UseAsItIs(home, newHome, ask)) return false;
+        // This run keeps writing where it was, so that nothing of it lands on what the chosen folder holds.
+        if (!Point(location, to, ask)) return false;
+        settings.DataFolder = null;
+        settings.Save();
+        // A folder without settings gets this run's, so that the next start is not a first one.
+        string kept = Path.Combine(newHome, "settings.json");
+        if (!File.Exists(kept) && File.Exists(Path.Combine(home, "settings.json")))
+            try
+            {
+                Directory.CreateDirectory(newHome);
+                File.Copy(Path.Combine(home, "settings.json"), kept);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { SessionLog.Current?.Write(e.ToString(), "WARN"); }
+        return true;
+    }
+
+    /// <summary>What the Data directory row says: where Waypoint's files are now.</summary>
+    public static string DataDirectoryDetail()
+    {
+        var location = DataLocation.Current;
+        if (Settings.EnvironmentHome is { } home) return L.Text("WAYPOINT_HOME keeps the settings in {0}, so the data directory can't be changed here.", home);
+        string text = location.Root is not { } root ? L.Text("In use: the standard folders, {0} and {1}", location.StandardHome, SettingsStore.DataDirectory)
+            : location.IsPortable ? L.Text("Portable: everything is in {0}, beside Waypoint.", root) : L.Text("In use: {0}", root);
+        if (location.Root is not null && !Same(SettingsStore.DataDirectory, location.Data))
+            text += " " + L.Text("Operation logs and backups are in {0}.", SettingsStore.DataDirectory);
+        return text;
+    }
+
+    /// <summary>The first start's question, asked before anything is kept: a portable install, or the standard folders; and,
+    /// at any start, what to do when the chosen data directory is not there. False: the player closed it, and Waypoint ends
+    /// without having chosen.</summary>
+    public static bool AskWhereToKeepFiles(Ask ask)
+    {
+        var location = DataLocation.Current;
+        if (Settings.EnvironmentHome is not null) return true;
+        if (location.Unusable is { } unusable)
+            return ask(DialogKind.Warning, L.Text("Waypoint's data directory can't be used"),
+                L.Text("Waypoint cannot use {0}: {1}", unusable.Folder, unusable.Reason) + "\n\n"
+                    + L.Text("You can go on with the standard folders for now, and the choice is kept. Or quit, and start again once the folder is back."),
+                [L.Text("Go on for now"), L.Text("Quit")]) == 0;
+        if (!NeedsFirstStartQuestion) return true;
+        int answer = ask(DialogKind.Question, L.Text("Where should Waypoint keep its files?"),
+            L.Text("Standard keeps settings, logs and save backups in your user folder. Portable keeps them in {0}, beside Waypoint, so they go where Waypoint goes. You can change this later in Settings.", location.PortableFolder),
+            [L.Text("Standard"), L.Text("Portable"), L.Text("Quit")]);
+        if (answer == 0) return true;
+        if (answer != 1 || !Point(location, location.PortableFolder, ask)) return false;
+        Directory.CreateDirectory(location.PortableFolder);
+        location.Use(location.PortableFolder);
+        return true;
+    }
+
+    /// <summary>Nothing is kept for this user yet, and both answers are possible.</summary>
+    public static bool NeedsFirstStartQuestion => Settings.EnvironmentHome is null
+        && Environment.GetEnvironmentVariable("WAYPOINT_DATA") is not { Length: > 0 }
+        && DataLocation.Current.FirstStart && DataLocation.Current.CanBePortable;
+
+    static bool Point(DataLocation location, string? root, Ask ask)
+    {
+        try { location.Choose(root); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ask(DialogKind.Error, L.Text("The data directory wasn't changed"), e.Message, [L.Text("OK")]);
+            return false;
+        }
+    }
+
+    static bool Same(string a, string b) => string.Equals(Path.TrimEndingDirectorySeparator(a), Path.TrimEndingDirectorySeparator(b),
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    static bool Within(string path, string folder) => Path.GetFullPath(path).StartsWith(Path.TrimEndingDirectorySeparator(folder) + Path.DirectorySeparatorChar,
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    static bool Running(Shared shared, Ask ask)
+    {
+        if (!shared.IsLiveRunning && !shared.Monitor.Latest.Any(s => s.Running)) return false;
+        ask(DialogKind.Info, L.Text("Stop LocalExile first"), L.Text("Waypoint moves its files only while nothing runs. Press Stop playing, then try again."), [L.Text("OK")]);
+        return true;
+    }
+
+    static bool Writable(string folder, Ask ask)
+    {
+        if (Folders.Unusable(folder) is not { } why) return true;
+        ask(DialogKind.Warning, L.Text("That folder can't be used"), L.Text("Waypoint cannot write to {0}: {1}", folder, why), [L.Text("OK")]);
+        return false;
+    }
+
+    static bool UseAsItIs(string from, string to, Ask ask) => ask(DialogKind.Question, L.Text("{0} is not empty", to),
+        L.Text("Waypoint moves files only into an empty folder. You can use this one as it is, with what is in it; the files in {0} stay there.", from),
+        [L.Text("Use it as it is"), L.Text("Cancel")]) == 0;
+
+    static async Task<bool> MoveAsync(Func<IReadOnlyList<string>> move, string from, string to, Ask ask, Action<string> open)
+    {
+        IReadOnlyList<string> left;
+        try { left = await Task.Run(move); }
+        catch (IOException e)
+        {
+            if (ask(DialogKind.Error, L.Text("The files weren't moved"),
+                    e.Message + "\n\n" + L.Text("Waypoint still uses {0}. You can move the files yourself, then choose the new folder again and pick Use it as it is.", from),
+                    [L.Text("Open both folders"), L.Text("OK")]) == 0)
+            {
+                open(from);
+                if (Directory.Exists(to)) open(to);
+            }
+            return false;
+        }
+        if (left.Count > 0)
+            ask(DialogKind.Info, L.Text("Some old files stayed behind"),
+                L.Text("Everything is in {0}, but these could not be removed from {1}; you can delete them:", to, from) + "\n" + string.Join("\n", left.Take(10)),
+                [L.Text("OK")]);
+        return true;
+    }
+
+    static void SaveBackups(Settings settings, string? chosen)
+    {
+        settings.BackupsFolder = chosen is { Length: > 0 } ? Path.GetFullPath(chosen.Trim()) : null;
         settings.Save();
     }
 

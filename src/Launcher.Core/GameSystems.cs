@@ -7,9 +7,11 @@ namespace Launcher.Core;
 /// <summary>Where a folder's modules, leagues and its user's module choices are, and what the adapter lets Waypoint change
 /// there. <paramref name="ShippedLeaguesFixed"/>: a release, whose own leagues' files an update writes over, so only a
 /// league made in Waypoint is hidden or shown there. <paramref name="Mods"/>: the folder of the installed mods when the
-/// servers load mods, else "": a mod may belong to leagues and bring leagues (LocalExile's mod guide, "Leagues").</summary>
+/// servers load mods, else "": a mod may belong to leagues and bring leagues (LocalExile's mod guide, "Leagues").
+/// <paramref name="Disabled"/>: the file of leagues and modes turned off, which LocalExile takes when
+/// <paramref name="CanDisable"/> (<see cref="GameSystems.TurnOffPlan"/>).</summary>
 public sealed record ContentEnvironment(string Modules, string Leagues, string Choices, bool CanChoose, bool CanEditSettings = false, bool CanCreate = false,
-    bool ShippedLeaguesFixed = false, string Mods = "");
+    bool ShippedLeaguesFixed = false, string Mods = "", string Disabled = "", bool CanDisable = false);
 /// <summary>What a league lists: a module (<c>Modules/**/module.json</c>, <paramref name="Path"/> under Modules/), or a mod
 /// of the leagues that list it (mod.json "leagues": "listed"; <paramref name="Path"/> is its id).</summary>
 public sealed record GameSystem(string Id, string Path, string Name, string Description, string[] Depends, string Folder, bool Mod = false)
@@ -256,6 +258,7 @@ public sealed partial class GameSystems
                 { Mod = mod, Mods = own, Twice = raw.Distinct(StringComparer.OrdinalIgnoreCase).Count() != raw.Length };
         }
         Leagues = leagues.OrderBy(l => l.Name == "Standard" ? "" : l.Name).ToArray();
+        ReadTurnedOff();
         if (!JsonNode.DeepEquals(reviewed, CaptureReview(environment))) throw new IOException(L.Text("Settings changed while reading. Refresh before editing."));
         Review = reviewed;
     }

@@ -29,3 +29,6 @@ skills-lock.json
 Thumbs.db
 desktop.ini
 .DS_Store
+# A portable Waypoint run from here keeps its files beside the exe
+WaypointData/
+waypoint.location

@@ -21,7 +21,7 @@ public sealed class SessionLog : IDisposable
     public static SessionLog? Current { get; private set; }
 
     /// <summary>The file being written.</summary>
-    public string File { get; }
+    public string File { get; private set; }
     /// <summary>Account and character names Waypoint has seen, left out of every line; read on the writing thread.</summary>
     public Func<IEnumerable<string>>? PrivateNames { get; set; }
 
@@ -46,6 +46,18 @@ public sealed class SessionLog : IDisposable
         foreach (string line in header) log.Write(line);
         Current?.Dispose();
         return Current = log;
+    }
+
+    /// <summary>Lets go of the file, so that its folder can move; the next line opens it again, in <paramref name="folder"/>
+    /// when the folder has moved there.</summary>
+    public void Release(string? folder = null)
+    {
+        lock (_gate)
+        {
+            try { _writer?.Dispose(); } catch (Exception e) when (e is IOException or ObjectDisposedException) { }
+            _writer = null;
+            if (folder is not null) File = Path.Combine(folder, Name);
+        }
     }
 
     /// <summary>How long something took, as the log writes it: "12.3 s", the same in every language.</summary>

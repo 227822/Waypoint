@@ -82,6 +82,22 @@ try {
     Refused { Save-ContentFile $snapshot } 'adapter rejects removal of core gameplay'
     $ModStaged=StageLeague '{"Standard":{"add":["../outside"],"remove":[]}}'
     Refused { Save-ContentFile $snapshot } 'adapter rejects escaping module paths'
+    # Leagues and modes turned off: only a LocalExile that reads data\disabled-leagues.json takes them.
+    function StageOff($leagues, $modes) {
+        $review=(Invoke-LeagueData (Get-ContentEnvironment) @{} 'Inspect' 'check').Review
+        Stage (@{review=$review; previous=$(if (Test-Path -LiteralPath (At 'data/disabled-leagues.json')) { Get-ModFileHash (At 'data/disabled-leagues.json') } else { 'missing' }); leagues=@($leagues); modes=@($modes)} | ConvertTo-Json -Depth 30)
+    }
+    Check (-not (Get-ContentEnvironment).CanDisable) 'a server without the hook takes no turned-off leagues'
+    $actionBefore=$Action; $Action='SetDisabledLeagues'; $ModStaged=StageOff @() @('ssf')
+    Refused { Save-ContentFile $snapshot } 'turning modes off is refused without the hook'
+    Set-Content -LiteralPath (At 'src/GameServer.Core/Accounts/LeagueCatalog.cs') '// Game_LEAGUE_MODULES Game_DISABLED_LEAGUES'
+    Check ((Get-ContentEnvironment).CanDisable) 'the hook lets leagues and modes be turned off'
+    $ModStaged=StageOff @() @('ssf')
+    Save-ContentFile $snapshot
+    Check (([IO.File]::ReadAllText((At 'data/disabled-leagues.json')) | ConvertFrom-Json).modes -contains 'ssf') 'turned-off modes are written to the user file'
+    $ModStaged=StageOff @('Standard') @()
+    Refused { Save-ContentFile $snapshot } 'the last league for new characters stays on'
+    $Action=$actionBefore
     # A mod of the leagues that list it is ticked by its id; the adapter reads the mods' folder as the servers do.
     Check (-not (Get-ContentEnvironment).Mods) 'a server without listed mods has no mods read for its leagues'
     Set-Content -LiteralPath (At 'src/GameServer.Core/Accounts/LeagueCatalog.cs') '// Game_LEAGUE_MODULES ModFolders.On'

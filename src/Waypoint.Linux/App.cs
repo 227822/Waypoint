@@ -44,6 +44,32 @@ sealed class App : Avalonia.Application
 
     public override void OnFrameworkInitializationCompleted()
     {
+        // Where Waypoint keeps its files is settled before any of them is read or written. A question needs the main loop.
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime asking
+            && (PathChoices.NeedsFirstStartQuestion || DataLocation.Current.Unusable is not null))
+        {
+            asking.ShutdownMode = Avalonia.Controls.ShutdownMode.OnExplicitShutdown;
+            L.Current.SetLanguage("");
+            AppTheme.Apply(null);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (!PathChoices.AskWhereToKeepFiles((kind, title, message, buttons) => Dialog.Show(null, kind, title, message, null, buttons)))
+                {
+                    asking.Shutdown(0);
+                    return;
+                }
+                Start(late: true);
+                // Kept at once, so that the question is not asked again.
+                if (!File.Exists(Path.Combine(Settings.Home, "settings.json"))) Settings.Save();
+            });
+        }
+        else Start(late: false);
+        base.OnFrameworkInitializationCompleted();
+    }
+
+    /// <summary>The settings and the window. <paramref name="late"/>: the lifetime has started, so the window is shown here.</summary>
+    void Start(bool late)
+    {
         try { Prepare(); }
         catch (IOException ex) when (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktopStartup)
         {
@@ -54,7 +80,6 @@ sealed class App : Avalonia.Application
                 Dialog.Tell(null, DialogKind.Error, L.Text("Could not open Waypoint"), ex.Message);
                 desktopStartup.Shutdown(1);
             });
-            base.OnFrameworkInitializationCompleted();
             return;
         }
         // As on Windows: a failed click is reported and Waypoint keeps running.
@@ -83,9 +108,9 @@ sealed class App : Avalonia.Application
             {
                 desktop.MainWindow = new MainWindow();
                 desktop.ShutdownMode = Avalonia.Controls.ShutdownMode.OnMainWindowClose;
+                if (late) desktop.MainWindow.Show();
             }
         }
-        base.OnFrameworkInitializationCompleted();
     }
 
     /// <summary>The folder picker until it gives a server checkout; null when the player cancels.</summary>

@@ -272,13 +272,13 @@ partial class SettingsTab : UserControl
     /// Browse…, Save, and what is in use now under it.</summary>
     void ShowPaths()
     {
+        ShowData();
         PathRows.Children.Clear();
         GameSettingsRow.Children.Clear();
         // A power user's page: with Developer Mode, on a source copy in Advanced mode, and whenever something there is
         // chosen or cannot be used, so that what startup reports can always be changed here.
         PathsCard.IsVisible = S.Developer || !Repo.IsInstall && Editions.Advanced(S) || S.PathsChosen || Settings.PathProblems.Count > 0;
         if (Settings.PathProblems.Count > 0) AdvancedSettingsExpander.IsExpanded = true;
-        AddPathRow(PathKind.Data, null, L.Text("Waypoint's data"), S.DataFolder);
         AddPathRow(PathKind.Backups, null, L.Text("Save backups"), S.BackupsFolder);
         AddPathRow(PathKind.WinePrefix, null, L.Text("Wine prefix"), S.WinePrefix);
         AddGameSettingsRow();
@@ -299,6 +299,55 @@ partial class SettingsTab : UserControl
         line.Children.Add(open);
         line.Children.Add(detail);
         GameSettingsRow.Children.Add(line);
+    }
+
+    /// <summary>Settings → Data directory, as on Windows.</summary>
+    void ShowData()
+    {
+        var location = DataLocation.Current;
+        bool fixedHome = Settings.EnvironmentHome is not null;
+        DataRows.Children.Clear();
+        var field = new TextBox { Text = location.Root ?? "", Margin = new Thickness(0, 0, 8, 0) };
+        var browse = new Button { Content = L.Text("Browse…"), Margin = new Thickness(0, 0, 8, 0) };
+        var save = new Button { Content = L.Text("Save") };
+        browse.Click += (_, _) => { if (Ui.Owner(this) is { } owner && Ui.PickFolder(owner, L.Text("Data directory")) is { } folder) field.Text = folder; };
+        save.Click += (_, _) => ChangeData(field.Text?.Trim() is { Length: > 0 } text ? text : null);
+        var line = new DockPanel();
+        DockPanel.SetDock(save, Dock.Right);
+        DockPanel.SetDock(browse, Dock.Right);
+        line.Children.Add(save);
+        line.Children.Add(browse);
+        line.Children.Add(field);
+        var choices = new WrapPanel { Margin = new Thickness(0, 8, 0, 0), ItemSpacing = 6, LineSpacing = 6 };
+        if (!location.IsPortable && location.CanBePortable)
+        {
+            var portable = new Button { Content = L.Text("Make portable") };
+            portable.Click += (_, _) => ChangeData(location.PortableFolder);
+            choices.Children.Add(portable);
+        }
+        if (location.Root is not null)
+        {
+            var standard = new Button { Content = L.Text("Use the standard folders") };
+            standard.Click += (_, _) => ChangeData(null);
+            choices.Children.Add(standard);
+        }
+        var open = new Button { Content = L.Text("Open") };
+        open.Click += (_, _) => { if (Directory.Exists(Settings.Home)) ViewTools.Open(Settings.Home); };
+        choices.Children.Add(open);
+        line.IsEnabled = !fixedHome;
+        foreach (var choice in choices.Children) choice.IsEnabled = !fixedHome || choice == open;
+        var detail = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8), Text = PathChoices.DataDirectoryDetail() };
+        detail.Classes.Add("note");
+        DataRows.Children.Add(detail);
+        DataRows.Children.Add(line);
+        DataRows.Children.Add(choices);
+    }
+
+    async void ChangeData(string? chosen)
+    {
+        var owner = Ui.Owner(this);
+        int Ask(DialogKind k, string title, string message, string[] buttons) => Dialog.Show(owner, k, title, message, null, buttons);
+        if (await PathChoices.ChangeDataDirectoryAsync(_shared, chosen, Ask, ViewTools.Open) && owner is not null) App.Restart(owner);
     }
 
     void AddPathRow(PathKind kind, string? tool, string label, string? value)
@@ -343,7 +392,7 @@ partial class SettingsTab : UserControl
                 PathChoices.ChangeWinePrefix(S, chosen, Ask);
                 detail.Text = L.Text("In use: {0}", PathChoices.Now(kind));
             }
-            else if (await PathChoices.ChangeFolderAsync(_shared, kind, chosen, Ask, ViewTools.Open) && owner is not null) App.Restart(owner);
+            else if (await PathChoices.ChangeBackupsAsync(_shared, chosen, Ask, ViewTools.Open) && owner is not null) App.Restart(owner);
         };
         var line = new DockPanel();
         DockPanel.SetDock(save, Dock.Right);

@@ -31,6 +31,14 @@
         </DockPanel>
       </Border>
 
+      <!-- Where Waypoint keeps its own files (PathChoices): made in code. -->
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <TextBlock Text="{l:Loc 'Data directory'}" Classes="heading" />
+          <StackPanel x:Name="DataRows" />
+        </StackPanel>
+      </Border>
+
       <!-- Opt-in NativeMods client script extender (OFF by default). -->
       <Border x:Name="NativeModsCard" Classes="card">
         <StackPanel Spacing="6">

@@ -418,6 +418,35 @@ public sealed class LeagueCustomizationTests : IDisposable
         catalog = new(Environment); standard = catalog.Leagues.Single(l => l.Name == "Standard");
         Assert.Throws<InvalidOperationException>(() => catalog.VisibilityPlan(standard, false));
     }
+    [Fact]
+    public void Turned_off_leagues_and_modes_follow_LocalExiles_rules()
+    {
+        Catalog();
+        Profile("Hardcore", "Standard", """["Core/Game"]""", ",\"hardcore\":true,\"entryOf\":\"Standard\",\"entryKind\":\"hardcore\"");
+        Profile("Ruthless", "Standard", """["Core/Game"]""", ",\"form\":\"ruthless\",\"entryOf\":\"Standard\",\"entryKind\":\"form\"");
+        var environment = Environment with { Disabled = Path.Combine(_root, "data/disabled-leagues.json"), CanDisable = true };
+        var catalog = new GameSystems(environment);
+        Assert.Equal(["hardcore", "ssf", "ruthless"], catalog.ModeIds);
+        Assert.Empty(catalog.CurrentlyOff);
+        // A card takes its check boxes; a mode takes its leagues.
+        Assert.Equal(["Hardcore", "Ruthless", "SSF Standard", "Standard"], catalog.TurnedOff(["standard"], []).Order());
+        Assert.Equal(["Ruthless"], catalog.TurnedOff([], ["ruthless"]));
+        Assert.Contains("no league named Nowhere", catalog.TurnOffError(["Nowhere"], []));
+        Assert.Contains("At least one", catalog.TurnOffError(["Standard", "Survivors"], []));
+        var plan = catalog.TurnOffPlan(["survivors"], ["SSF"]);
+        Assert.Equal("""{"leagues":["Survivors"],"modes":["ssf"]}""", plan.ToJsonString());
+        Write("data/disabled-leagues.json", plan.ToJsonString());
+        catalog = new GameSystems(environment);
+        Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Survivors")));
+        Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "SSF Standard")));
+        Assert.False(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Standard")));
+        Assert.NotEqual("missing", catalog.OffHash);
+        // A file LocalExile cannot read turns nothing off; an older LocalExile takes no change.
+        Write("data/disabled-leagues.json", "{\"leagues\":\"Survivors\"}");
+        catalog = new GameSystems(environment);
+        Assert.NotEmpty(catalog.OffError); Assert.Empty(catalog.CurrentlyOff);
+        Assert.Throws<InvalidOperationException>(() => new GameSystems(environment with { CanDisable = false }).TurnOffPlan([], []));
+    }
     // The adapter's own inventory of the same folders (scripts/LeagueData.py, as ContentBridge.ps1 runs it).
     async Task<JsonNode?> AdapterReview(ContentEnvironment environment)
     {

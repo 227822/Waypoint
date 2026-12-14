@@ -18,6 +18,9 @@
   <data name="Text_00316f35c7ee" xml:space="preserve">
     <value>任务标记</value>
   </data>
+  <data name="Text_004187b9af44" xml:space="preserve">
+    <value>操作日志和备份位于 {0}。</value>
+  </data>
   <data name="Text_0054e707d5a9" xml:space="preserve">
     <value>备份</value>
   </data>
@@ -47,6 +50,9 @@
   </data>
   <data name="Text_011cc4bbe97f" xml:space="preserve">
     <value>LocalExile 已改用 Path of Exile {0} 客户端，而你在 {1} 中就有它。此文件夹仍在运行为 {2} 制作的 LocalExile：更新它即可在 {0} 上游玩。你的存档、账号和登录密钥都会保留。</value>
+  </data>
+  <data name="Text_011f55a9bcba" xml:space="preserve">
+    <value>暂时继续</value>
   </data>
   <data name="Text_0126dc853a0e" xml:space="preserve">
     <value>客户端：{0}</value>
@@ -212,6 +218,9 @@
   <data name="Text_04175d173865" xml:space="preserve">
     <value>可执行文件预检失败。{0}</value>
   </data>
+  <data name="Text_041b4c264fe4" xml:space="preserve">
+    <value>游戏模式</value>
+  </data>
   <data name="Text_043a718774c5" xml:space="preserve">
     <value>秒</value>
   </data>
@@ -331,6 +340,9 @@
   </data>
   <data name="Text_06cade4850f6" xml:space="preserve">
     <value>此驱动器的可用空间为 {0:0.#} GB。</value>
+  </data>
+  <data name="Text_06e08ef1bdc8" xml:space="preserve">
+    <value>已关闭：{0}</value>
   </data>
   <data name="Text_06f8025705e4" xml:space="preserve">
     <value>没有 {0}，此联赛将不再具备其名称所代表的规则或内容。其中的角色保持不变，之后可以重新启用。</value>
@@ -911,6 +923,9 @@
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE 已在代理模式下启用，但 Client/version.dll 未激活。</value>
   </data>
+  <data name="Text_125a446885a5" xml:space="preserve">
+    <value>数据目录未更改</value>
+  </data>
   <data name="Text_12613d02b38b" xml:space="preserve">
     <value>每次选择的生命</value>
   </data>
@@ -1271,6 +1286,9 @@
   <data name="Text_1a56ffc0af65" xml:space="preserve">
     <value>服务器正在运行</value>
   </data>
+  <data name="Text_1a5a09824bba" xml:space="preserve">
+    <value>已关闭：不再提供，在重新开启之前无法使用其角色进行游戏。角色会被保留。</value>
+  </data>
   <data name="Text_1a5ac0bd0b6b" xml:space="preserve">
     <value>源码：</value>
   </data>
@@ -1494,6 +1512,9 @@
   <data name="Text_1f366271c806" xml:space="preserve">
     <value>圣甲虫</value>
   </data>
+  <data name="Text_1f3b2501f508" xml:space="preserve">
+    <value>使用默认文件夹</value>
+  </data>
   <data name="Text_1f3c387a4c2d" xml:space="preserve">
     <value>更改模组前自动备份</value>
   </data>
@@ -1508,6 +1529,9 @@
   </data>
   <data name="Text_1f6fa6f69d18" xml:space="preserve">
     <value>分钟</value>
+  </data>
+  <data name="Text_1f75422306a9" xml:space="preserve">
+    <value>无法使用 Waypoint 的数据目录</value>
   </data>
   <data name="Text_1f88699e6094" xml:space="preserve">
     <value>上一张地图</value>
@@ -2242,6 +2266,9 @@
   <data name="Text_2d57859aa2b6" xml:space="preserve">
     <value>触发概率（1/N）</value>
   </data>
+  <data name="Text_2d80337413e9" xml:space="preserve">
+    <value>{0} 中有其他文件。请选择空文件夹、新文件夹，或已经是 Waypoint 数据目录的文件夹。</value>
+  </data>
   <data name="Text_2d895f09eb26" xml:space="preserve">
     <value>无发布版本：安装源码</value>
   </data>
@@ -2259,6 +2286,9 @@
   </data>
   <data name="Text_2ddb065697fb" xml:space="preserve">
     <value>按设定间隔自动合并附近可叠放且未满的地面物品。</value>
+  </data>
+  <data name="Text_2deb92b5e699" xml:space="preserve">
+    <value>无法读取已关闭联盟的文件，因此 LocalExile 不会关闭任何内容：{0}</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>使用直接发送控制台命令、实时模组控制或行走地图功能时，Waypoint 会提示安装。</value>
@@ -3381,6 +3411,9 @@
   <data name="Text_46124e023603" xml:space="preserve">
     <value>声音</value>
   </data>
+  <data name="Text_462e3498d66f" xml:space="preserve">
+    <value>已关闭</value>
+  </data>
   <data name="Text_4644ac536e76" xml:space="preserve">
     <value>打开用 FilterBlade 制作的或 NeverSink 的过滤器，即可在此继续编辑。其他过滤器会去掉此客户端不认识的内容后复制到游戏。</value>
   </data>
@@ -3746,6 +3779,9 @@
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>继续前往伊泽洛</value>
+  </data>
+  <data name="Text_4d94edfeb621" xml:space="preserve">
+    <value>没有名为 {0} 的联盟。</value>
   </data>
   <data name="Text_4d95f1b334f2" xml:space="preserve">
     <value>已恢复贮藏的更改。</value>
@@ -4409,6 +4445,9 @@
   <data name="Text_5c41787dc15a" xml:space="preserve">
     <value>角色配置</value>
   </data>
+  <data name="Text_5c434ffd6df5" xml:space="preserve">
+    <value>至少要为新角色保留一个开启的联盟。</value>
+  </data>
   <data name="Text_5c4824060366" xml:space="preserve">
     <value>你可以自己删除该文件夹：{0}</value>
   </data>
@@ -4471,6 +4510,9 @@
   </data>
   <data name="Text_5e24fd7f469c" xml:space="preserve">
     <value>隐藏明显的垃圾。适合剧情和最初的地图。</value>
+  </data>
+  <data name="Text_5e6050c24c42" xml:space="preserve">
+    <value>数据目录</value>
   </data>
   <data name="Text_5e6a5030240a" xml:space="preserve">
     <value>调整已完成货运带回的物品和通货奖励数量。</value>
@@ -4633,6 +4675,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_612ffc5ce9d4" xml:space="preserve">
     <value>等待中…</value>
+  </data>
+  <data name="Text_61349ac32677" xml:space="preserve">
+    <value>已关闭的联盟和模式</value>
   </data>
   <data name="Text_6144214b4f33" xml:space="preserve">
     <value>第 1 代</value>
@@ -5035,6 +5080,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_693121728736" xml:space="preserve">
     <value>应用光耀者「高贵血统」的雇佣兵和召唤物总伤害额外降低 30% 惩罚。默认关闭以符合 3.26。</value>
   </data>
+  <data name="Text_6932da5f8649" xml:space="preserve">
+    <value>Waypoint 无法使用 {0}：{1}</value>
+  </data>
   <data name="Text_694b88b90bb9" xml:space="preserve">
     <value>上次检查：已加载 {0} 个</value>
   </data>
@@ -5344,6 +5392,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_70a3eff5efdf" xml:space="preserve">
     <value>报告问题：复制或保存日志，发给帮助你的人</value>
   </data>
+  <data name="Text_70adcf93a532" xml:space="preserve">
+    <value>下次启动服务器后将关闭：{0}。其角色和仓库会保留，但在重新开启之前无法游玩。不会删除任何内容。</value>
+  </data>
   <data name="Text_70b4554c1108" xml:space="preserve">
     <value>你的旧角色会保留在 {0} 中，直到你删除该文件夹。</value>
   </data>
@@ -5529,6 +5580,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_74f849ea06bc" xml:space="preserve">
     <value>从源码安装</value>
+  </data>
+  <data name="Text_74f95c2beb30" xml:space="preserve">
+    <value>便携模式：所有内容都在 Waypoint 旁的 {0} 中。</value>
   </data>
   <data name="Text_74feac5eb8d9" xml:space="preserve">
     <value>前缀</value>
@@ -6066,6 +6120,12 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_801545905b87" xml:space="preserve">
     <value>清除标记</value>
+  </data>
+  <data name="Text_801582c068d4" xml:space="preserve">
+    <value>标准模式将设置、日志和存档备份保存在您的用户文件夹中。便携模式则保存在 Waypoint 旁的 {0} 中，随 Waypoint 一起移动。以后可以在设置中更改。</value>
+  </data>
+  <data name="Text_8025f706c69d" xml:space="preserve">
+    <value>关闭联盟和模式需要更新版本的 LocalExile。</value>
   </data>
   <data name="Text_8042721ff5f2" xml:space="preserve">
     <value>此发行版未声明与可下载模组兼容。请使用最新源码副本安装或更新模组。</value>
@@ -7203,6 +7263,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_984c29f084d4" xml:space="preserve">
     <value>从源码构建</value>
   </data>
+  <data name="Text_984d0fb53fcd" xml:space="preserve">
+    <value>关闭联盟和模式</value>
+  </data>
   <data name="Text_984f80d3f5cd" xml:space="preserve">
     <value>Waypoint 只会将文件移动到空文件夹。你可以按原样使用这个文件夹及其内容；{0} 中的文件会保留在原处。</value>
   </data>
@@ -7669,6 +7732,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>正在验证每个必需监听端口的归属。</value>
   </data>
+  <data name="Text_a1b07b7ba1ed" xml:space="preserve">
+    <value>设为便携模式</value>
+  </data>
   <data name="Text_a1f461ca3723" xml:space="preserve">
     <value>安装 LECE</value>
   </data>
@@ -7980,6 +8046,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a7543ccb9b4a" xml:space="preserve">
     <value>此文件夹不为空。请选择新的或空的文件夹。</value>
+  </data>
+  <data name="Text_a75d6864a5b1" xml:space="preserve">
+    <value>WAYPOINT_HOME 将设置保存在 {0}，因此无法在此更改数据目录。</value>
   </data>
   <data name="Text_a7626cdbe094" xml:space="preserve">
     <value>仅二进制模组</value>
@@ -8293,6 +8362,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_aeb925989fbb" xml:space="preserve">
     <value>{0} 词缀</value>
   </data>
+  <data name="Text_aed583d010d2" xml:space="preserve">
+    <value>请选择空文件夹</value>
+  </data>
   <data name="Text_aee5cf83a5dd" xml:space="preserve">
     <value>你还没有最新版</value>
   </data>
@@ -8535,6 +8607,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b3b5b3e4ac49" xml:space="preserve">
     <value>现在使用的是 {0}。链接已移除。它指向的文件夹没有改动。</value>
   </data>
+  <data name="Text_b3eb37acb66b" xml:space="preserve">
+    <value>退出</value>
+  </data>
   <data name="Text_b3f384f14d32" xml:space="preserve">
     <value>请先将完整的客户端复制到源码副本的 Client 文件夹中。准备过程会创建缺失的本地密钥和已准备的可执行文件，然后在该副本中选择本地网关。更改安装设置前，请先关闭游戏并停止服务。</value>
   </data>
@@ -8628,6 +8703,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b63f548e775a" xml:space="preserve">
     <value>新副本能正常使用后，Waypoint 会先询问你，再删除旧的那份。</value>
   </data>
+  <data name="Text_b64d5d2e2574" xml:space="preserve">
+    <value>已保存关闭的联盟。将在下次启动服务器时生效。</value>
+  </data>
   <data name="Text_b6578325df01" xml:space="preserve">
     <value>模组更改的工作方式</value>
   </data>
@@ -8660,6 +8738,15 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b6df2441064f" xml:space="preserve">
     <value>需要安装</value>
+  </data>
+  <data name="Text_b6e2f62d6ea6" xml:space="preserve">
+    <value>Waypoint 应将文件保存在哪里？</value>
+  </data>
+  <data name="Text_b7149c86d85e" xml:space="preserve">
+    <value>已关闭的联盟和模式（{0}）</value>
+  </data>
+  <data name="Text_b71df594a127" xml:space="preserve">
+    <value>保存已关闭的联盟</value>
   </data>
   <data name="Text_b72026d96f3c" xml:space="preserve">
     <value>Gateway 日志</value>
@@ -10209,6 +10296,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d8831332ef86" xml:space="preserve">
     <value>{0} 个本地/已获取分支已就绪。正在加载 GitHub PR…</value>
   </data>
+  <data name="Text_d8a7d882ec55" xml:space="preserve">
+    <value>可以暂时使用默认文件夹继续，您的选择会保留。也可以退出，待文件夹恢复后重新启动。</value>
+  </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>重试</value>
   </data>
@@ -10229,6 +10319,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d921a507c60b" xml:space="preserve">
     <value>模块图标已保存在 Waypoint 中，由“模块”和“联赛”面板共用；LocalExile 未被修改。</value>
+  </data>
+  <data name="Text_d925d14bd40e" xml:space="preserve">
+    <value>未保存 — 将在服务器重启后生效。</value>
   </data>
   <data name="Text_d92649c8a743" xml:space="preserve">
     <value>（无区域）</value>
@@ -10336,6 +10429,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_db4cea7c5a2c" xml:space="preserve">
     <value>流放之路，已为本地服务器修补</value>
+  </data>
+  <data name="Text_db6fbf13e454" xml:space="preserve">
+    <value>便携</value>
   </data>
   <data name="Text_db96ee29e4ed" xml:space="preserve">
     <value>幸存者</value>
@@ -10926,6 +11022,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e7f11fb3f882" xml:space="preserve">
     <value>现在使用的是链接。被替换的客户端已保留。</value>
   </data>
+  <data name="Text_e7f53b22c119" xml:space="preserve">
+    <value>所有联盟均已开启。</value>
+  </data>
   <data name="Text_e802a1d6a8c0" xml:space="preserve">
     <value>有一个源码副本与上游 HEAD 一致。你可以在下方使用它，或“浏览”其他位置。</value>
   </data>
@@ -11385,6 +11484,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f10e12da4cc1" xml:space="preserve">
     <value>自动查找未能完成。请改为“浏览”到你的源码副本。 </value>
   </data>
+  <data name="Text_f117c7088bdf" xml:space="preserve">
+    <value>已关闭的联盟或游戏模式不会再提供给新角色或迁移。其角色和仓库都会保留：它们会在列表中显示并带有标记，但在重新开启之前无法游玩。将在下次启动服务器时生效。</value>
+  </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>已为 LocalExile 准备好</value>
   </data>
@@ -11411,6 +11513,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f2042b0b650a" xml:space="preserve">
     <value>打开安装向导，在你选择的文件夹中准备好 LocalExile</value>
+  </data>
+  <data name="Text_f217ab8de0b3" xml:space="preserve">
+    <value>在关闭联盟或模式之前，请先保存或放弃当前草稿。</value>
   </data>
   <data name="Text_f237dfaaffc4" xml:space="preserve">
     <value>将完整的流放之路文件夹复制到：
@@ -11960,6 +12065,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>选择你的源码副本以开始。</value>
+  </data>
+  <data name="Text_fca92520cdbe" xml:space="preserve">
+    <value>当前使用：默认文件夹 {0} 和 {1}</value>
   </data>
   <data name="Text_fcd4fe1982a4" xml:space="preserve">
     <value>在此源码副本的 Tools/ooz 目录中执行 npm ci</value>

@@ -18,6 +18,9 @@
   <data name="Text_00316f35c7ee" xml:space="preserve">
     <value>Quest marker</value>
   </data>
+  <data name="Text_004187b9af44" xml:space="preserve">
+    <value>Operation logs and backups are in {0}.</value>
+  </data>
   <data name="Text_0054e707d5a9" xml:space="preserve">
     <value>Back up</value>
   </data>
@@ -47,6 +50,9 @@
   </data>
   <data name="Text_011cc4bbe97f" xml:space="preserve">
     <value>LocalExile has moved on to the Path of Exile {0} client, and you have it in {1}. This folder still runs the LocalExile made for {2}: update it to play with {0}. Your saves, accounts and login keys stay.</value>
+  </data>
+  <data name="Text_011f55a9bcba" xml:space="preserve">
+    <value>Go on for now</value>
   </data>
   <data name="Text_0126dc853a0e" xml:space="preserve">
     <value>client: {0}</value>
@@ -212,6 +218,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_04175d173865" xml:space="preserve">
     <value>PE pre-check failed: {0}</value>
   </data>
+  <data name="Text_041b4c264fe4" xml:space="preserve">
+    <value>Game modes</value>
+  </data>
   <data name="Text_043a718774c5" xml:space="preserve">
     <value>s</value>
   </data>
@@ -331,6 +340,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_06cade4850f6" xml:space="preserve">
     <value>{0:0.#} GB is free on this drive.</value>
+  </data>
+  <data name="Text_06e08ef1bdc8" xml:space="preserve">
+    <value>Turned off: {0}</value>
   </data>
   <data name="Text_06f8025705e4" xml:space="preserve">
     <value>Without {0}, this league runs without the rules or content it is named for. Its characters stay as they are, and you can turn it back on.</value>
@@ -911,6 +923,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_123717a7deae" xml:space="preserve">
     <value>LECE is enabled in Proxy mode, but Client/version.dll is not active.</value>
   </data>
+  <data name="Text_125a446885a5" xml:space="preserve">
+    <value>The data directory wasn't changed</value>
+  </data>
   <data name="Text_12613d02b38b" xml:space="preserve">
     <value>Life per choice</value>
   </data>
@@ -1271,6 +1286,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1a56ffc0af65" xml:space="preserve">
     <value>The servers are running</value>
   </data>
+  <data name="Text_1a5a09824bba" xml:space="preserve">
+    <value>Turned off: not offered, and its characters can't be played until it is turned on again. They are kept.</value>
+  </data>
   <data name="Text_1a5ac0bd0b6b" xml:space="preserve">
     <value>Source: </value>
   </data>
@@ -1494,6 +1512,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1f366271c806" xml:space="preserve">
     <value>Scarabs</value>
   </data>
+  <data name="Text_1f3b2501f508" xml:space="preserve">
+    <value>Use the standard folders</value>
+  </data>
   <data name="Text_1f3c387a4c2d" xml:space="preserve">
     <value>Automatic backup before mod changes</value>
   </data>
@@ -1508,6 +1529,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_1f6fa6f69d18" xml:space="preserve">
     <value>min</value>
+  </data>
+  <data name="Text_1f75422306a9" xml:space="preserve">
+    <value>Waypoint's data directory can't be used</value>
   </data>
   <data name="Text_1f88699e6094" xml:space="preserve">
     <value>Previous map</value>
@@ -2242,6 +2266,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2d57859aa2b6" xml:space="preserve">
     <value>Chance: 1 in</value>
   </data>
+  <data name="Text_2d80337413e9" xml:space="preserve">
+    <value>{0} holds other files. Choose an empty folder, a new one, or one that already is a Waypoint data directory.</value>
+  </data>
   <data name="Text_2d895f09eb26" xml:space="preserve">
     <value>No release: installs the source</value>
   </data>
@@ -2259,6 +2286,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2ddb065697fb" xml:space="preserve">
     <value>Automatically merges nearby compatible partial ground stacks on a throttled area tick.</value>
+  </data>
+  <data name="Text_2deb92b5e699" xml:space="preserve">
+    <value>The file of turned-off leagues cannot be read, so LocalExile turns nothing off: {0}</value>
   </data>
   <data name="Text_2deddd866f78" xml:space="preserve">
     <value>Waypoint offers to install it when you use direct console commands, live mod controls or walk maps.</value>
@@ -3381,6 +3411,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_46124e023603" xml:space="preserve">
     <value>Sound</value>
   </data>
+  <data name="Text_462e3498d66f" xml:space="preserve">
+    <value>Turned off</value>
+  </data>
   <data name="Text_4644ac536e76" xml:space="preserve">
     <value>Open a filter made with FilterBlade or NeverSink's to keep editing it here. Any other filter is copied to the game with what this client does not know taken out.</value>
   </data>
@@ -3746,6 +3779,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4d8b9e63701a" xml:space="preserve">
     <value>The way on to Izaro</value>
+  </data>
+  <data name="Text_4d94edfeb621" xml:space="preserve">
+    <value>There is no league named {0}.</value>
   </data>
   <data name="Text_4d95f1b334f2" xml:space="preserve">
     <value>Stashed changes restored.</value>
@@ -4409,6 +4445,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5c41787dc15a" xml:space="preserve">
     <value>Character profiles</value>
   </data>
+  <data name="Text_5c434ffd6df5" xml:space="preserve">
+    <value>At least one league must stay on for new characters.</value>
+  </data>
   <data name="Text_5c4824060366" xml:space="preserve">
     <value>You can delete the folder yourself: {0}</value>
   </data>
@@ -4471,6 +4510,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5e24fd7f469c" xml:space="preserve">
     <value>Hides clear junk. Good for the campaign and first maps.</value>
+  </data>
+  <data name="Text_5e6050c24c42" xml:space="preserve">
+    <value>Data directory</value>
   </data>
   <data name="Text_5e6a5030240a" xml:space="preserve">
     <value>Scales item and currency rewards returned from completed shipments.</value>
@@ -4633,6 +4675,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_612ffc5ce9d4" xml:space="preserve">
     <value>Waiting…</value>
+  </data>
+  <data name="Text_61349ac32677" xml:space="preserve">
+    <value>Turned-off leagues and modes</value>
   </data>
   <data name="Text_6144214b4f33" xml:space="preserve">
     <value>gen 1</value>
@@ -5035,6 +5080,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_693121728736" xml:space="preserve">
     <value>Apply Luminary Noble Blood's 30% less Mercenary and Minion Damage penalty (off by default for 3.26 parity).</value>
   </data>
+  <data name="Text_6932da5f8649" xml:space="preserve">
+    <value>Waypoint cannot use {0}: {1}</value>
+  </data>
   <data name="Text_694b88b90bb9" xml:space="preserve">
     <value>Last checked: {0} loaded</value>
   </data>
@@ -5344,6 +5392,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_70a3eff5efdf" xml:space="preserve">
     <value>Report a problem: copy or save your logs for whoever is helping you</value>
   </data>
+  <data name="Text_70adcf93a532" xml:space="preserve">
+    <value>Turned off after the next server start: {0}. Their characters and stashes are kept, but can't be played until turned on again. Nothing is deleted.</value>
+  </data>
   <data name="Text_70b4554c1108" xml:space="preserve">
     <value>Your old characters stay in {0} until you delete that folder.</value>
   </data>
@@ -5529,6 +5580,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_74f849ea06bc" xml:space="preserve">
     <value>Install from source</value>
+  </data>
+  <data name="Text_74f95c2beb30" xml:space="preserve">
+    <value>Portable: everything is in {0}, beside Waypoint.</value>
   </data>
   <data name="Text_74feac5eb8d9" xml:space="preserve">
     <value>Prefix</value>
@@ -6066,6 +6120,12 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_801545905b87" xml:space="preserve">
     <value>Clear marks</value>
+  </data>
+  <data name="Text_801582c068d4" xml:space="preserve">
+    <value>Standard keeps settings, logs and save backups in your user folder. Portable keeps them in {0}, beside Waypoint, so they go where Waypoint goes. You can change this later in Settings.</value>
+  </data>
+  <data name="Text_8025f706c69d" xml:space="preserve">
+    <value>Turning leagues and modes off needs a newer LocalExile.</value>
   </data>
   <data name="Text_8042721ff5f2" xml:space="preserve">
     <value>This release does not declare compatibility with downloadable mods. Use a current source checkout to install or update mods.</value>
@@ -7203,6 +7263,9 @@ Dependencies: {3}
   <data name="Text_984c29f084d4" xml:space="preserve">
     <value>Built from source</value>
   </data>
+  <data name="Text_984d0fb53fcd" xml:space="preserve">
+    <value>Turn leagues and modes off</value>
+  </data>
   <data name="Text_984f80d3f5cd" xml:space="preserve">
     <value>Waypoint moves files only into an empty folder. You can use this one as it is, with what is in it; the files in {0} stay there.</value>
   </data>
@@ -7669,6 +7732,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a1ac9a887b35" xml:space="preserve">
     <value>Verifying ownership of every required listening port.</value>
   </data>
+  <data name="Text_a1b07b7ba1ed" xml:space="preserve">
+    <value>Make portable</value>
+  </data>
   <data name="Text_a1f461ca3723" xml:space="preserve">
     <value>Install LECE</value>
   </data>
@@ -7980,6 +8046,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a7543ccb9b4a" xml:space="preserve">
     <value>This folder is not empty. Choose a new or empty folder.</value>
+  </data>
+  <data name="Text_a75d6864a5b1" xml:space="preserve">
+    <value>WAYPOINT_HOME keeps the settings in {0}, so the data directory can't be changed here.</value>
   </data>
   <data name="Text_a7626cdbe094" xml:space="preserve">
     <value>Binary-only mod</value>
@@ -8293,6 +8362,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_aeb925989fbb" xml:space="preserve">
     <value>{0} modifiers</value>
   </data>
+  <data name="Text_aed583d010d2" xml:space="preserve">
+    <value>Choose an empty folder</value>
+  </data>
   <data name="Text_aee5cf83a5dd" xml:space="preserve">
     <value>You don't have Latest yet</value>
   </data>
@@ -8535,6 +8607,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b3b5b3e4ac49" xml:space="preserve">
     <value>{0} is in use now. The link was removed. The folder it led to was not changed.</value>
   </data>
+  <data name="Text_b3eb37acb66b" xml:space="preserve">
+    <value>Quit</value>
+  </data>
   <data name="Text_b3f384f14d32" xml:space="preserve">
     <value>Copy the complete client into its Client folder first. Preparation creates missing local keys and a prepared executable, then selects the local gateway in that copy. Close the game and stop services before making setup changes.</value>
   </data>
@@ -8628,6 +8703,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b63f548e775a" xml:space="preserve">
     <value>Once the new copy has worked for you, Waypoint will ask before deleting the old one.</value>
   </data>
+  <data name="Text_b64d5d2e2574" xml:space="preserve">
+    <value>Turned-off leagues saved. They apply after the next server start.</value>
+  </data>
   <data name="Text_b6578325df01" xml:space="preserve">
     <value>How mod changes work</value>
   </data>
@@ -8660,6 +8738,15 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b6df2441064f" xml:space="preserve">
     <value>Needs setup</value>
+  </data>
+  <data name="Text_b6e2f62d6ea6" xml:space="preserve">
+    <value>Where should Waypoint keep its files?</value>
+  </data>
+  <data name="Text_b7149c86d85e" xml:space="preserve">
+    <value>Turned-off leagues and modes ({0})</value>
+  </data>
+  <data name="Text_b71df594a127" xml:space="preserve">
+    <value>Save turned-off leagues</value>
   </data>
   <data name="Text_b72026d96f3c" xml:space="preserve">
     <value>Gateway log</value>
@@ -10209,6 +10296,9 @@ Client: {2}</value>
   <data name="Text_d8831332ef86" xml:space="preserve">
     <value>{0} local/fetched branches ready. Loading GitHub PRs…</value>
   </data>
+  <data name="Text_d8a7d882ec55" xml:space="preserve">
+    <value>You can go on with the standard folders for now, and the choice is kept. Or quit, and start again once the folder is back.</value>
+  </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>Try again</value>
   </data>
@@ -10229,6 +10319,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d921a507c60b" xml:space="preserve">
     <value>Module icon saved in Waypoint. It is shared by Modules and Leagues; LocalExile was not changed.</value>
+  </data>
+  <data name="Text_d925d14bd40e" xml:space="preserve">
+    <value>Unsaved — applies after a server restart.</value>
   </data>
   <data name="Text_d92649c8a743" xml:space="preserve">
     <value>(no area)</value>
@@ -10336,6 +10429,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_db4cea7c5a2c" xml:space="preserve">
     <value>Path of Exile, patched for the local servers</value>
+  </data>
+  <data name="Text_db6fbf13e454" xml:space="preserve">
+    <value>Portable</value>
   </data>
   <data name="Text_db96ee29e4ed" xml:space="preserve">
     <value>Survivors</value>
@@ -10926,6 +11022,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e7f11fb3f882" xml:space="preserve">
     <value>The link is in use now. The client it replaced is kept.</value>
   </data>
+  <data name="Text_e7f53b22c119" xml:space="preserve">
+    <value>Every league is on.</value>
+  </data>
   <data name="Text_e802a1d6a8c0" xml:space="preserve">
     <value>One checkout matches upstream HEAD. You can use it below or Browse elsewhere.</value>
   </data>
@@ -11385,6 +11484,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_f10e12da4cc1" xml:space="preserve">
     <value>Automatic lookup could not finish. Browse to your checkout instead. </value>
   </data>
+  <data name="Text_f117c7088bdf" xml:space="preserve">
+    <value>A league or game mode turned off is not offered for new characters or migration. Its characters stay saved, with their stashes: they are listed, marked and can't be played until it is turned on again. Applies at the next server start.</value>
+  </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>Already prepared for LocalExile</value>
   </data>
@@ -11411,6 +11513,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_f2042b0b650a" xml:space="preserve">
     <value>Opens the setup guide, which gets LocalExile ready in a folder you choose</value>
+  </data>
+  <data name="Text_f217ab8de0b3" xml:space="preserve">
+    <value>Save or discard the current draft before turning leagues or modes off.</value>
   </data>
   <data name="Text_f237dfaaffc4" xml:space="preserve">
     <value>Copy your complete Path of Exile folder to:
@@ -11960,6 +12065,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fca91d59bc5a" xml:space="preserve">
     <value>Choose your checkout to get started.</value>
+  </data>
+  <data name="Text_fca92520cdbe" xml:space="preserve">
+    <value>In use: the standard folders, {0} and {1}</value>
   </data>
   <data name="Text_fcd4fe1982a4" xml:space="preserve">
     <value>npm ci in this checkout's Tools/ooz directory</value>

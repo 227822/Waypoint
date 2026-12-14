@@ -571,10 +571,70 @@ def apply_visibility(changes, visible, expected, modules, leagues, choices, hist
                 temporary.unlink()
 
 
+def turned_off(profiles, names, modes):
+    """The leagues LocalExile's LeagueCatalog.Disable turns off: those named, those of a mode named, and every league whose
+    check box hangs on one of those (entryOf). GameSystems.TurnedOff does the same."""
+    off = {p["name"].casefold() for p in profiles if p["name"].casefold() in {n.casefold() for n in names}}
+
+    def of(profile, mode):
+        data = profile["data"]
+        if mode == "hardcore":
+            return data.get("hardcore", False) is True
+        if mode == "ssf":
+            return data.get("ssf", False) is True
+        return isinstance(data.get("form"), str) and data["form"].casefold() == mode
+
+    off |= {p["name"].casefold() for p in profiles if any(of(p, m) for m in modes)}
+    more = True
+    while more:
+        more = False
+        for p in profiles:
+            card = p["data"].get("entryOf")
+            if isinstance(card, str) and card.casefold() in off and p["name"].casefold() not in off:
+                off.add(p["name"].casefold())
+                more = True
+    return off
+
+
+def set_disabled(profiles, request, history, apply):
+    target = os.environ.get("WAYPOINT_DISABLED_LEAGUES", "")
+    require(target, "This LocalExile cannot turn leagues and modes off.")
+    target = physical(Path(target))
+    require(request.get("previous") == digest(target), "The turned-off leagues changed since they were read. Refresh and try again.")
+    names, modes = request.get("leagues"), request.get("modes")
+    require(isinstance(names, list) and all(isinstance(n, str) for n in names)
+            and isinstance(modes, list) and all(isinstance(m, str) and re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", m) for m in modes),
+            "Invalid leagues or modes to turn off.")
+    for name in names:
+        require(any(p["name"].casefold() == name.casefold() for p in profiles), "There is no league named " + name + ".")
+    off = turned_off(profiles, names, modes)
+
+    def card(p):
+        return not p["data"].get("entryOf") and p["data"].get("creatable", True) and not p["data"].get("ended", False)
+
+    require(not any(card(p) for p in profiles) or any(card(p) and p["name"].casefold() not in off for p in profiles),
+            "At least one league must stay on for new characters.")
+    if not apply:
+        return
+    physical(target.parent).mkdir(parents=True, exist_ok=True)
+    if target.exists():
+        backup = history / uuid.uuid4().hex
+        physical(backup).mkdir(parents=True)
+        shutil.copyfile(target, backup / target.name)
+    temporary = target.parent / ("waypoint-" + uuid.uuid4().hex + ".tmp")
+    try:
+        write_exclusive(temporary, json.dumps({"leagues": names, "modes": modes}, ensure_ascii=False, indent=2))
+        require(request.get("previous") == digest(target), "The turned-off leagues changed during the write. Nothing was replaced.")
+        os.replace(temporary, target)
+    finally:
+        if temporary.exists():
+            temporary.unlink()
+
+
 def run(modules, leagues, choices, database, history, action, request, apply=False, auth=None, mods=None):
     modules, leagues, choices, history = map(physical, (modules, leagues, choices, history))
     mods = physical(mods) if mods else None
-    fields = {"review", "league", "visible"} if action == "SetLeagueVisibility" else {"review", "league", "choices"} if action == "SaveLeagueModules" else {"review", "template", "name", "description", "modules"}
+    fields = {"review", "league", "visible"} if action == "SetLeagueVisibility" else {"review", "previous", "leagues", "modes"} if action == "SetDisabledLeagues" else {"review", "league", "choices"} if action == "SaveLeagueModules" else {"review", "template", "name", "description", "modules"}
     require(set(request) <= fields,
             "Unsupported league request fields. Modes must come from an existing profile.")
     expected = request.get("review")
@@ -582,6 +642,9 @@ def run(modules, leagues, choices, database, history, action, request, apply=Fal
     systems, profiles = catalogue(modules, leagues, mods)
     on = mod_limits(mods, systems)
     current = read_json(choices) if choices.exists() else {}
+    if action == "SetDisabledLeagues":
+        set_disabled(profiles, request, history, apply)
+        return
     if action == "SetLeagueVisibility":
         visible = request.get("visible")
         require(isinstance(visible, bool), "Choose whether this league is available for new characters.")

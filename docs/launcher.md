@@ -240,6 +240,22 @@ Windows user in `%LOCALAPPDATA%\Waypoint\settings.json`, never in a repository. 
 they are. The adapter's operation logs and the save backups stay under `%LOCALAPPDATA%\EmulatorWorkspaceLauncher` unless the
 player chooses otherwise, so backups made by an earlier Waypoint are still listed.
 
+### Data directory
+
+**Settings → Data directory** (`DataLocation.cs`, `PathChoices.cs`) chooses where all of Waypoint's own files are: settings,
+saved items, logs, tools, and under `data` the operation logs, the adapter and the backups. Unset, they are in the two
+standard folders, `%LOCALAPPDATA%\Waypoint` and `%LOCALAPPDATA%\EmulatorWorkspaceLauncher`.
+
+- **Make portable** puts everything in `WaypointData` beside the program. **Use the standard folders** goes back, and a typed
+  or browsed folder can be saved. A new folder must be empty; one that already is a data directory is used as it is.
+  Changing moves the files and starts Waypoint again, only while nothing runs.
+- On the first start, when nothing is kept for the user yet and the program's folder is writable, Waypoint asks:
+  **Standard** or **Portable**.
+- The choice is one line in `waypoint.location`: beside the program for a folder there (relative, so it moves along), else
+  in `%LOCALAPPDATA%\Waypoint`. `WAYPOINT_HOME` overrides it.
+- A portable install still stores full paths to LocalExile folders, and the Steam download tool keeps its sign-in in the
+  user's profile.
+
 ### Folders and tools
 
 **Settings → Folders and tools** (`PathChoices.cs`) chooses where Waypoint keeps its files and which programs it uses. It shows
@@ -250,16 +266,15 @@ Each field takes a typed path as well as **Browse…** (on Linux a picker may be
 
 | Row | Default | What it holds |
 |---|---|---|
-| Waypoint's data | `%LOCALAPPDATA%\EmulatorWorkspaceLauncher` | operation logs, the adapter's scripts, capture and mod notes, and the backups unless they have their own folder |
 | Save backups | `backups` in the data folder | the save backups |
 | Wine prefix (Linux) | `WINEPREFIX`, else Waypoint's own | the prefix the client runs in; nothing is moved, the game sets up a new one there |
 | Game settings profile | the folder the client uses now | LocalExile's graphics, keys and saved login (below) |
 | Git, .NET SDK, Node.js, Python, PowerShell | found on PATH as before | the program for that tool |
 
-- **A new data or backups folder** must be empty or new: Waypoint copies everything there, checks every file's size, removes the
+- **A new backups folder** must be empty or new: Waypoint copies everything there, checks every file's size, removes the
   old ones and starts again (`Folders.Move`). A failure removes the copies and changes nothing, and offers **Open both folders**
   to move them by hand. A folder that already has files (moved by hand, say) is used as it is, with **Use it as it is**. Only
-  while nothing runs. A backups folder of its own inside the data folder must be moved first.
+  while nothing runs.
 - **A chosen program**'s folder goes first on Waypoint's PATH (`ToolPaths`), which everything it starts inherits, `live.ps1`
   and LocalExile's scripts included. Each row shows the version and program in use. Versions are shown, never refused; a
   program that does not answer `--version` is used only on **Use it anyway**.
@@ -1380,6 +1395,23 @@ playable main card must remain visible, and visible mode options cannot lose the
 it does not end the league or prevent existing characters from entering it. Existing saves and stashes are not opened or
 changed by visibility edits. Void and ended leagues cannot be offered with these controls.
 
+**Turned-off leagues and modes**, below the global mods summary, turns a league or a game mode off at once: Hardcore,
+Solo self-found and each league form the checkout has (Ruthless), and each flag of the create screen (Standard, Allflame,
+Hardcore Allflame, a league made in Waypoint or a mod's), in any combination. Saving writes LocalExile's own
+`data/disabled-leagues.json` (`Game_DISABLED_LEAGUES` moves it), `{"leagues": [...], "modes": [...]}`, and leaves every
+league definition as it is; the earlier file goes to configuration history and the usual save backup runs first. LocalExile
+reads it when Auth and the Gateway start (its `LeagueCatalog.Disable`), so it applies at the next server start, as visibility
+does. A mode turns off every league of it; a flag takes the mode check boxes on its card with it (Standard takes Hardcore,
+SSF Standard and Ruthless), but not a separate flag (Hardcore Allflame stays when Allflame is off). A league turned off is not
+offered for new characters, is not a way to migrate, and its characters are not deleted or moved: they stay listed with the
+game's marker and can't be entered, with their stashes kept, until it is on again. This differs from **Hide…**, which only
+stops new characters. The line under the boxes names every league the choice turns off; a choice that would leave no flag to
+create a character in, or names a league that is not there, cannot be saved (LocalExile would ignore such a file). A turned-off
+flag shows **Turned off** in its preview, and the flag count leaves it out. A hand-edited file that LocalExile cannot read is
+shown as such, and turns nothing off. The panel needs a LocalExile with the hook (`Game_DISABLED_LEAGUES` in its
+`LeagueCatalog.cs`); no release has it yet, so on a release and on an older checkout it is read-only. The adapter
+(`LeagueData.py`, `SetDisabledLeagues`) checks the choice again and refuses a file changed since it was read.
+
 Visibility editing requires the league-definition hook (`CanCreate`), and on a release applies only to a league made in
 Waypoint. It does not wait for the game or the servers to stop: LocalExile reads its leagues once, when a server starts, so
 a change made while one runs is what its next start reads. After the optional backup,
@@ -1425,7 +1457,7 @@ assumption in arbitrary module code. What a module or mod declares (`conflicts`,
 Waypoint adds two rules to LocalExile's, the modules of isolated leagues and the rules of a game mode, and two warnings,
 about a league's own bundle and about a mode's rules without the rest of the mode; a declaration from LocalExile or the
 modules of what belongs together would replace them. One thing no file says: two modules that both supply league rules
-(Ruthless and Nessa's development tabs) in one league, where LocalExile uses the first listed and ignores the other. The implemented controls require no LocalExile source changes.
+(Ruthless and Nessa's development tabs) in one league, where LocalExile uses the first listed and ignores the other. Apart from turning leagues and modes off, which needs LocalExile's `disabled-leagues.json` hook, these controls require no LocalExile source changes.
 
 **League card preview** shows the definition's name, description, Hardcore/SSF/form flags and linked mode variants in a
 collapsed, read-only panel. It reads files, not the running server's startup snapshot. LocalExile already reads descriptions

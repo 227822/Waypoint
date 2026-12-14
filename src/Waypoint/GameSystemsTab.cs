@@ -87,6 +87,8 @@ public sealed partial class GameSystemsTab : UserControl
             var globalMods = CreateGlobalModsBar();
             DockPanel.SetDock(globalMods, Dock.Top); shell.Children.Add(globalMods);
             UpdateGlobalMods();
+            var turnedOff = CreateTurnedOffBar();
+            DockPanel.SetDock(turnedOff, Dock.Top); shell.Children.Add(turnedOff);
         }
         var footer = new StackPanel();
         _validation.FontSize = 12; _validation.Margin = new Thickness(0, 0, 0, 6); Ink(_validation, "Shell.TextSecondary");
@@ -164,6 +166,7 @@ public sealed partial class GameSystemsTab : UserControl
         _detail.IsEnabled = _list.IsEnabled = _toolbar.IsEnabled = _actions.IsEnabled = _moduleSearch.IsEnabled = !Busy;
         if (_refreshAction is not null) _refreshAction.IsEnabled = !Busy;
         if (_newAction is not null) _newAction.IsEnabled = !_creating && _catalog?.Environment.CanCreate == true;
+        _turnedOffBody.IsEnabled = !Busy; UpdateTurnedOff();
     }
     void UpdateFooterVisibility()
     {
@@ -189,6 +192,7 @@ public sealed partial class GameSystemsTab : UserControl
             if (_shared.Workspace.Latest?.Content is not { } environment) { SetStatus(L.Text("Refresh the workspace to inspect modules and leagues.")); return; }
             string? previous = _selected?.ToString();
             _catalog = new GameSystems(environment);
+            RenderTurnedOff();
             RefreshModuleIcons();
             RefreshFlagColors();
             if (LeagueView) _nativeArtwork = await LeagueArtwork.LoadAsync(_shared.Workspace.Latest.Root);
@@ -244,7 +248,7 @@ public sealed partial class GameSystemsTab : UserControl
     void UpdateFlagSummary()
     {
         if (!LeagueView || _catalog is null) return;
-        _flagSummary.Text = L.Text("{0} flags at the next server start. The running game may still use earlier definitions.", _catalog.Cards.Count(c => c.Visible));
+        _flagSummary.Text = L.Text("{0} flags at the next server start. The running game may still use earlier definitions.", _catalog.Cards.Count(c => c.Visible && !_catalog.IsOff(c.Primary)));
         if (_catalog.Leagues.Any(l => _catalog.OfferedDefinition(l) && !_catalog.ReachableMode(l)))
             _flagSummary.Text += "\n" + L.Text("Some mode links cannot be previewed reliably. Show hidden definitions to inspect them.");
     }
@@ -273,6 +277,7 @@ public sealed partial class GameSystemsTab : UserControl
         var body = new StackPanel();
         var badges = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
         badges.Children.Add(Badge(card.IsFlag ? L.Text("League flag") : L.Text("Not shown"), "Shell.Accent"));
+        if (_catalog.IsOff(root)) { var offBadge = Badge(L.Text("Turned off"), "Shell.Warning"); offBadge.Margin = new Thickness(8, 0, 0, 0); badges.Children.Add(offBadge); }
         if (root.Hardcore) { var hc = Badge(L.Text("Hardcore")); hc.Margin = new Thickness(8, 0, 0, 0); badges.Children.Add(hc); }
         var title = new DockPanel(); DockPanel.SetDock(badges, Dock.Right); title.Children.Add(badges); title.Children.Add(Type(card.Name, 25, true)); body.Children.Add(title);
         var settingsButton = SettingsEditor.Button("⚙", () =>
@@ -294,6 +299,11 @@ public sealed partial class GameSystemsTab : UserControl
         {
             var warning = Type(L.Text("Not offered: hidden, ended, unloaded or unreachable through valid mode links. Inspect this definition before showing it."), 12, false, "Shell.Warning");
             warning.Margin = new Thickness(0, 10, 0, 0); body.Children.Add(warning);
+        }
+        if (_catalog.IsOff(league))
+        {
+            var off = Type(L.Text("Turned off: not offered, and its characters can't be played until it is turned on again. They are kept."), 12, false, "Shell.Warning");
+            off.Margin = new Thickness(0, 10, 0, 0); body.Children.Add(off);
         }
         if (!card.IsFlag) body.Children.Add(Type(L.Text("Unlinked mode definition — this is not a player flag."), 12, false, "Shell.Warning"));
         hero.Children.Add(body); var surface = Card(hero, 18); surface.Margin = new Thickness(0, 0, 0, 12); _detail.Children.Add(surface);
@@ -540,7 +550,7 @@ public sealed partial class GameSystemsTab : UserControl
                 L.Text("Change character-creation availability for: {0}? Linked mode options and parent cards are kept consistent. Existing characters are preserved. This applies after a server restart.", string.Join(", ", changed.Select(l => l.Name))), L.Text("Save"), L.Text("Cancel"))) return;
             var request = new JsonObject { ["league"] = league.Name, ["visible"] = visible, ["review"] = _catalog.Review.DeepClone() };
             var result = await SaveAsync("SetLeagueVisibility", request);
-            if (result?.Ok == true) { await RefreshAsync(); SetStatus(L.Text("League visibility saved. It applies after the next server start.")); }
+            if (result?.Ok == true) RefreshAfterSave(L.Text("League visibility saved. It applies after the next server start."));
         }
         catch (Exception e) when (e is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException) { SetStatus(e.Message); }
     }
@@ -634,9 +644,18 @@ public sealed partial class GameSystemsTab : UserControl
                     + (apart.Length > 0 ? "\n\n" + apart : ""), L.Text("Save"), L.Text("Cancel"))) return;
             var request = new JsonObject { ["league"] = league.Name, ["choices"] = values, ["review"] = _catalog.Review.DeepClone() };
             var result = await SaveAsync("SaveLeagueModules", request, expected: _catalog.ChoicesHash);
-            if (result?.Ok == true) { _choicesDirty = false; await RefreshAsync(); SetStatus(L.Text("League choices saved. Restart servers when you are ready to apply them.")); }
+            if (result?.Ok == true) { _choicesDirty = false; RefreshAfterSave(L.Text("League choices saved. Restart servers when you are ready to apply them.")); }
         }
         catch (Exception e) when (e is IOException or InvalidDataException or System.Text.Json.JsonException or InvalidOperationException or UnauthorizedAccessException) { SetStatus(e.Message); }
+    }
+    /// <summary>Reads the files again after a save, then says <paramref name="done"/>. The operation's end reaches this tab as a
+    /// posted LiveRunning(false), after a save returns: a refresh started at once would find the tab busy and do nothing.</summary>
+    void RefreshAfterSave(string done, Action? then = null) => Dispatch(() => _ = RefreshThenSay(done, then));
+    async Task RefreshThenSay(string done, Action? then)
+    {
+        await RefreshAsync();
+        then?.Invoke();
+        SetStatus(done);
     }
     async Task<BridgeResult?> SaveAsync(string action, JsonObject values, string id = "", string target = "", string expected = "")
     {
