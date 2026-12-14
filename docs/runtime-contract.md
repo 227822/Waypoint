@@ -404,7 +404,7 @@ the game client is running, and refuse linked `Client` folders.
   persists `.extender-state.json`, and rebuilds `.merged-cache/` when stale. Automatic downgrades are never performed; offline
   failures, missing releases, or conflicting multi-mod ranges surface clear diagnostics (blocking required-mod install/enable
   and warning at launch preflight).
-- Dual-side mods declaring `nativeClient` in `mod.json` are validated before install (LECE 1.7.0 `.ui` linter, closed `Stats`/`ItemClasses`
+- Dual-side mods declaring `nativeClient` in `mod.json` are validated before install (LECE 1.7.1 `.ui` linter, closed `Stats`/`ItemClasses`
   rejection, `spritePatches`/`textPatches`/VFX checks, SHA-256 verification, cross-mod conflict check, explicit `rawAccess` opt-in confirmation). Server files install
   through `ModBridge.ps1 InstallMod` into `Mods/Binaries/<id>/`; client payloads deploy atomically into `Client/Mods/<id>/`
   (keeping `Client/` self-contained and refusing linked `Client` folders) with `.nativemods-ledger.json` and
