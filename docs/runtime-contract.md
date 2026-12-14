@@ -365,7 +365,7 @@ database is read or written for visibility. It is a global creation-list control
 
 `SetDisabledLeagues` takes `leagues` (names), `modes` (`hardcore`, `ssf` or a league form, lower case), `previous` (the
 SHA-256 of `data/disabled-leagues.json` as read, or `missing`) and `review`. It needs `CanDisable` (the source loader names
-`Game_DISABLED_LEAGUES`; no release yet), and writes only that file (`Game_DISABLED_LEAGUES` moves it; the adapter passes the
+`Game_DISABLED_LEAGUES`, or a release's `app/GameServer.Core.dll` does), and writes only that file (`Game_DISABLED_LEAGUES` moves it; the adapter passes the
 path to `LeagueData.py` as `WAYPOINT_DISABLED_LEAGUES`), atomically, after copying the old one to config history. It refuses
 a league that is not defined and a choice that leaves no main card to create a character in, as LocalExile would ignore it.
 No league definition or save database is read or written.

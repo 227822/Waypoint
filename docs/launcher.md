@@ -1409,7 +1409,8 @@ stops new characters. The line under the boxes names every league the choice tur
 create a character in, or names a league that is not there, cannot be saved (LocalExile would ignore such a file). A turned-off
 flag shows **Turned off** in its preview, and the flag count leaves it out. A hand-edited file that LocalExile cannot read is
 shown as such, and turns nothing off. The panel needs a LocalExile with the hook (`Game_DISABLED_LEAGUES` in its
-`LeagueCatalog.cs`); no release has it yet, so on a release and on an older checkout it is read-only. The adapter
+`LeagueCatalog.cs`, or for a release in its `app\GameServer.Core.dll`, as a core patch adds it); without it the panel is
+read-only. The adapter
 (`LeagueData.py`, `SetDisabledLeagues`) checks the choice again and refuses a file changed since it was read.
 
 Visibility editing requires the league-definition hook (`CanCreate`), and on a release applies only to a league made in

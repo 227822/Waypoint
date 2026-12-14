@@ -176,6 +176,11 @@ try {
     $envInfo=Get-ContentEnvironment
     Check ($envInfo.CanChoose -and $envInfo.CanEditSettings -and $envInfo.CanCreate) 'a release from 0.2.0-beta on takes module choices, settings and new leagues'
     Check ($envInfo.ShippedLeaguesFixed) 'the leagues that came with a release are the release''s own'
+    Check (-not $envInfo.CanDisable) 'a release whose GameServer.Core does not read disabled-leagues.json takes no turned-off leagues'
+    New-Item -ItemType Directory -Force (At 'app') | Out-Null
+    [IO.File]::WriteAllBytes((At 'app/GameServer.Core.dll'), [byte[]](@(0x4d) + [Text.Encoding]::Unicode.GetBytes('Game_DISABLED_LEAGUES')))
+    Check ((Get-ContentEnvironment).CanDisable) 'a release whose GameServer.Core reads it (a newer release, or a core patch) takes them'
+    Remove-Item -LiteralPath (At 'app') -Recurse
     $before=$script:backups; $ModStaged=Stage '{"count":5}'
     Save-ContentFile $snapshot
     Check ([IO.File]::ReadAllText((At 'data/modules/Example.json')) -eq '{"count":5}' -and $script:backups -eq $before + 1) 'a release saves module values after a backup, under its data folder'
