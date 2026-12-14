@@ -485,7 +485,7 @@ sealed class SettingsEditor : StackPanel
         box.TextChanging += (_, _) => action();
 #endif
     }
-    static void CheckChanged(CheckBox box, Action action)
+    internal static void CheckChanged(CheckBox box, Action action)
     {
 #if WINDOWS
         box.Checked += (_, _) => action(); box.Unchecked += (_, _) => action();

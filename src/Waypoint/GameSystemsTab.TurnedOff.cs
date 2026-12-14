@@ -50,7 +50,7 @@ public sealed partial class GameSystemsTab
         CheckBox Box(string text, bool on)
         {
             var box = new CheckBox { Content = text, IsChecked = on, IsEnabled = can, Margin = new Thickness(0, 4, 18, 4) };
-            Named(box, text); box.Click += (_, _) => UpdateTurnedOff();
+            Named(box, text); SettingsEditor.CheckChanged(box, UpdateTurnedOff);
             return box;
         }
         var modesTitle = Type(L.Text("Game modes"), 12, true, "Shell.TextSecondary"); modesTitle.Margin = new Thickness(0, 10, 0, 2); _turnedOffBody.Children.Add(modesTitle);

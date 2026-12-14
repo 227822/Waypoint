@@ -20,16 +20,25 @@ public sealed partial class GameSystems
 
     void ReadTurnedOff()
     {
-        if (Environment.Disabled.Length == 0) return;
-        OffHash = Hash(Environment.Disabled);
-        if (!File.Exists(Environment.Disabled)) return;
+        if (!Environment.CanDisable || Environment.Disabled.Length == 0 || !File.Exists(Environment.Disabled)) return;
         try
         {
-            var json = Read(Environment.Disabled);
+            if (!ModCatalog.Physical(Environment.Disabled) || new FileInfo(Environment.Disabled).Length > 1024 * 1024)
+                throw new IOException(L.Text("The existing settings cannot be safely read. Nothing was changed."));
+            var bytes = File.ReadAllBytes(Environment.Disabled);
+            OffHash = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(bytes));
+            using var reader = new StreamReader(new MemoryStream(bytes));
+            var json = JsonNode.Parse(reader.ReadToEnd(), documentOptions: Jsonc) as JsonObject
+                ?? throw new InvalidDataException(L.Text("Settings must be a JSON object."));
+            if (json.Any(pair => pair.Key is "leagues" or "modes" && pair.Value is null))
+                throw new InvalidDataException(L.Text("Invalid module list."));
             OffLeagues = Strings(json["leagues"]);
             OffModes = [.. Strings(json["modes"]).Select(m => m.ToLowerInvariant()).Distinct()];
+            // LocalExile reports stale names but still applies the remaining restrictions.
+            var off = TurnedOff(OffLeagues, OffModes);
+            if (LeavesCard(off)) CurrentlyOff = off;
         }
-        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException or InvalidOperationException or IOException)
+        catch (Exception e) when (e is System.Text.Json.JsonException or InvalidDataException or InvalidOperationException or IOException or UnauthorizedAccessException)
         {
             OffLeagues = []; OffModes = [];
             OffError = L.Text("The file of turned-off leagues cannot be read, so LocalExile turns nothing off: {0}", e.Message);
@@ -72,8 +81,7 @@ public sealed partial class GameSystems
     }
 
     /// <summary>What the saved file turns off now: nothing when LocalExile would refuse it.</summary>
-    public IReadOnlySet<string> CurrentlyOff =>
-        OffError.Length > 0 || TurnOffError(OffLeagues, OffModes) is not null ? new HashSet<string>() : TurnedOff(OffLeagues, OffModes);
+    public IReadOnlySet<string> CurrentlyOff { get; private set; } = new HashSet<string>();
 
     public bool IsOff(GameLeague league) => CurrentlyOff.Contains(league.Name);
 
@@ -83,11 +91,15 @@ public sealed partial class GameSystems
         var names = leagues.ToArray();
         if (names.FirstOrDefault(n => !Leagues.Any(l => l.Name.Equals(n, StringComparison.OrdinalIgnoreCase))) is { } missing)
             return L.Text("There is no league named {0}.", missing);
-        var off = TurnedOff(names, modes);
-        static bool Card(GameLeague l) => l.IsMain && l.Creatable && !l.Ended;
-        if (Leagues.Any(Card) && !Leagues.Any(l => Card(l) && !off.Contains(l.Name)))
+        if (!LeavesCard(TurnedOff(names, modes)))
             return L.Text("At least one league must stay on for new characters.");
         return null;
+    }
+
+    bool LeavesCard(IReadOnlySet<string> off)
+    {
+        static bool Card(GameLeague l) => l.IsMain && l.Creatable && !l.Ended;
+        return !Leagues.Any(Card) || Leagues.Any(l => Card(l) && !off.Contains(l.Name));
     }
 
     /// <summary>The new file. Modes are lower case; a league keeps its definition's name.</summary>

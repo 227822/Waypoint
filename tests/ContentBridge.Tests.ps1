@@ -4,6 +4,7 @@ $fixture = Join-Path ([IO.Path]::GetTempPath()) ('Waypoint-content-' + [guid]::N
 $script:root = Join-Path $fixture 'checkout with spaces'
 $script:isRelease = $false
 $script:passed = 0; $script:backups = 0; $script:failBackup = $false; $script:changeDuringBackup = $false
+$oldDisabledPath = $env:Game_DISABLED_LEAGUES; $env:Game_DISABLED_LEAGUES = ''
 $oldModules = $env:Game_MODULES_FOLDER; $oldLeagues = $env:Game_LEAGUES_FOLDER; $oldChoices = $env:Game_LEAGUE_MODULES
 $env:Game_MODULES_FOLDER = ''; $env:Game_LEAGUES_FOLDER = ''; $env:Game_LEAGUE_MODULES = ''
 . (Join-Path $PSScriptRoot '../scripts/ModBridge.ps1')
@@ -178,7 +179,7 @@ try {
     Check ($envInfo.ShippedLeaguesFixed) 'the leagues that came with a release are the release''s own'
     Check (-not $envInfo.CanDisable) 'a release whose GameServer.Core does not read disabled-leagues.json takes no turned-off leagues'
     New-Item -ItemType Directory -Force (At 'app') | Out-Null
-    [IO.File]::WriteAllBytes((At 'app/GameServer.Core.dll'), [byte[]](@(0x4d) + [Text.Encoding]::Unicode.GetBytes('Game_DISABLED_LEAGUES')))
+    [IO.File]::WriteAllBytes((At 'app/GameServer.Core.dll'), [byte[]]((@(0x4d) * 32765) + [Text.Encoding]::Unicode.GetBytes('Game_DISABLED_LEAGUES')))
     Check ((Get-ContentEnvironment).CanDisable) 'a release whose GameServer.Core reads it (a newer release, or a core patch) takes them'
     Remove-Item -LiteralPath (At 'app') -Recurse
     $before=$script:backups; $ModStaged=Stage '{"count":5}'
@@ -214,6 +215,7 @@ try {
     Refused { Save-ContentFile $snapshot } 'ownership conflicts block configuration writes'
     Write-Host "$script:passed content bridge checks passed."
 } finally {
+    $env:Game_DISABLED_LEAGUES=$oldDisabledPath
     $env:Game_MODULES_FOLDER=$oldModules; $env:Game_LEAGUES_FOLDER=$oldLeagues; $env:Game_LEAGUE_MODULES=$oldChoices
     $resolved=[IO.Path]::GetFullPath($fixture)
     if ((Test-ModChildPath $resolved ([IO.Path]::GetTempPath())) -and (Split-Path $resolved -Leaf) -match '^Waypoint-content-[0-9a-f]{32}$') { Remove-Item -LiteralPath $resolved -Recurse -Force }

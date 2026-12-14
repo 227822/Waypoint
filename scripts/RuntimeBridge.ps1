@@ -235,7 +235,19 @@ function Get-ContentEnvironment {
             Assert-Physical $core
             # The name as the assembly stores it: UTF-16, read byte for byte so either alignment is found.
             $name = -join ('Game_DISABLED_LEAGUES'.ToCharArray() | ForEach-Object { "$_`0" })
-            $canDisable = [Text.Encoding]::GetEncoding(28591).GetString([IO.File]::ReadAllBytes($core)).Contains($name)
+            # Keep only one block and enough overlap to find a name across the boundary.
+            $encoding = [Text.Encoding]::GetEncoding(28591)
+            $block = New-Object byte[] 32768
+            $keep = 0
+            $stream = [IO.File]::OpenRead($core)
+            try {
+                while (($read = $stream.Read($block, $keep, $block.Length - $keep)) -gt 0) {
+                    $length = $keep + $read
+                    if ($encoding.GetString($block, 0, $length).Contains($name)) { $canDisable = $true; break }
+                    $keep = [Math]::Min($length, $name.Length - 1)
+                    [Array]::Copy($block, $length - $keep, $block, 0, $keep)
+                }
+            } finally { $stream.Dispose() }
         }
     }
     return @{ Modules=[IO.Path]::GetFullPath($modules); Leagues=[IO.Path]::GetFullPath($leagues); Choices=[IO.Path]::GetFullPath($choices); Disabled=[IO.Path]::GetFullPath($disabled); CanDisable=$canDisable; CanChoose=$canChoose; CanEditSettings=$canEditSettings; CanCreate=$canCreate; ShippedLeaguesFixed=[bool]$script:isRelease; Mods=$(if ($leagueMods -and $env:Game_MODS -ne '0') { [IO.Path]::GetFullPath((Get-ModFolder)) } else { '' }) }

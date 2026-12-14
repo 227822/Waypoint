@@ -441,6 +441,9 @@ public sealed class LeagueCustomizationTests : IDisposable
         Assert.True(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "SSF Standard")));
         Assert.False(catalog.IsOff(catalog.Leagues.Single(l => l.Name == "Standard")));
         Assert.NotEqual("missing", catalog.OffHash);
+        Assert.Empty(new GameSystems(environment with { CanDisable = false }).CurrentlyOff);
+        Write("data/disabled-leagues.json", """{"leagues":["Removed mod"],"modes":["ssf"]}""");
+        Assert.Contains("SSF Standard", new GameSystems(environment).CurrentlyOff);
         // A file LocalExile cannot read turns nothing off; an older LocalExile takes no change.
         Write("data/disabled-leagues.json", "{\"leagues\":\"Survivors\"}");
         catalog = new GameSystems(environment);
