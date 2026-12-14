@@ -250,11 +250,13 @@ static class NativeModsChecks
         string stockDataDir = Path.Combine(clientDir, "Data");
         Directory.CreateDirectory(stockDataDir);
         Dat64SchemaRegistry schemaReg = Dat64SchemaRegistry.LoadDefault329();
-        check(Dat64SchemaRegistry.AppendableRegistryTables.Count == 36
-            && DualModPackageValidator.AppendableRegistryTables.Count == 36
+        check(Dat64SchemaRegistry.AppendableRegistryTables.Count == 37
+            && DualModPackageValidator.AppendableRegistryTables.Count == 37
+            && Dat64SchemaRegistry.AppendableRegistryTables.Contains("ItemisedVisualEffect")
             && Dat64SchemaRegistry.AppendableRegistryTables.SetEquals(DualModPackageValidator.AppendableRegistryTables)
-            && Dat64SchemaRegistry.AppendableRegistryTables.All(t => schemaReg.TryGetTable(t, out _)),
-            "All 36 appendable LECE 1.7.0 tables match across validator and embedded Dat64SchemaRegistry");
+            && Dat64SchemaRegistry.AppendableRegistryTables.All(t => schemaReg.TryGetTable(t, out _))
+            && schemaReg.Tables["ItemisedVisualEffect"].RowStride == 281,
+            "All 37 appendable LECE 1.7.1 tables (incl. 281B ItemisedVisualEffect) match across validator and embedded Dat64SchemaRegistry");
         Dat64TableSchema csSchema = schemaReg.Tables["ClientStrings"];
         File.WriteAllBytes(Path.Combine(stockDataDir, "ClientStrings.datc64"), BuildSingleRowDatc64(csSchema));
 
@@ -441,6 +443,56 @@ static class NativeModsChecks
             { "modId": "gs", "tables": { "MtxTypeGameSpecific": { "append": [{ "key": "gs", "fields": { "Type": 0 } }] } } }
             """) == 0x1234ABCDu,
             "An appended MtxTypeGameSpecific row gets the HASH32 of the stock MtxTypes row it points at");
+
+        // 5a. LECE 1.7.1 ItemisedVisualEffect: validator acceptance, 2-hop MtxTypes.Id lookup (cloneFromId + modify.id + $lookup), and unique Mtx enforcement
+        var iveVal = DualModPackageValidator.ValidateDatPatchJson("""
+            { "schemaVersion": 1, "modId": "ive", "tables": {
+              "ItemisedVisualEffect": { "append": [{ "key": "custom_ive", "cloneFromId": "Metadata/Items/Microtransactions/StockMtx", "fields": { "Mtx": 1 } }] } } }
+            """, "ive");
+        check(iveVal.IsValid, "LECE 1.7.1 validator accepts ItemisedVisualEffect append");
+        Dat64TableSchema iveSchema = schemaReg.Tables["ItemisedVisualEffect"];
+        var mtxPatcher = new Dat64TablePatcher(Dat64Table.Parse(BuildSingleRowDatc64(mtxSchema)));
+        Dat64ColumnSchema mtxIdCol = mtxSchema.PrimaryIdColumn!;
+        byte[] mtxRow0 = mtxPatcher.CloneRow(0);
+        Dat64TablePatcher.WriteUInt64(mtxRow0, mtxIdCol.Offset, mtxPatcher.AppendString("Metadata/Items/Microtransactions/StockMtx"));
+        mtxPatcher.UpdateRow(0, mtxRow0);
+        byte[] stockGsLinked = BuildSingleRowDatc64(gsSchema);
+        BinaryPrimitives.WriteUInt64LittleEndian(stockGsLinked.AsSpan(4, 8), 0UL);
+        byte[] stockIve = BuildSingleRowDatc64(iveSchema);
+        BinaryPrimitives.WriteUInt64LittleEndian(stockIve.AsSpan(4, 8), 0UL);
+        var iveSource = new InMemoryDat64Source(new Dictionary<string, byte[]>
+        {
+            ["MtxTypes"] = mtxPatcher.BuildAndVerify().Serialize(),
+            ["MtxTypeGameSpecific"] = stockGsLinked,
+            ["ItemisedVisualEffect"] = stockIve,
+        });
+        var iveMerged = DatPatchMerger.Merge(iveSource, [DatPatchDocument.Parse("""
+            { "modId": "ive", "tables": {
+              "MtxTypes": { "append": [{ "key": "custom_mtx", "fields": { "Id": "Metadata/Items/Microtransactions/CustomMtx", "__col18": "CustomMtx" } }] },
+              "MtxTypeGameSpecific": { "append": [{ "key": "custom_gs", "fields": { "Type": "$ref:MtxTypes:custom_mtx" } }] },
+              "ItemisedVisualEffect": {
+                "modify": [{ "id": "Metadata/Items/Microtransactions/StockMtx", "fields": { "VisualEffect": 7 } }],
+                "append": [{ "key": "custom_ive", "cloneFromId": "Metadata/Items/Microtransactions/StockMtx", "fields": { "Mtx": "$ref:MtxTypeGameSpecific:custom_gs", "__col16": "$lookup:ItemisedVisualEffect:Metadata/Items/Microtransactions/StockMtx" } }]
+              } } }
+            """)], schemaReg);
+        var mergedIve = Dat64Table.Parse(iveMerged.MergedTables.Single(t => t.Key.Contains("ItemisedVisualEffect", StringComparison.OrdinalIgnoreCase)).Value);
+        check(mergedIve.RowCount == 2
+            && mergedIve.ReadForeignRow(0, iveSchema.Columns[1].Offset) == 7UL
+            && mergedIve.ReadForeignRow(1, iveSchema.Columns[0].Offset) == 1UL
+            && mergedIve.ReadForeignRow(1, iveSchema.Columns[16].Offset) == 0UL,
+            "LECE 1.7.1 DatPatchMerger resolves ItemisedVisualEffect cloneFromId, modify.id, and $lookup via MtxTypes.Id");
+        bool dupMtxRejected = false;
+        try
+        {
+            DatPatchMerger.Merge(iveSource, [DatPatchDocument.Parse("""
+                { "modId": "dup", "tables": { "ItemisedVisualEffect": { "append": [{ "key": "dup_ive", "fields": { "Mtx": 0 } }] } } }
+                """)], schemaReg);
+        }
+        catch (InvalidOperationException ex) when (ex.Message.Contains("unique", StringComparison.OrdinalIgnoreCase))
+        {
+            dupMtxRejected = true;
+        }
+        check(dupMtxRejected, "LECE 1.7.1 DatPatchMerger rejects duplicate ItemisedVisualEffect.Mtx foreign keys");
 
         // 5b. LECE 1.7.0 UiLayoutLinter 3.29.3d scanner properties (draw_mode / normal_image) + spritePatches .merged-cache
         RunLece170UiAndSpriteChecks(nmRoot, check);

@@ -213,7 +213,7 @@ public sealed class Dat64SchemaRegistry
     private const string EmbeddedSchemaResourceName = "LocalExile.Client.AssetPipeline.Schemas.poe-3.29-dat-schema.json";
 
     /// <summary>
-    /// The 36 live-verified appendable registry tables in Path of Exile 3.29.3c/3.29.3d
+    /// The 37 live-verified appendable registry tables in Path of Exile 3.29.3c/3.29.3d
     /// (mirrors <c>DualModPackageValidator.AppendableRegistryTables</c>).
     /// Every entry has been verified against live 3.29.3d <c>.datc64</c> row strides with zero compiled enum caps.
     /// Closed tables (<c>Stats</c> fixed 23,362 rows, <c>ItemClasses</c> 103-entry enum) and PoE 2-only tables
@@ -263,6 +263,8 @@ public sealed class Dat64SchemaRegistry
         // Live-verified 3.29.3d: an appended row (own .dgr) named by an appended WorldAreas row's TopologiesKeys generates
         // that graph's layout.
         "Topologies",
+        // Live-verified 3.29.3d: 281 B, 4,545 stock rows (links MtxTypeGameSpecific to visual identities/effects/slots).
+        "ItemisedVisualEffect",
     };
 
     /// <summary>
