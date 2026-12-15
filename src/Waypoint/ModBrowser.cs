@@ -28,7 +28,9 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
 {
     /// <summary>The version Browse would install: the release's when there is one, the index's otherwise.</summary>
     public ReleaseVersion? Offered => Release?.Version ?? Listing.ParsedVersion;
-    public ReleaseVersion? InstalledVersion => Installed is null ? null : ReleaseVersion.Parse(Installed.Version);
+    public ReleaseVersion? InstalledReleaseVersion { get; init; }
+    public ReleaseVersion? InstalledVersion => Installed is null ? null
+        : ReleaseVersion.Parse(Installed.Version) ?? (Trust == ModTrust.Ready ? InstalledReleaseVersion : null);
 
     public ModPublisher? Publisher { get; init; }
     public ModTrust Trust { get; init; }
@@ -70,8 +72,8 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public string Byline => L.Text("by {0}", Listing.Author.Length > 0 ? Listing.Author : Source.Owner);
     public string VersionText => MatchingInstallation is null ? Offered?.ToString() ?? Listing.Version : Offer switch
     {
-        ModOffer.Update => L.Text("{0} → {1}", Installed!.Version, Offered?.ToString() ?? Listing.Version),
-        ModOffer.Installed => L.Text("{0} installed", Installed!.Version),
+        ModOffer.Update => L.Text("{0} → {1}", InstalledVersion?.ToString() ?? Installed!.Version, Offered?.ToString() ?? Listing.Version),
+        ModOffer.Installed => L.Text("{0} installed", InstalledVersion?.ToString() ?? Installed!.Version),
         _ => Offered?.ToString() ?? Listing.Version,
     };
     /// <summary>The install or update running for this mod, shown in place of its button.</summary>
@@ -280,7 +282,7 @@ sealed record InstalledRow(ModEntry Entry, BrowseItem? Offer)
     public string PackageStatus => HasUpdate ? L.Text("Update available") : !IsBuilt ? L.Text("Not built")
         : MissingClientPayload ? (Entry.Project.Length > 0 && !Repo.IsInstall ? L.Text("LECE client half not built") : L.Text("LECE client half missing"))
         : Offer is null ? L.Text("Installed") : L.Text("Up to date");
-    public string VersionChange => HasUpdate ? L.Text("{0} → {1}", Entry.Version, Latest) : "";
+    public string VersionChange => HasUpdate ? L.Text("{0} → {1}", Offer?.InstalledVersion?.ToString() ?? Entry.Version, Latest) : "";
     public bool ShowDetails => Job is null && !HasButton;
     public bool CanToggle => IsBuilt && Job is null;
     public bool Enabled => Entry.Enabled;
@@ -546,11 +548,12 @@ sealed class ModBrowser(Shared shared)
     internal static BrowseItem Resolve(ModSource source, ModRepositoryView view, ModListing listing, ModEntry? installed, bool available = true)
     {
         var release = view.Releases.GetValueOrDefault(listing.Id);
+        var prior = installed is not null ? ModOrigins.InstalledRelease(view, installed) : null;
         return new(source, listing, release, installed)
         {
             Publisher = view.Publisher,
-            ReviewedRelease = installed is not null && ModOrigins.InstalledRelease(view, installed) is { } prior
-                ? ReleaseEvidence.From(prior) : null,
+            ReviewedRelease = prior is not null ? ReleaseEvidence.From(prior) : null,
+            InstalledReleaseVersion = prior?.Version,
             Trust = available ? ModOrigins.Evaluate(view, installed, release) : ModTrust.Unavailable,
         };
     }

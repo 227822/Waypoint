@@ -387,8 +387,24 @@ public sealed class ModOriginTests : IDisposable
             File.WriteAllText(Marker, ModOrigins.Prepare(Data, origin));
             var installed = Assert.Single(ModCatalog.Read(Snapshot));
             Assert.Equal(origin, installed.Origin);
-            Assert.Equal(ModTrust.Ready, Item(View(Manual, Latest, release), installed).Trust);
-            Assert.Equal(ModTrust.ReleaseChanged, Item(View(Manual, Latest, release with { AssetId = 9999 }), installed).Trust);
+            var upToDate = Item(View(Manual, release), installed);
+            Assert.Equal(ModTrust.Ready, upToDate.Trust);
+            Assert.Equal(ModOffer.Installed, upToDate.Offer);
+            Assert.False(upToDate.CanAct);
+            Assert.False(new InstalledRow(installed, upToDate).HasUpdate);
+            var installedRow = new VersionRow(upToDate, release);
+            Assert.True(installedRow.IsInstalled);
+            Assert.False(installedRow.CanAct);
+
+            var update = Item(View(Manual, Latest, release), installed);
+            Assert.Equal(ModTrust.Ready, update.Trust);
+            Assert.Equal(ModOffer.Update, update.Offer);
+            Assert.True(new InstalledRow(installed, update).HasUpdate);
+            Assert.Equal("1.0.0 → 2.0.0", update.VersionText);
+
+            var changed = Item(View(Manual, Latest, release with { AssetId = 9999 }), installed);
+            Assert.Equal(ModTrust.ReleaseChanged, changed.Trust);
+            Assert.Empty(ModBrowser.UpdatesFor([changed]));
         }
         finally { ModRepository.Discard(stagedRelease); }
 
