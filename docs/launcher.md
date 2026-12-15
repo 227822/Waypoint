@@ -1210,8 +1210,9 @@ the mod's folder on GitHub), its shared settings editor
 (all declared types below; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
 and a running Gateway reloads the mod), and its releases (Versions, each installable). The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
-row shows its actions; **Uninstall** asks first. A replaced or uninstalled mod is moved to `Mods/.replaced/<time>/`, never
-deleted.
+row shows its actions; **Uninstall** asks first. Waypoint archives replaced or uninstalled files in `Mods/.replaced/<stamp>/`.
+With a custom mod folder, server files go to `.replaced/<stamp>/` inside that folder. Removed client files go to
+`Mods/.replaced/<stamp>/`. Waypoint leaves linked client folders untouched. The confirmation shows the recovery locations.
 
 The mod page shows both the mod's versions (installed and latest, not repeated when identical) and its client versions,
 with the incompatibility warning under them when there is one. A checked enable box or a successful build is never

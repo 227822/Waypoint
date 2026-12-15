@@ -210,10 +210,44 @@ try {
     Operation 'InstallMod' 'alpha' (Stage 'alpha' '4') 'Binaries'
     Check (-not (Test-Path -LiteralPath $marker)) 'a reinstall does not inherit the uninstalled source'
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'reinstall preserves settings'
-    $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
-    New-Item -ItemType Directory -Force (At 'Mods/Source/custom') | Out-Null
+    $env:Game_MODS_FOLDER = 'Mods/Binaries/'
+    Operation 'InstallMod' 'trailing' (Stage 'trailing' '1') 'Binaries'
+    Check (Test-Path (At 'Mods/Binaries/trailing/trailing.dll')) 'a trailing separator still selects the default folder'
+    $env:Game_MODS_FOLDER = (At 'Mods/Binaries') + [IO.Path]::DirectorySeparatorChar
+    New-Item -ItemType Directory -Force (At 'Client/Mods') | Out-Null
+    Set-Content -LiteralPath (At 'Client/Mods/trailing') 'unrelated file'
+    Operation 'UninstallMod' 'trailing'
+    Check (Test-Path -LiteralPath (At 'Client/Mods/trailing') -PathType Leaf) 'uninstall ignores a regular file with the same name as a client mod'
+    Check (-not (Test-Path (At 'Mods/Binaries/trailing'))) 'an absolute default folder with a trailing separator permits uninstall'
+    $env:Game_MODS_FOLDER = $null
+
+    $before = $script:backups
+    $script:ModIds = ';;'
+    try { Refused { Operation 'UninstallMod' } 'an empty uninstall batch is refused' 'Select a mod' }
+    finally { $script:ModIds = '' }
+    Check ($script:backups -eq $before -and -not (Test-Path $pending)) 'empty uninstalls stop before backup or journaling'
+
+    $project = At 'Mods/Source/custom/custom.csproj'
+    New-Item -ItemType Directory -Force (Split-Path $project), (At 'Mods/Binaries/custom') | Out-Null
+    Set-Content -LiteralPath $project '<Project />'
+    Set-Content -LiteralPath (At 'Mods/Binaries/custom/custom.dll') 'default build'
+    Set-Content -LiteralPath (At 'Mods/Binaries/custom/mod.json') '{"id":"custom"}'
+    Record-ModBuild $project
     [IO.File]::WriteAllText((At 'Mods/Source/custom/mod.json'), '{"id":"custom","version":"1"}')
-    Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
+    foreach ($overlap in @('Mods/Source', 'Mods/Source/custom', 'Mods', 'Mods/Binaries/nested')) {
+        $env:Game_MODS_FOLDER = $overlap
+        $before = $script:backups
+        $overlapStage = Stage 'custom' '1'
+        Refused { Operation 'InstallMod' 'custom' $overlapStage 'Binaries' } "overlapping custom folder $overlap is refused on install" 'overlaps the default'
+        Refused { Operation 'UninstallMod' 'custom' } "overlapping custom folder $overlap is refused on uninstall" 'overlaps the default'
+        Check ($script:backups -eq $before) "overlapping custom folder $overlap stops before backup"
+        Remove-Item -LiteralPath (Split-Path $overlapStage) -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Check ((Test-Path -LiteralPath $project) -and (Test-Path -LiteralPath (At 'Mods/Binaries/custom/custom.dll')) -and @(Read-ManagedMods | Where-Object Id -eq 'custom').Count -eq 1) 'refused overlapping folder keeps default project, DLL and build record'
+    $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
+    $freshMessages = Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries' 6>&1 | Out-String -Width 4096
+    Check ($freshMessages.Contains('Mod changes committed.') -and -not $freshMessages.Contains('Previous files are kept at')) 'fresh custom install does not claim previous files were archived'
+    Check (@(Read-ManagedMods | Where-Object Id -eq 'custom').Count -eq 1) 'custom install keeps the default build record'
     Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'installing into a custom binaries folder preserves Mods/Source/<id>'
     $srcStage = Join-Path (Get-WaypointData) ('mod-downloads/' + [guid]::NewGuid().ToString('N') + '/srcmod')
     New-Item -ItemType Directory -Path $srcStage -Force | Out-Null
@@ -231,11 +265,23 @@ try {
     [IO.Directory]::CreateDirectory($next) | Out-Null
     Restore-PendingMods
     Check (-not (Test-Path $pending)) 'recovery resumes when the archive returns'
-    Operation 'UninstallMod' 'custom'
+    New-Item -ItemType Directory -Force (At 'Client/Mods/custom') | Out-Null
+    Set-Content -LiteralPath (At 'Client/Mods/custom/custom.Client.dll') 'custom client'
+    $messages = Operation 'UninstallMod' 'custom' 6>&1 | Out-String -Width 4096
+    $serverArchived = @(Get-ChildItem -LiteralPath (Join-Path $env:Game_MODS_FOLDER '.replaced') -Recurse -Filter custom.dll)
+    $clientArchived = @(Get-ChildItem -LiteralPath (At 'Mods/.replaced') -Recurse -Filter 'custom.Client.dll')
+    Check ($serverArchived.Count -eq 1 -and $clientArchived.Count -eq 1) 'a custom dual-side uninstall archives server and client payloads on their own volumes'
+    $serverStamp = $serverArchived[0].Directory.Parent.Parent.Name
+    $clientStamp = $clientArchived[0].Directory.Parent.Parent.Name
+    Check ($serverStamp -ceq $clientStamp) 'custom server and client archives share one transaction stamp'
+    Check ($messages.Contains((Get-ModArchive $serverStamp 'Binaries')) -and $messages.Contains((Get-ModArchive $clientStamp 'Client'))) 'mixed uninstall reports both exact recovery archive paths'
+    Check (@(Read-ManagedMods | Where-Object Id -eq 'custom').Count -eq 1) 'custom uninstall keeps the default build record'
     Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'uninstalling from a custom binaries folder preserves Mods/Source/<id>'
     Remove-Item -LiteralPath (At 'Mods/Source/custom') -Recurse -Force
-    Check (@(Get-ChildItem -LiteralPath (Join-Path $env:Game_MODS_FOLDER '.replaced') -Recurse -Filter custom.dll).Count -eq 1) 'a custom binaries folder uses its own volume for recovery'
     $env:Game_MODS_FOLDER = $null
+    Check ((Test-Path -LiteralPath (At 'Mods/Binaries/custom/custom.dll')) -and [IO.File]::ReadAllText((At 'Mods/Binaries/custom/custom.dll')).Trim() -eq 'default build') 'default build DLL stays intact before retirement'
+    Retire-RemovedManagedMods
+    Check (-not (Test-Path (At 'Mods/Binaries/custom/custom.dll'))) 'removed default project still retires its recorded DLL'
     New-Item -ItemType Directory -Force (At 'Mods/Source/AltSlotProject') | Out-Null
     [IO.File]::WriteAllText((At 'Mods/Source/AltSlotProject/AltSlotProject.csproj'), '<Project />')
     [IO.File]::WriteAllText((At 'Mods/Source/AltSlotProject/mod.json'), '{"id":"altslot","version":"1"}')

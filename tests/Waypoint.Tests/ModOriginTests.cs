@@ -25,6 +25,50 @@ public sealed class ModOriginTests : IDisposable
     ModEntry Entry => new(Listing.Id, "1.0.0", "script", ["other"], true, "Dependency blocked", "", Folder, "", "fingerprint");
     RuntimeSnapshot Snapshot => new(_root, "", "", "", "", "", [], [], [], ModEnvironment: new(true, Binaries, true));
 
+    [Fact]
+    public void UninstallNamesTheActiveServerArchiveAndSeparateClientArchive()
+    {
+        string expectedDefault = $"Uninstall {Entry.DisplayTitle}? Waypoint keeps your settings and archives removed files in Mods/.replaced/.";
+        Assert.Equal(expectedDefault, ModsText.UninstallQuestion(Entry, Snapshot));
+        Assert.Equal(expectedDefault, ModsText.UninstallQuestion(Entry, Snapshot with { ModEnvironment = new(true, Binaries + Path.DirectorySeparatorChar, true) }));
+        Assert.Equal(expectedDefault, ModsText.UninstallQuestion(Entry, null));
+
+        string custom = Path.Combine(_root, "custom mods");
+        string customArchive = Path.Combine(custom, ".replaced");
+        var state = Snapshot with { ModEnvironment = new(true, custom, true) };
+        string customServerOnly = ModsText.UninstallQuestion(Entry, state);
+        Assert.Equal($"Uninstall {Entry.DisplayTitle}? Waypoint keeps your settings and archives removed files in {customArchive}.", customServerOnly);
+        Assert.DoesNotContain("Mods/.replaced/", customServerOnly);
+
+        string clientMod = Path.Combine(_root, "Client", "Mods", Entry.Id);
+        Directory.CreateDirectory(clientMod);
+        string customWithClient = ModsText.UninstallQuestion(Entry, state);
+        Assert.Equal($"Uninstall {Entry.DisplayTitle}? Waypoint keeps your settings and archives removed server files in {customArchive} and removed client files in Mods/.replaced/.", customWithClient);
+        Directory.Delete(Path.Combine(_root, "Client"), true);
+
+        string sharedClient = Path.Combine(_root, "shared-client");
+        string linkedClient = Path.Combine(_root, "Client");
+        Directory.CreateDirectory(Path.Combine(sharedClient, "Mods", Entry.Id));
+        var linkInfo = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
+        foreach (string arg in new[] { "/c", "mklink", "/J", linkedClient, sharedClient }) linkInfo.ArgumentList.Add(arg);
+        using (var process = System.Diagnostics.Process.Start(linkInfo)!)
+        {
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+        try
+        {
+            string linkedQuestion = ModsText.UninstallQuestion(Entry, state);
+            Assert.Equal($"Uninstall {Entry.DisplayTitle}? Waypoint keeps your settings and archives removed files in {customArchive}.", linkedQuestion);
+            Assert.DoesNotContain("Mods/.replaced/", linkedQuestion);
+        }
+        finally
+        {
+            Directory.Delete(linkedClient);
+        }
+    }
+
     public ModOriginTests()
     {
         SettingsStore.DataDirectory = Data;

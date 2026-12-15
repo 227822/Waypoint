@@ -10583,8 +10583,11 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_dd3db6ac0dfb" xml:space="preserve">
     <value>Добавить запись</value>
   </data>
-  <data name="Text_dd41095c1e2a" xml:space="preserve">
-    <value>Удалить {0}? Его файлы переместятся в Mods/.replaced/, откуда их можно вернуть; настройки останутся.</value>
+  <data name="Text_a03307303e43" xml:space="preserve">
+    <value>Удалить {0}? Файлы сервера переместятся в {1}. Удаляемые файлы клиента переместятся в Mods/.replaced/. Настройки сохранятся.</value>
+  </data>
+  <data name="Text_bb2849d48097" xml:space="preserve">
+    <value>Удалить {0}? Удаляемые файлы переместятся в {1}. Настройки сохранятся.</value>
   </data>
   <data name="Text_dd543c81626e" xml:space="preserve">
     <value>Frida не обязательна; её функции управления игрой пока не поддерживаются в Linux.</value>

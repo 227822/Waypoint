@@ -9,6 +9,13 @@ function Get-ModFolder {
     if ($env:Game_MODS_FOLDER) { return [IO.Path]::GetFullPath((Join-Relative $env:Game_MODS_FOLDER)) }
     return At 'Mods/Binaries'
 }
+function Assert-ModFolderSafe {
+    $folder = Get-ModFolder
+    $source = At 'Mods/Source'
+    $binaries = At 'Mods/Binaries'
+    if (Same-Path $folder $binaries) { return }
+    Require (-not (Same-Path $folder $source) -and -not (Test-ModChildPath $folder $source) -and -not (Test-ModChildPath $source $folder) -and -not (Test-ModChildPath $folder $binaries)) 'The selected mod folder overlaps the default Mods/Source or Mods/Binaries tree. Choose a separate mod folder.'
+}
 function Get-ModCachePath { return (Get-SourceSelectionPath) + '.mods.json' }
 function Get-ModFileHash([string]$path) {
     # The desktop's Windows PowerShell child may not inherit a usable Get-FileHash module search path.
@@ -341,15 +348,19 @@ function Commit-ModChanges($changes, $ids) {
     $temp = Join-Path $rootArchive 'pending.json'
     [IO.File]::WriteAllText($temp, ($journal | ConvertTo-Json -Depth 5))
     [IO.File]::Move($temp, $file)
+    $archived = [Collections.Generic.List[string]]::new()
     try {
         foreach ($change in $changes) {
             $live = Get-ModSlot $change.Kind $change.Id
             $slotArchive = Get-ModArchive $stamp $change.Kind
             $rel = "$($change.Kind)/$($change.Id)"
-            if (Test-Path -LiteralPath $live) { Move-ModSlot $live (Join-Path $slotArchive $rel) }
+            if (Test-Path -LiteralPath $live) {
+                Move-ModSlot $live (Join-Path $slotArchive $rel)
+                if ($slotArchive -cnotin $archived) { $archived.Add($slotArchive) }
+            }
             if ($change.New) { Move-ModSlot (Join-Path $slotArchive ".next/$rel") $live }
         }
-        if (-not $script:isRelease -and $ids.Count) {
+        if (-not $script:isRelease -and $ids.Count -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries'))) {
             Write-ManagedMods @(Read-ManagedMods | Where-Object { $_.Id -cnotin $ids })
         }
         [IO.File]::Delete($file)
@@ -359,7 +370,8 @@ function Commit-ModChanges($changes, $ids) {
         catch { throw "$($commitError.Exception.Message) Recovery also failed: $($_.Exception.Message)" }
         throw $commitError
     }
-    Write-Host "Mod changes committed. Previous files are kept at $rootArchive."
+    if ($archived.Count) { Write-Host "Mod changes committed. Previous files are kept at $($archived -join ', ')." }
+    else { Write-Host 'Mod changes committed.' }
 }
 function Get-ModServerKey {
     $path = [IO.Path]::GetFullPath($script:root).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -522,6 +534,7 @@ function Install-StagedMod($snapshot) {
     $stageds = @(if ($ModIds) { $ModStageds -split ';' } else { $ModStaged })
     $targets = @(if ($ModIds) { $ModTargets -split ';' } else { $ModTarget })
     Require ($ids.Count -eq $stageds.Count -and $ids.Count -eq $targets.Count) 'Each mod to install needs its prepared folder and target.'
+    Assert-ModFolderSafe
     $mods = @(for ($i = 0; $i -lt $ids.Count; $i++) {
         $id = $ids[$i]; $target = $targets[$i]
         Assert-ModId $id
@@ -584,9 +597,11 @@ function Save-ModSettings($snapshot) {
     Write-Host "Saved the settings of $ModId; a running Gateway reloads the mod."
 }
 function Uninstall-Mod($snapshot) {
-    # Like a replaced copy, an uninstalled mod moves to Mods/.replaced/; a running Gateway unloads a folder that disappears.
+    # A running Gateway unloads a folder that disappears.
     # -ModIds (';'-separated) uninstalls several with one backup; every one is checked before any moves.
     $ids = @(if ($ModIds) { $ModIds -split ';' | Where-Object { $_ } } else { $ModId })
+    Require ($ids.Count -gt 0) 'Select a mod with a supported ID.'
+    Assert-ModFolderSafe
     $mods = @(foreach ($id in $ids) {
         Assert-ModId $id
         $binary = Join-Path (Get-ModFolder) $id
@@ -595,12 +610,12 @@ function Uninstall-Mod($snapshot) {
         $clientRoot = At 'Client'
         $clientIsLink = (Test-Path -LiteralPath $clientRoot) -and (((Get-Item -LiteralPath $clientRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
         $hasSource = (-not $script:isRelease) -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries')) -and (Test-Path -LiteralPath $source)
-        $hasClient = (-not $clientIsLink) -and (Test-Path -LiteralPath $client)
+        $hasClient = (-not $clientIsLink) -and (Test-Path -LiteralPath $client -PathType Container)
         Require ((Test-Path -LiteralPath $binary) -or $hasSource -or $hasClient) "No mod $id is installed."
         [pscustomobject]@{ Id = $id; Binary = $binary; Source = $source; Client = $client; HasSource = $hasSource; HasClient = $hasClient }
     })
     Backup-Saves $snapshot
-    Set-Stage $(if ($mods.Count -eq 1) { 'Uninstalling mod' } else { 'Uninstalling mods' }) (($ids -join ', ') + ' to Mods/.replaced')
+    Set-Stage $(if ($mods.Count -eq 1) { 'Uninstalling mod' } else { 'Uninstalling mods' }) ($ids -join ', ')
     $changes = @(foreach ($mod in $mods) {
         if ($mod.HasSource) { New-ModChange 'Source' $mod.Id }
         if ($mod.HasClient) { New-ModChange 'Client' $mod.Id }

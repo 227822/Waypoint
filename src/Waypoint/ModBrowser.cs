@@ -619,7 +619,7 @@ sealed class ModBrowser(Shared shared)
         NoteRestart(mod.RestartToApply);
     });
 
-    /// <summary>Uninstalls a mod: the adapter's UninstallMod moves its folders to Mods/.replaced/, and updates LECE ledger/.merged-cache.</summary>
+    /// <summary>Uninstalls a mod: the adapter's UninstallMod archives its folders, and updates LECE ledger/.merged-cache.</summary>
     public async Task<BridgeResult?> UninstallAsync(ModEntry mod)
     {
         RequireModernMods();
@@ -1466,8 +1466,19 @@ static class ModsText
         L.Text("Made for LocalExile {0}; this checkout runs {1}.", ClientCompatibility.Text(versions), Repo.ClientVersion?.ToString() ?? "?");
 
     /// <summary>The question before an uninstall.</summary>
-    public static string UninstallQuestion(ModEntry mod) =>
-        L.Text("Are you sure you want to uninstall {0}? Its files move to Mods/.replaced/, where you can get them back; its settings stay.", mod.DisplayTitle);
+    public static string UninstallQuestion(ModEntry mod, RuntimeSnapshot? state)
+    {
+        bool custom = state is { Root.Length: > 0, ModEnvironment.Folder.Length: > 0 }
+            && !ModOrigins.UsesDefaultBinaries(state.Root, state.ModEnvironment.Folder);
+        string archive = custom ? Path.Combine(state!.ModEnvironment!.Folder, ".replaced") : "Mods/.replaced/";
+        bool separateClient = custom
+            && ClientVersions.Layout(state!.Root) != ClientLayout.Link
+            && ModOrigins.ValidSlot(mod.Id)
+            && Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(state.Root), mod.Id));
+        return separateClient
+            ? L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.", mod.DisplayTitle, archive)
+            : L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed files in {1}.", mod.DisplayTitle, archive);
+    }
 
     /// <summary>The letter on a mod's tile.</summary>
     public static string Initial(string title) => title.FirstOrDefault(char.IsLetterOrDigit) is var c and not default(char) ? char.ToUpperInvariant(c).ToString() : "?";

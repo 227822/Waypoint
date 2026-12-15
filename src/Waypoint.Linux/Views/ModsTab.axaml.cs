@@ -422,7 +422,7 @@ partial class ModsTab : UserControl
     async Task UninstallAsync(ModEntry entry)
     {
         if (!CanUse) return;
-        if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Uninstall {0}", entry.DisplayTitle), ModsText.UninstallQuestion(entry), L.Text("Uninstall"), L.Text("Cancel"))) return;
+        if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Uninstall {0}", entry.DisplayTitle), ModsText.UninstallQuestion(entry, State), L.Text("Uninstall"), L.Text("Cancel"))) return;
         var result = await _browser.UninstallAsync(entry);
         if (result is { Ok: false }) ShowLog(true);
         if (result?.Ok == true && _pageEntry?.Id == entry.Id && _pageItem is null) ClosePage(this, new RoutedEventArgs());

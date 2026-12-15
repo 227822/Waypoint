@@ -292,7 +292,10 @@ case-sensitive containment on Linux) into `Mods/Binaries/<id>`
 BuildMod or live.ps1 builds it; refused on release installs). Under the mutex and after the optional backup, an existing copy, and
 `Mods/Source/<id>` when installing a binary, is moved to `Mods/.replaced/<stamp>/` and its managed-registry entry
 dropped. UninstallMod moves `Mods/Binaries/<id>` (and `Mods/Source/<id>` in a checkout) the same way, drops the
-registry entry and the mod's line of `mod-state.txt`. A batch passes `-ModIds a;b` (all checked first, one backup):
+registry entry and the mod's line of `mod-state.txt`. With a custom mod folder, both operations preserve the
+default build record, source and binaries; custom folders overlapping `Mods/Source` or nested inside `Mods/Binaries`
+are refused before backup. Server files move to `.replaced/<stamp>/` in the custom folder.
+UninstallMod rejects an empty selection before backup. A batch passes `-ModIds a;b` (all checked first, one backup):
 InstallMod adds `-ModStageds` and `-ModTargets` in the same order, and BuildMod's `-ModProjects a;b` builds several in one
 parallel MSBuild run over a temporary traversal project. SaveModSettings atomically writes `data/mods/<id>.json` from
 validated values. Core reads `settings.json` and the user file itself; script mods are fingerprinted by their scripts'
@@ -450,7 +453,7 @@ the game client is running, and refuse linked `Client` folders.
   enable/disable and uninstall (requiring Steam `Bundles2/` or extracted client files). `Client/Mods/.merged-cache.inputs` records what the cache was built from (the enabled patches, the
   client build, the merger); a cache that does not match is stale and a failed rebuild removes it. An opted-in launch whose
   enabled `datPatches` mods cannot be built (for example on a standalone `Content.ggpk`) still starts, with a warning. `ModBridge.ps1 UninstallMod` moves any
-  `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` alongside the server folder (skipping linked `Client` folders); Waypoint does the same
+  `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` (while custom-folder server files move to `.replaced/<stamp>/` inside the custom folder, and linked `Client` folders are skipped); Waypoint does the same
   after an update whose `mod.json` no longer declares `nativeClient`, and drops that mod's ledger record and cache rows.
 - Dual-side mods installed from source (`Mods/Source/<id>/`) compile and deploy their client half after `BuildMod` and
   `BuildMods`: Waypoint packs the installed `Client/nativemods-host/LocalExile.Client.Sdk.dll` into an isolated temporary
