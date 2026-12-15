@@ -197,6 +197,7 @@ public static class NativeModsClientStore
         }
         var audit = new WaypointModInstaller().Install(package, shadow, new InstallOptions
         {
+            InstalledPatchRoot = root,
             AllowRawAccess = rawAccess, DeployServerFiles = false, UpdateModState = false, RebuildMergedCache = false,
         });
         if (!audit.Succeeded || audit.ModId != id)
