@@ -319,6 +319,9 @@ changes the marker alone after confirmation. The adapter prepares all replacemen
 including dual-side payloads and ledger files. Its Mods/.waypoint-pending journal stays until the batch commits.
 On failure or the next adapter inspection it moves incomplete replacements aside and restores the old copies.
 A custom Game_MODS_FOLDER keeps its binary .replaced archive on the same volume inside that folder.
+Source projects require the normal Mods/Binaries folder because that is where the server builds them.
+When switching folders, Waypoint parks managed client halves that lack a dual-side server mod in the
+active folder. Launch uses that folder's choices for SDK checks and rebuilds the cache when patches return.
 A different profile sharing that server must confirm the source again if it has no matching receipt. Moving a
 server or losing the data folder has the same effect. If recovery cannot verify the journal, restore the original
 mods folder setting, reconnect any missing archive volume and retry. If the file is damaged, stop the server, preserve the journal, both package folders

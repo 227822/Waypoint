@@ -109,14 +109,14 @@ public static class NativeModsSdkCompatibility
     {
         var requirements = new Dictionary<string, ModSdkRequirement>(StringComparer.OrdinalIgnoreCase);
         string serverModsRoot = modFolder ?? Path.Combine(root, "Mods", "Binaries");
-        var choices = ModCatalog.ReadChoices(serverModsRoot);
+        var ledger = WaypointModInstaller.ReadLedger(root);
+        var choices = NativeModsClientStore.ActiveChoices(serverModsRoot, ledger);
 
         // 1. Live client mod manifests under Client/Mods/<id>/mod.json
         string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
         CollectFromModDirectories(clientModsRoot, choices, requirements);
 
         // 2. Deployed dual-side mods recorded in Client/Mods/.nativemods-ledger.json (fallback when not already collected)
-        var ledger = WaypointModInstaller.ReadLedger(root);
         foreach (var mod in ledger.Mods)
         {
             if (requirements.ContainsKey(mod.Id)) continue;

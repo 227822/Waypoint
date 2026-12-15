@@ -338,6 +338,8 @@ static class NativeModsChecks
         // Custom Game_MODS_FOLDER disabled choice survives dual-side staging even when manifest defaults enabled:true.
         string customMods = Path.Combine(nmRoot, "custom-mods-folder");
         Directory.CreateDirectory(customMods);
+        Directory.CreateDirectory(Path.Combine(customMods, "garden"));
+        File.Copy(Path.Combine(serverTarget, "mod.json"), Path.Combine(customMods, "garden", "mod.json"));
         File.WriteAllText(Path.Combine(customMods, "mod-state.txt"), "garden off\n");
         string customWork = Path.Combine(nmRoot, "custom-choice-transaction");
         Directory.CreateDirectory(Path.Combine(customWork, "native"));
@@ -429,12 +431,20 @@ static class NativeModsChecks
             && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: false, Diagnostic: null },
             "The cache rebuilds after the failure, and an unchanged cache is not rebuilt again");
 
+        string emptyMods = Directory.CreateDirectory(Path.Combine(nmRoot, "empty-mods")).FullName;
+        check(NativeModsClientStore.SyncClientHalves(checkout, emptyMods).Count == 0 && !ClientHalfOn()
+            && NativeModsSdkCompatibility.CollectEnabledRequirements(checkout, modFolder: emptyMods).Count == 0
+            && !NativeModsClientStore.IsMergedCacheCurrent(checkout, emptyMods),
+            "An empty mod folder excludes a different folder's dual-side mod from the client, SDK and cache");
+
         // Custom Game_MODS_FOLDER disabled choice overrides default Mods/Binaries (garden on) across sync, cache rebuild and SDK checks.
         check(NativeModsClientStore.SyncClientHalves(checkout, customMods).Count == 0 && !ClientHalfOn()
             && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout, modFolder: customMods) is { Removed: true }
             && NativeModsClientStore.IsMergedCacheCurrent(checkout, customMods)
             && NativeModsSdkCompatibility.CollectEnabledRequirements(checkout, modFolder: customMods).Count == 0,
             "Custom mod folder disabled choice survives SyncClientHalves, .merged-cache rebuild and SDK requirement collection even when default Mods/Binaries enables the mod");
+        check(!NativeModsClientStore.IsMergedCacheCurrent(checkout),
+            "Before launch restores parked files, the returning folder's patch cache already reads as stale");
         check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && ClientHalfOn()
             && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: true },
             "Default mod folder re-enables the client half and rebuilds .merged-cache when selected again");
@@ -1071,6 +1081,8 @@ static class NativeModsChecks
             "SpritePatches dual-side mod with Button draw_mode/normal_image passes Waypoint audit"
             + (audit.Succeeded ? "" : $" ({audit.FailureReason}; {string.Join("; ", audit.Validation.Errors.Select(e => $"{e.Code}:{e.Message}"))})"));
 
+        string spriteServer = Directory.CreateDirectory(Path.Combine(spriteRoot, "Mods", "Binaries", "spritemod")).FullName;
+        File.Copy(Path.Combine(spritePkg, "mod.json"), Path.Combine(spriteServer, "mod.json"));
         ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: true);
         var deployed = NativeModsClientStore.DeployClientHalf(spritePkg, spriteRoot, enableOverride: true);
         string mergedUiImages = Path.Combine(WaypointModInstaller.GetMergedCacheDirectory(spriteRoot), "art", "uiimages1.txt");

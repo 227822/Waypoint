@@ -612,7 +612,7 @@ public static class NativeModsExtender
     {
         var ledger = WaypointModInstaller.ReadLedger(root);
         if (ledger.Mods.Count == 0) return false;
-        var choices = ModCatalog.ReadChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"));
+        var choices = NativeModsClientStore.ActiveChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"), ledger);
         return ledger.Mods.Any(m =>
             choices.GetValueOrDefault(m.Id, m.Manifest.Enabled) &&
             NativeModsClientStore.HasMergedCacheContent(m));

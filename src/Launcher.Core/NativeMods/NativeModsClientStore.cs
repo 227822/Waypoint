@@ -538,9 +538,20 @@ public static class NativeModsClientStore
 
     static string GetMergedCacheInputsPath(string root) => Path.Combine(WaypointModInstaller.GetClientModsRoot(root), ".merged-cache.inputs");
 
+    // The client ledger is shared across server mod folders. A missing server half must not
+    // turn on a parked client mod just because its manifest defaults to enabled.
+    internal static Dictionary<string, bool> ActiveChoices(string folder, DeploymentLedger ledger)
+    {
+        var choices = ModCatalog.ReadChoices(folder);
+        foreach (var mod in ledger.Mods)
+            if (!ModCatalog.ValidId(mod.Id) || !HasNativeClientManifest(Path.Combine(folder, mod.Id)))
+                choices[mod.Id] = false;
+        return choices;
+    }
+
     static List<InstalledDualModRecord> EnabledRecords(string root, DeploymentLedger ledger, string? modFolder = null)
     {
-        var choices = ModCatalog.ReadChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"));
+        var choices = ActiveChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"), ledger);
         return ledger.Mods
             .Where(m => choices.GetValueOrDefault(m.Id, m.Manifest.Enabled))
             .OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase)
@@ -625,6 +636,10 @@ public static class NativeModsClientStore
     public static bool IsMergedCacheCurrent(string root, string? modFolder = null)
     {
         var enabled = EnabledRecords(root, WaypointModInstaller.ReadLedger(root), modFolder);
+        // Preflight checks the cache before SyncClientHalves restores newly enabled files.
+        if (enabled.Any(m => HasMergedCacheContent(m)
+            && Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), m.Id, "files.off"))))
+            return false;
         var patches = CollectDatPatches(root, enabled);
         var spritePatches = CollectSpritePatches(enabled);
         var textPatches = CollectTextPatches(root, enabled);
