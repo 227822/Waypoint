@@ -6,8 +6,11 @@ namespace Launcher.Core;
 
 public sealed record ModPublisher(long RepositoryId, long OwnerId, ModSource Source)
 {
+    public const long OfficialRepositoryId = 1449354012;
+    public const long OfficialOwnerId = 349515513;
+
     // The built-in shortcut must not confer first-party trust on a successor at the old URL.
-    public bool Official => RepositoryId == 1449354012 && OwnerId == 349515513 && !Source.SourceOnly;
+    public bool Official => RepositoryId == OfficialRepositoryId && OwnerId == OfficialOwnerId && !Source.SourceOnly;
     public string Label => Source.SourceOnly ? $"{Source.Key} @ {Source.Branch}" : L.Text("{0} · stable releases", Source.Key);
     public string Details => L.Text("{0} · repository #{1} · publisher #{2}", Label, RepositoryId, OwnerId);
 }
@@ -156,7 +159,7 @@ public static class ModOrigins
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException) { return null; }
     }
 
-    public static ModTrust Evaluate(ModRepositoryView view, ModEntry? entry, ModRelease? offered)
+    public static ModTrust Evaluate(ModRepositoryView view, ModEntry? entry, ModRelease? offered, bool latestOnly = false)
     {
         if (view.Publisher is not { } publisher || !view.HistoryComplete || offered is { Identified: false }) return ModTrust.Unavailable;
         if (entry is null) return ModTrust.Ready;
@@ -169,7 +172,16 @@ public static class ModOrigins
         if (entry.Origin.Release is { } previous)
         {
             var release = InstalledRelease(view, entry);
-            if (release is null || !previous.Matches(release)) return ModTrust.ReleaseChanged;
+            if (release is not null)
+            {
+                if (!previous.Matches(release)) return ModTrust.ReleaseChanged;
+            }
+            else if (!latestOnly || offered is null
+                || ReleaseVersion.Parse(entry.Version) is not { } installedVer
+                || !offered.Version.IsNewerThan(installedVer))
+            {
+                return ModTrust.ReleaseChanged;
+            }
         }
         return ModTrust.Ready;
     }

@@ -92,6 +92,21 @@
                         <StackPanel x:Name="GameSettingsRow" />
                     </GroupBox>
 
+                    <!-- Optional GitHub PAT to raise the REST API rate limit from 60/hr per IP to 5,000/hr. -->
+                    <GroupBox Header="{l:Loc 'GitHub'}">
+                        <StackPanel>
+                            <TextBlock Text="{l:Loc 'Optional personal access token (public read-only, no repository scopes needed) to raise GitHub\'s API limit from 60 to 5,000 requests per hour. Stored privately on this PC, never in any server folder.'}"
+                                       Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                            <DockPanel Margin="0,0,0,6">
+                                <Button x:Name="GitHubClearButton" DockPanel.Dock="Right" Content="{l:Loc 'Clear'}" Click="ClearGitHubToken" Margin="8,0,0,0" />
+                                <Button x:Name="GitHubTestButton" DockPanel.Dock="Right" Content="{l:Loc 'Test'}" Click="TestGitHubToken" Margin="8,0,0,0" />
+                                <Button x:Name="GitHubSaveButton" DockPanel.Dock="Right" Content="{l:Loc 'Save'}" Click="SaveGitHubToken" Margin="8,0,0,0" />
+                                <PasswordBox x:Name="GitHubTokenBox" VerticalAlignment="Center" AutomationProperties.Name="{l:Loc 'GitHub personal access token'}" />
+                            </DockPanel>
+                            <TextBlock x:Name="GitHubStatus" Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </GroupBox>
+
                     <GroupBox x:Name="DeveloperGroup" Header="{l:Loc 'Developer'}">
                         <StackPanel>
                             <CheckBox x:Name="DeveloperMode" Content="{l:Loc 'Developer Mode'}" Checked="DeveloperModeClicked" Unchecked="DeveloperModeClicked" />

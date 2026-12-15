@@ -1264,8 +1264,8 @@ partial class ItemCrafterWindow : FormWindow
             return;
         }
         Status(L.Text("Installing Waypoint Tools …"));
-        var browser = new ModBrowser(_shared);
-        await browser.ReadAsync(ModSource.Official, again: true);
+        var browser = _shared.ModBrowser;
+        await browser.ReadAsync(ModSource.Official, again: false);
         var installed = _shared.Workspace.Latest is { } state ? ModCatalog.Read(state) : [];
         if (browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id) is not { } item)
         {

@@ -110,6 +110,22 @@
             </StackPanel>
           </Border>
 
+          <!-- Optional GitHub PAT to raise the REST API rate limit from 60/hr per IP to 5,000/hr. -->
+          <Border Classes="card">
+            <StackPanel Spacing="6">
+              <TextBlock Text="{l:Loc 'GitHub'}" Classes="heading" />
+              <TextBlock Text="{l:Loc 'Optional personal access token (public read-only, no repository scopes needed) to raise GitHub\'s API limit from 60 to 5,000 requests per hour. Stored privately on this PC, never in any server folder.'}"
+                         Classes="note" TextWrapping="Wrap" />
+              <DockPanel>
+                <Button x:Name="GitHubClearButton" DockPanel.Dock="Right" Content="{l:Loc 'Clear'}" Click="ClearGitHubToken" Margin="8,0,0,0" />
+                <Button x:Name="GitHubTestButton" DockPanel.Dock="Right" Content="{l:Loc 'Test'}" Click="TestGitHubToken" Margin="8,0,0,0" />
+                <Button x:Name="GitHubSaveButton" DockPanel.Dock="Right" Content="{l:Loc 'Save'}" Click="SaveGitHubToken" Margin="8,0,0,0" />
+                <TextBox x:Name="GitHubTokenBox" PasswordChar="•" PlaceholderText="{l:Loc 'Paste GitHub token (ghp_… or github_pat_…)'}" AutomationProperties.Name="{l:Loc 'GitHub personal access token'}" />
+              </DockPanel>
+              <TextBlock x:Name="GitHubStatus" Classes="note" TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
           <Border x:Name="DeveloperGroup" Classes="card">
             <StackPanel Spacing="4">
               <TextBlock x:Name="DeveloperHeading" Classes="heading" />

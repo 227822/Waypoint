@@ -131,5 +131,49 @@ static class ModChecks
             if (Directory.Exists(pair)) Directory.Delete(pair);
             Directory.Delete(store);
         }
+
+        // Static releases.json parsing, official ID pinning, disk cache round-trip, token store & redaction.
+        string sampleSha = new('a', 64);
+        string validIndex = $$"""
+            {
+              "version": 1,
+              "generatedUtc": "2026-12-15T20:00:00Z",
+              "repository": "LocalExile/LocalExile-Mods",
+              "repositoryId": {{ModPublisher.OfficialRepositoryId}},
+              "ownerId": {{ModPublisher.OfficialOwnerId}},
+              "icons": { "zoom": "{{sampleSha}}" },
+              "releases": [
+                { "id": "zoom", "version": "1.2.0", "tag": "zoom-v1.2.0", "releaseId": 10, "assetId": 20, "zipName": "zoom-1.2.0.zip", "zipBytes": 100, "sha256": "{{sampleSha}}", "hashAssetId": 0, "downloadCount": 42 }
+              ]
+            }
+            """;
+        var parsedIndex = ModRepository.ParseReleaseIndex(validIndex, ModSource.Official);
+        check(parsedIndex.Publisher.Official && parsedIndex.History["zoom"][0].DownloadCount == 42 && parsedIndex.IconHashes!["zoom"] == sampleSha,
+            "static releases.json v1 parses official releases, download counts, and icon hashes");
+        bool spoofRejected = false;
+        try { ModRepository.ParseReleaseIndex(validIndex.Replace(ModPublisher.OfficialRepositoryId.ToString(), "999"), ModSource.Official); }
+        catch (InvalidDataException) { spoofRejected = true; }
+        check(spoofRejected, "spoofed official repositoryId in releases.json is rejected");
+
+        var viewCache = new ModViewCache(Path.Combine(fixture, "mod-cache"));
+        var cachedView = new ModRepositoryView(ModSource.Official, [new("zoom", "Zoom", "", "a", "1.2.0", "feature", false, "mods/zoom", [], false)],
+            parsedIndex.History, DateTimeOffset.UtcNow) { Publisher = parsedIndex.Publisher, FromStaticSnapshot = true, IconHashes = parsedIndex.IconHashes };
+        viewCache.SaveView(ModSource.Official, cachedView);
+        var loadedView = viewCache.TryLoadView(ModSource.Official);
+        check(loadedView is { FromStaticSnapshot: true, Publisher.Official: true } && loadedView.TotalDownloads("zoom") == 42,
+            "disk mod view cache round-trips verified repository snapshots");
+
+        string? prevTokenOverride = GitHubTokenStore.PathOverride;
+        GitHubTokenStore.PathOverride = Path.Combine(fixture, "github-token.dat");
+        try
+        {
+            string fakePat = "github_pat_11AAABBBCCC0123456789_abcdefghijklmnopqrstuvwxyz";
+            GitHubTokenStore.Save(fakePat);
+            check(GitHubTokenStore.HasSavedToken && GitHubTokenStore.ReadSaved() == fakePat, "GitHub token store round-trips saved PAT");
+            check(!DiagnosticReport.Redact("err " + fakePat).Contains(fakePat), "diagnostic redaction scrubs GitHub PAT tokens");
+            GitHubTokenStore.Clear();
+            check(!GitHubTokenStore.HasSavedToken && GitHubTokenStore.ReadSaved() is null, "GitHub token store clears saved PAT");
+        }
+        finally { GitHubTokenStore.PathOverride = prevTokenOverride; }
     }
 }
