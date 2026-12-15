@@ -13,6 +13,7 @@ function Assert-ModFolderSafe {
     $folder = Get-ModFolder
     $source = At 'Mods/Source'
     $binaries = At 'Mods/Binaries'
+    if (Same-Path $folder $binaries) { return }
     Require (-not (Same-Path $folder $source) -and -not (Test-ModChildPath $folder $source) -and -not (Test-ModChildPath $source $folder) -and -not (Test-ModChildPath $folder $binaries)) 'The selected mod folder overlaps the default Mods/Source or Mods/Binaries tree. Choose a separate mod folder.'
 }
 function Get-ModCachePath { return (Get-SourceSelectionPath) + '.mods.json' }
@@ -609,7 +610,7 @@ function Uninstall-Mod($snapshot) {
         $clientRoot = At 'Client'
         $clientIsLink = (Test-Path -LiteralPath $clientRoot) -and (((Get-Item -LiteralPath $clientRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
         $hasSource = (-not $script:isRelease) -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries')) -and (Test-Path -LiteralPath $source)
-        $hasClient = (-not $clientIsLink) -and (Test-Path -LiteralPath $client)
+        $hasClient = (-not $clientIsLink) -and (Test-Path -LiteralPath $client -PathType Container)
         Require ((Test-Path -LiteralPath $binary) -or $hasSource -or $hasClient) "No mod $id is installed."
         [pscustomobject]@{ Id = $id; Binary = $binary; Source = $source; Client = $client; HasSource = $hasSource; HasClient = $hasClient }
     })

@@ -210,6 +210,17 @@ try {
     Operation 'InstallMod' 'alpha' (Stage 'alpha' '4') 'Binaries'
     Check (-not (Test-Path -LiteralPath $marker)) 'a reinstall does not inherit the uninstalled source'
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'reinstall preserves settings'
+    $env:Game_MODS_FOLDER = 'Mods/Binaries/'
+    Operation 'InstallMod' 'trailing' (Stage 'trailing' '1') 'Binaries'
+    Check (Test-Path (At 'Mods/Binaries/trailing/trailing.dll')) 'a trailing separator still selects the default folder'
+    $env:Game_MODS_FOLDER = (At 'Mods/Binaries') + [IO.Path]::DirectorySeparatorChar
+    New-Item -ItemType Directory -Force (At 'Client/Mods') | Out-Null
+    Set-Content -LiteralPath (At 'Client/Mods/trailing') 'unrelated file'
+    Operation 'UninstallMod' 'trailing'
+    Check (Test-Path -LiteralPath (At 'Client/Mods/trailing') -PathType Leaf) 'uninstall ignores a regular file with the same name as a client mod'
+    Check (-not (Test-Path (At 'Mods/Binaries/trailing'))) 'an absolute default folder with a trailing separator permits uninstall'
+    $env:Game_MODS_FOLDER = $null
+
     $before = $script:backups
     $script:ModIds = ';;'
     try { Refused { Operation 'UninstallMod' } 'an empty uninstall batch is refused' 'Select a mod' }
