@@ -160,11 +160,14 @@ static class ModChecks
             parsedIndex.History, DateTimeOffset.UtcNow) { Publisher = parsedIndex.Publisher, FromStaticSnapshot = true, IconHashes = parsedIndex.IconHashes };
         viewCache.SaveView(ModSource.Official, cachedView);
         var loadedView = viewCache.TryLoadView(ModSource.Official);
-        check(loadedView is { FromStaticSnapshot: true, Publisher.Official: true } && loadedView.TotalDownloads("zoom") == 42,
+        check(loadedView is { FromStaticSnapshot: true, LoadedFromDisk: true, Publisher.Official: true } && loadedView.TotalDownloads("zoom") == 42,
             "disk mod view cache round-trips verified repository snapshots");
         string corruptView = Directory.GetFiles(Path.Combine(fixture, "mod-cache"), "repo-*.json").Single();
-        File.WriteAllText(corruptView, $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{"repositoryId":1449354012,"ownerId":349515513,"source":null},"mods":[null],"history":{"zoom":null}}""");
-        check(viewCache.TryLoadView(ModSource.Official) is null, "corrupt disk mod view cache recovers cleanly without throwing");
+        File.WriteAllText(corruptView, $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{"repositoryId":1449354012,"ownerId":349515513,"source":{"owner":"LocalExile","name":"LocalExile-Mods","branch":"main"}},"mods":[null],"history":{}}""");
+        bool corruptModRejected = viewCache.TryLoadView(ModSource.Official) is null;
+        File.WriteAllText(corruptView, $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{"repositoryId":1449354012,"ownerId":349515513,"source":{"owner":"LocalExile","name":"LocalExile-Mods","branch":"main"}},"mods":[],"history":{"zoom":null}}""");
+        bool corruptHistoryRejected = viewCache.TryLoadView(ModSource.Official) is null;
+        check(corruptModRejected && corruptHistoryRejected, "corrupt disk mod view cache recovers cleanly without throwing");
 
         var apiCache = new GitHubApiCache(Path.Combine(fixture, "gh-cache"));
         apiCache.Write("https://api.github.com/repos/a/b", "\"v1\"", null, DateTimeOffset.UtcNow, "application/json", null, System.Text.Encoding.UTF8.GetBytes("{}"));

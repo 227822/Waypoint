@@ -144,17 +144,35 @@ public class CommunityCatalogueTests
         first["notes"] = maxNotes + "x";
         Assert.ThrowsAny<JsonException>(() => CommunityCatalogue.Parse(boundary.ToJsonString()));
 
-        using var notFoundClient = new HttpClient(new StubHandler(new(HttpStatusCode.NotFound)));
+        using var notFoundClient = new HttpClient(new StubHandler(_ => new(HttpStatusCode.NotFound)));
         Assert.Null(await CommunityCatalogue.FetchAsync(notFoundClient));
 
         string raw = Fixture("catalogue");
-        using var okClient = new HttpClient(new StubHandler(new(HttpStatusCode.OK) { Content = new StringContent(raw) }));
+        string? seenUrl = null;
+        using var okClient = new HttpClient(new StubHandler(req =>
+        {
+            seenUrl = req.RequestUri?.AbsoluteUri;
+            return new(HttpStatusCode.OK) { Content = new StringContent(raw) };
+        }));
         var fetched = await CommunityCatalogue.FetchAsync(okClient);
         Assert.NotNull(fetched);
-        Assert.Equal(42L, fetched!.Value.Catalogue.Mods[1].DownloadCount);
+        Assert.Equal(CommunityCatalogue.DefaultUrl, seenUrl);
+        Assert.Equal(raw, fetched!.Value.RawJson);
+        Assert.Equal(42L, fetched.Value.Catalogue.Mods[1].DownloadCount);
 
-        using var badClient = new HttpClient(new StubHandler(new(HttpStatusCode.OK) { Content = new StringContent("{bad") }));
+        using var badClient = new HttpClient(new StubHandler(_ => new(HttpStatusCode.OK) { Content = new StringContent("{bad") }));
         await Assert.ThrowsAnyAsync<JsonException>(() => CommunityCatalogue.FetchAsync(badClient));
+
+        using var errClient = new HttpClient(new StubHandler(_ => new(HttpStatusCode.ServiceUnavailable)));
+        await Assert.ThrowsAsync<HttpRequestException>(() => CommunityCatalogue.FetchAsync(errClient));
+
+        using var hugeClient = new HttpClient(new StubHandler(_ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            r.Content.Headers.ContentLength = CommunityCatalogue.MaxSnapshotBytes + 1;
+            return r;
+        }));
+        await Assert.ThrowsAsync<InvalidDataException>(() => CommunityCatalogue.FetchAsync(hugeClient));
 
         // VersionRow preview truncation must not split a UTF-16 surrogate pair at index 300.
         var emojiMod = parsedBoundary with { Notes = new string('a', 299) + "\U0001F525tail" };
@@ -163,9 +181,9 @@ public class CommunityCatalogueTests
         Assert.False(char.IsHighSurrogate(preview[^2]));
     }
 
-    sealed class StubHandler(HttpResponseMessage reply) : HttpMessageHandler
+    sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
-            Task.FromResult(reply);
+            Task.FromResult(reply(request));
     }
 }

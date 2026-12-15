@@ -4,6 +4,10 @@ using Waypoint;
 
 namespace Waypoint.Tests;
 
+[CollectionDefinition("GitHub HTTP", DisableParallelization = true)]
+public sealed class GitHubHttpCollection;
+
+[Collection("GitHub HTTP")]
 public sealed class GitHubHttpTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "waypoint-gh-http-" + Guid.NewGuid().ToString("N"));
@@ -88,6 +92,34 @@ public sealed class GitHubHttpTests : IDisposable
         tracker.Reset();
         Assert.False(tracker.IsBlocked(now));
 
+        // Cooldown expires cleanly once clock passes reset, and unauth cooldown does not block authenticated requests.
+        var authSwitchStub = new StubHandler(req =>
+        {
+            if (req.Headers.Authorization is null)
+            {
+                var r = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"message":"API rate limit exceeded"}""") };
+                r.Headers.Add("X-RateLimit-Remaining", "0");
+                r.Headers.Add("X-RateLimit-Reset", reset.ToUnixTimeSeconds().ToString());
+                return r;
+            }
+            var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+            ok.Headers.Add("X-RateLimit-Limit", "5000");
+            ok.Headers.Add("X-RateLimit-Remaining", "4999");
+            return ok;
+        });
+        string? currentToken = null;
+        var isoTracker = new GitHubRateLimit();
+        var clockNow = now;
+        using var isoClient = new HttpClient(new GitHubHttpHandler(authSwitchStub, () => currentToken, isoTracker, cache: null, clock: () => clockNow));
+        await Assert.ThrowsAsync<GitHubRateLimitException>(() => isoClient.GetAsync("https://api.github.com/repos/a/b"));
+        Assert.True(isoTracker.IsBlockedFor(authenticated: false, clockNow));
+        Assert.False(isoTracker.IsBlockedFor(authenticated: true, clockNow));
+
+        // Switching to a token bypasses the unauthenticated cooldown.
+        currentToken = "ghp_0123456789abcdef0123456789abcdef";
+        using (var authRes = await isoClient.GetAsync("https://api.github.com/repos/a/b"))
+            Assert.Equal(HttpStatusCode.OK, authRes.StatusCode);
+
         // A plain 403 with remaining > 0 and no rate-limit message is returned as a normal 403.
         var plainStub = new StubHandler(_ =>
         {
@@ -102,6 +134,16 @@ public sealed class GitHubHttpTests : IDisposable
         using var plainClient = new HttpClient(new GitHubHttpHandler(plainStub, () => null, new GitHubRateLimit(), cache: null, clock: () => now));
         using var plainResponse = await plainClient.GetAsync("https://api.github.com/repos/private/repo");
         Assert.Equal(HttpStatusCode.Forbidden, plainResponse.StatusCode);
+        Assert.Contains("Resource not accessible", await plainResponse.Content.ReadAsStringAsync());
+
+        // Direct authenticated 401 throws HttpRequestException(Unauthorized), while unauthenticated 401 returns normally.
+        var unauth401Stub = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
+        using var auth401Client = new HttpClient(new GitHubHttpHandler(unauth401Stub, () => "ghp_badtoken0123456789abcdef", new GitHubRateLimit(), cache: null, clock: () => now));
+        var ex401 = await Assert.ThrowsAsync<HttpRequestException>(() => auth401Client.GetAsync("https://api.github.com/repos/a/b"));
+        Assert.Equal(HttpStatusCode.Unauthorized, ex401.StatusCode);
+        using var anon401Client = new HttpClient(new GitHubHttpHandler(unauth401Stub, () => null, new GitHubRateLimit(), cache: null, clock: () => now));
+        using var anon401Res = await anon401Client.GetAsync("https://api.github.com/repos/a/b");
+        Assert.Equal(HttpStatusCode.Unauthorized, anon401Res.StatusCode);
     }
 
     [Fact]
@@ -152,7 +194,15 @@ public sealed class GitHubHttpTests : IDisposable
         }
         Assert.Equal(2, networkCalls);
 
-        // BypassCacheKey skips both the max-age fast path and conditional If-None-Match injection.
+        // Once the clock advances past CacheMaxAgeKey, the handler revalidates over the network and refreshes FetchedUtc on 304.
+        now = now.AddMinutes(11);
+        using var staleReq = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/a/b/releases?per_page=100");
+        staleReq.Options.Set(GitHubHttpHandler.CacheMaxAgeKey, TimeSpan.FromMinutes(10));
+        using (var revalidated = await client.SendAsync(staleReq))
+            Assert.Equal(HttpStatusCode.OK, revalidated.StatusCode);
+        Assert.Equal(3, networkCalls);
+
+        // BypassCacheKey skips max-age, conditional headers, AND disk cache writes.
         using var bypassReq = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/a/b/releases?per_page=100");
         bypassReq.Options.Set(GitHubHttpHandler.BypassCacheKey, true);
         using (var fourth = await client.SendAsync(bypassReq))
@@ -160,7 +210,30 @@ public sealed class GitHubHttpTests : IDisposable
             Assert.Equal(HttpStatusCode.OK, fourth.StatusCode);
             Assert.Empty(stub.Requests[^1].Headers.IfNoneMatch);
         }
-        Assert.Equal(3, networkCalls);
+        Assert.Equal(4, networkCalls);
+
+        // Passing cache: null genuinely disables caching without writing or reading disk.
+        var noCacheStub = new StubHandler(_ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"ok":true}""") };
+            r.Headers.ETag = new EntityTagHeaderValue("\"nc1\"");
+            return r;
+        });
+        using var noCacheClient = new HttpClient(new GitHubHttpHandler(noCacheStub, () => null, new GitHubRateLimit(), cache: null, clock: () => now));
+        using (var nc1 = await noCacheClient.GetAsync("https://api.github.com/repos/a/nocache")) Assert.Equal(HttpStatusCode.OK, nc1.StatusCode);
+        using (var nc2 = await noCacheClient.GetAsync("https://api.github.com/repos/a/nocache")) Assert.Equal(HttpStatusCode.OK, nc2.StatusCode);
+        Assert.Empty(noCacheStub.Requests[^1].Headers.IfNoneMatch);
+
+        // Authenticated private repo metadata is never persisted to disk cache.
+        var privStub = new StubHandler(_ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"id":9,"private":true}""") };
+            r.Headers.ETag = new EntityTagHeaderValue("\"priv\"");
+            return r;
+        });
+        using var privClient = new HttpClient(new GitHubHttpHandler(privStub, () => "ghp_0123456789abcdef0123456789abcdef", new GitHubRateLimit(), cache, () => now));
+        using (var pr = await privClient.GetAsync("https://api.github.com/repos/secret/repo")) Assert.Equal(HttpStatusCode.OK, pr.StatusCode);
+        Assert.Null(cache.TryRead("https://api.github.com/repos/secret/repo"));
 
         // Corrupting the cached .body on disk is detected via SHA-256 mismatch and heals on the next GET.
         string bodyFile = Directory.GetFiles(Path.Combine(_root, "etag-cache"), "*.body").Single();
@@ -178,7 +251,7 @@ public sealed class GitHubHttpTests : IDisposable
     [Fact]
     public async Task Secondary_429_without_remaining_header_preserves_quota_and_secondary_flag()
     {
-        var now = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);
+        var now = DateTimeOffset.FromUnixTimeSeconds(DateTimeOffset.UtcNow.ToUnixTimeSeconds());
         int step = 0;
         var stub = new StubHandler(_ =>
         {
@@ -213,6 +286,40 @@ public sealed class GitHubHttpTests : IDisposable
         var ex2 = await Assert.ThrowsAsync<GitHubRateLimitException>(() => client.GetAsync("https://api.github.com/repos/a/d"));
         Assert.True(ex2.Secondary);
         Assert.Equal(2, step);
+
+        // A /rate_limit check during an active secondary cooldown must NOT wipe the secondary cooldown.
+        var rlStub = new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent($$"""{"resources":{"core":{"limit":5000,"remaining":4990,"reset":{{now.AddMinutes(40).ToUnixTimeSeconds()}} } } }"""),
+        });
+        using var rlClient = new HttpClient(new GitHubHttpHandler(rlStub, () => "ghp_0123456789abcdef0123456789abcdef", tracker, cache: null, clock: () => now));
+        var rlCheck = await GitHubHttp.CheckRateLimitAsync(rlClient, authenticated: true, tracker);
+        Assert.True(rlCheck.Ok);
+        Assert.True(tracker.Current!.Secondary);
+        Assert.True(tracker.Current.IsBlocked(now));
+
+        // Secondary 403 without Retry-After uses short 60s backoff instead of the primary hourly X-RateLimit-Reset.
+        var secNoRetryStub = new StubHandler(_ =>
+        {
+            var r = new HttpResponseMessage(HttpStatusCode.Forbidden) { Content = new StringContent("""{"message":"You have exceeded a secondary rate limit."}""") };
+            r.Headers.Add("X-RateLimit-Limit", "5000");
+            r.Headers.Add("X-RateLimit-Remaining", "4980");
+            r.Headers.Add("X-RateLimit-Reset", now.AddMinutes(55).ToUnixTimeSeconds().ToString());
+            return r;
+        });
+        var secTracker = new GitHubRateLimit();
+        using var secClient = new HttpClient(new GitHubHttpHandler(secNoRetryStub, () => "ghp_0123456789abcdef0123456789abcdef", secTracker, cache: null, clock: () => now));
+        var secEx = await Assert.ThrowsAsync<GitHubRateLimitException>(() => secClient.GetAsync("https://api.github.com/repos/a/e"));
+        Assert.True(secEx.Secondary);
+        Assert.Equal(now.AddSeconds(60), secEx.ResetUtc);
+        Assert.Equal(now.AddMinutes(55), secTracker.Current!.ResetUtc);
+        Assert.Equal(4980, secTracker.Current.Remaining);
+
+        // Stale observations from before tracker.Reset() (auth generation change) are discarded.
+        long staleGen = secTracker.Generation;
+        secTracker.Reset();
+        secTracker.Record(60, 0, now.AddMinutes(30), now.AddMinutes(30), authenticated: false, now, secondary: false, generation: staleGen);
+        Assert.Null(secTracker.Current);
     }
 
     [Fact]
@@ -257,20 +364,74 @@ public sealed class GitHubHttpTests : IDisposable
             string sample = "github_pat_11AAABBBCCC0123456789_abcdefghijklmnopqrstuvwxyz";
             GitHubTokenStore.Save("Bearer " + sample);
             Assert.True(GitHubTokenStore.HasSavedToken);
+            Assert.True(GitHubTokenStore.HasTokenFile);
             Assert.Equal(sample, GitHubTokenStore.ReadSaved());
 
-            string redacted = DiagnosticReport.Redact($"failed with {sample} and ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789");
+            // On Windows, verify on-disk DPAPI encryption (never plaintext or PLAIN1:) and rejection of PLAIN1: files.
+            string onDisk = File.ReadAllText(path);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.StartsWith("DPAPI1:", onDisk);
+                Assert.DoesNotContain(sample, onDisk);
+                Assert.DoesNotContain(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(sample)), onDisk);
+            }
+
+            string redacted = DiagnosticReport.Redact($"failed with {sample} and ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 WAYPOINT_GITHUB_TOKEN=custom_opaque_value_12345");
             Assert.DoesNotContain(sample, redacted);
             Assert.DoesNotContain("ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", redacted);
+            Assert.DoesNotContain("custom_opaque_value_12345", redacted);
+
+            if (OperatingSystem.IsWindows())
+            {
+                File.WriteAllText(path, "PLAIN1:" + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(sample)));
+                Assert.Null(GitHubTokenStore.ReadSaved());
+                Assert.False(GitHubTokenStore.HasSavedToken);
+                Assert.True(GitHubTokenStore.HasTokenFile);
+            }
 
             GitHubTokenStore.Clear();
             Assert.False(GitHubTokenStore.HasSavedToken);
+            Assert.False(GitHubTokenStore.HasTokenFile);
             Assert.Null(GitHubTokenStore.ReadSaved());
         }
         finally
         {
             GitHubTokenStore.PathOverride = previousOverride;
         }
+    }
+
+    [Fact]
+    public void Environment_token_capture_strips_process_env_and_release_parsers_guard_drafts_and_urls()
+    {
+        string? prevEnv = Environment.GetEnvironmentVariable(GitHubTokenStore.EnvironmentVariableName);
+        try
+        {
+            GitHubTokenStore.ResetEnvironmentCaptureForTests();
+            Environment.SetEnvironmentVariable(GitHubTokenStore.EnvironmentVariableName, "ghp_envtoken0123456789abcdefghij");
+            GitHubTokenStore.CaptureEnvironmentToken();
+            Assert.Null(Environment.GetEnvironmentVariable(GitHubTokenStore.EnvironmentVariableName));
+            Assert.Equal("ghp_envtoken0123456789abcdefghij", GitHubTokenStore.ReadEnvironment());
+        }
+        finally
+        {
+            GitHubTokenStore.ResetEnvironmentCaptureForTests();
+            Environment.SetEnvironmentVariable(GitHubTokenStore.EnvironmentVariableName, prevEnv);
+        }
+
+        // Maintainer PATs can see draft LocalExile releases with published_at: null; parser must skip them cleanly.
+        var releases = LocalExileReleases.ParseReleases("""
+            [
+              {"tag_name":"v0.9.0-beta","draft":true,"published_at":null,"assets":[]},
+              {"tag_name":"v0.8.0-beta","draft":false,"published_at":"2026-12-10T10:00:00Z","assets":[]}
+            ]
+            """);
+        Assert.Equal("v0.8.0-beta", Assert.Single(releases).Tag);
+
+        // Self-update download URLs must belong to LocalExile/Waypoint on github.com.
+        Assert.True(Updates.IsTrustedDownloadUrl("https://github.com/LocalExile/Waypoint/releases/download/v1.0.0/Waypoint.exe"));
+        Assert.False(Updates.IsTrustedDownloadUrl("https://evil.example/LocalExile/Waypoint/releases/download/v1.0.0/Waypoint.exe"));
+        Assert.False(Updates.IsTrustedDownloadUrl("https://github.com/other/Waypoint/releases/download/v1.0.0/Waypoint.exe"));
+        Assert.False(Updates.IsTrustedDownloadUrl("http://github.com/LocalExile/Waypoint/releases/download/v1.0.0/Waypoint.exe"));
     }
 
     public void Dispose()
