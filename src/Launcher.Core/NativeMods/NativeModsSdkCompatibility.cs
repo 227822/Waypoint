@@ -105,10 +105,11 @@ public static class NativeModsSdkCompatibility
     /// (from <c>.nativemods-ledger.json</c>, <c>Client/Mods/*/mod.json</c>, and <c>Mods/Binaries/*/mod.json</c>),
     /// optionally merged with an <paramref name="incomingMod"/> being installed, updated, or enabled.
     /// </summary>
-    public static IReadOnlyList<ModSdkRequirement> CollectEnabledRequirements(string root, ModSdkRequirement? incomingMod = null)
+    public static IReadOnlyList<ModSdkRequirement> CollectEnabledRequirements(string root, ModSdkRequirement? incomingMod = null, string? modFolder = null)
     {
         var requirements = new Dictionary<string, ModSdkRequirement>(StringComparer.OrdinalIgnoreCase);
-        var choices = ModCatalog.ReadChoices(Path.Combine(root, "Mods", "Binaries"));
+        string serverModsRoot = modFolder ?? Path.Combine(root, "Mods", "Binaries");
+        var choices = ModCatalog.ReadChoices(serverModsRoot);
 
         // 1. Live client mod manifests under Client/Mods/<id>/mod.json
         string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
@@ -128,8 +129,7 @@ public static class NativeModsSdkCompatibility
                 nc.Required);
         }
 
-        // 3. Enabled dual-side mods in Mods/Binaries/<id>/mod.json not yet deployed to Client/Mods/
-        string serverModsRoot = Path.Combine(root, "Mods", "Binaries");
+        // 3. Enabled dual-side mods in the active mod folder not yet deployed to Client/Mods/
         CollectFromModDirectories(serverModsRoot, choices, requirements);
 
         // 4. Incoming mod (install / update / enable) overrides any older installed requirement for the same ID
@@ -203,9 +203,10 @@ public static class NativeModsSdkCompatibility
         Func<CancellationToken, Task<IReadOnlyList<NativeModsReleaseInfo>>>? listReleases = null,
         Func<NativeModsReleaseInfo, Action<long, long>?, CancellationToken, Task<StagedExtenderBundle>>? downloadAndStage = null,
         IDat64Source? dat64Source = null,
-        CancellationToken stop = default)
+        CancellationToken stop = default,
+        string? modFolder = null)
     {
-        var requirements = CollectEnabledRequirements(root, incomingMod);
+        var requirements = CollectEnabledRequirements(root, incomingMod, modFolder);
         bool installedOnDisk = NativeModsExtender.IsInstalledOnDisk(root);
         string? rawInstalled = installedOnDisk ? WaypointExtenderManager.ReadState(root)?.ExtenderVersion : null;
 
@@ -362,9 +363,9 @@ public static class NativeModsSdkCompatibility
             bool cacheRebuilt = false;
             try
             {
-                if (!NativeModsClientStore.IsMergedCacheCurrent(root))
+                if (!NativeModsClientStore.IsMergedCacheCurrent(root, modFolder))
                 {
-                    var cache = NativeModsClientStore.RebuildMergedCacheForEnabledMods(root, dat64Source);
+                    var cache = NativeModsClientStore.RebuildMergedCacheForEnabledMods(root, dat64Source, modFolder);
                     cacheRebuilt = cache.Rebuilt;
                     if (cache.Rebuilt)
                         log?.Invoke($"[nativemods] rebuilt Client/Mods/.merged-cache ({cache.MergedTables.Count} tables, digest {cache.Digest}).");

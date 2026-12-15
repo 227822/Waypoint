@@ -604,7 +604,7 @@ sealed class ModBrowser(Shared shared)
         if (mod.HasNativeClient)
         {
             string root = Environment.CurrentDirectory;
-            var cache = await Task.Run(() => NativeModsClientStore.OnModEnabledChanged(root, mod.Id, enabled));
+            var cache = await Task.Run(() => NativeModsClientStore.OnModEnabledChanged(root, mod.Id, enabled, modFolder: environment.Folder));
             if (cache is { Rebuilt: true })
                 shared.Logs.Write($"[nativemods] rebuilt .merged-cache ({cache.MergedTables.Count} tables, digest {cache.Digest}).", Severity.Info);
             else if (!string.IsNullOrWhiteSpace(cache?.Diagnostic))
@@ -628,9 +628,10 @@ sealed class ModBrowser(Shared shared)
             if (result?.Ok == true)
             {
                 string root = Environment.CurrentDirectory;
+                string? modFolder = shared.Workspace.Latest?.ModEnvironment?.Folder;
                 await RunExclusiveWaitingAsync(L.Text("Update LECE cache"), async () =>
                 {
-                    var cache = await Task.Run(() => NativeModsClientStore.OnModUninstalled(root, mod.Id));
+                    var cache = await Task.Run(() => NativeModsClientStore.OnModUninstalled(root, mod.Id, modFolder: modFolder));
                     if (cache is { Rebuilt: true })
                         shared.Logs.Write($"[nativemods] rebuilt .merged-cache after uninstall ({cache.MergedTables.Count} tables).", Severity.Info);
                     else if (!string.IsNullOrWhiteSpace(cache?.Diagnostic))
@@ -1262,7 +1263,7 @@ sealed class ModBrowser(Shared shared)
                     try
                     {
                         CheckoutIgnores.Ensure(state.Root);
-                        var cache = await Task.Run(() => NativeModsClientStore.RebuildMergedCacheForEnabledMods(state.Root));
+                        var cache = await Task.Run(() => NativeModsClientStore.RebuildMergedCacheForEnabledMods(state.Root, modFolder: environment.Folder));
                         if (cache.Diagnostic is { Length: > 0 } diagnostic) shared.Logs.Write(diagnostic, Severity.Warning);
                     }
                     catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)

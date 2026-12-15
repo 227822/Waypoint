@@ -404,6 +404,16 @@ static class NativeModsChecks
             && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: false, Diagnostic: null },
             "The cache rebuilds after the failure, and an unchanged cache is not rebuilt again");
 
+        // Custom Game_MODS_FOLDER disabled choice overrides default Mods/Binaries (garden on) across sync, cache rebuild and SDK checks.
+        check(NativeModsClientStore.SyncClientHalves(checkout, customMods).Count == 0 && !ClientHalfOn()
+            && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout, modFolder: customMods) is { Removed: true }
+            && NativeModsClientStore.IsMergedCacheCurrent(checkout, customMods)
+            && NativeModsSdkCompatibility.CollectEnabledRequirements(checkout, modFolder: customMods).Count == 0,
+            "Custom mod folder disabled choice survives SyncClientHalves, .merged-cache rebuild and SDK requirement collection even when default Mods/Binaries enables the mod");
+        check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && ClientHalfOn()
+            && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: true },
+            "Default mod folder re-enables the client half and rebuilds .merged-cache when selected again");
+
         // ModCatalog reads nativeClient metadata and RestartToApply
         var snap = new RuntimeSnapshot(checkout, "test", "", "", "", "", [], [], [],
             ModEnvironment: new(true, Path.Combine(checkout, "Mods", "Binaries"), true));
