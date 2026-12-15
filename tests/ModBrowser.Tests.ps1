@@ -12,7 +12,7 @@ $env:Game_MODS_FOLDER = $null
 # Use the production guards without running RuntimeBridge's startup or process inspection.
 $tokens = $null; $parseErrors = $null
 $ast = [Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot '../scripts/RuntimeBridge.ps1'), [ref]$tokens, [ref]$parseErrors)
-foreach ($name in 'Require','Assert-Physical') {
+foreach ($name in 'Require','Assert-Physical','Same-Path') {
     $function = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
     . ([scriptblock]::Create($function.Extent.Text))
 }
@@ -20,7 +20,6 @@ function Join-Relative([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $p
 function At([string]$path) { Join-Path $script:root $path }
 function Get-WaypointData { Join-Path $fixture 'waypoint data' }
 function Get-SourceSelectionPath { Join-Path $fixture 'history/selection.json' }
-function Same-Path($a, $b) { [IO.Path]::GetFullPath($a) -ceq [IO.Path]::GetFullPath($b) }
 function Backup-Saves($snapshot) { if ($script:failBackup) { throw 'fixture backup failed' }; $script:backups++ }
 function Set-Stage($name, $detail) { }
 function Check($condition, $message) {
@@ -57,6 +56,10 @@ try {
     Refused { Get-StagedModPath 'relative/alpha' } 'relative staging paths are rejected'
     if ([IO.Path]::DirectorySeparatorChar -eq '/') {
         Check (-not (Test-ModChildPath ($downloads.ToUpperInvariant() + '/alpha') $downloads)) 'Linux containment is case-sensitive'
+        Check (-not (Same-Path (At 'Mods/Binaries') (At 'Mods/binaries'))) 'Linux Same-Path distinguishes mod folder casing'
+        Check (Same-Path ((At 'Mods/Binaries') + '/') (At 'Mods/Binaries')) 'Linux Same-Path normalizes trailing slashes'
+    } else {
+        Check (Same-Path (At 'Mods/Binaries') (At 'Mods/binaries')) 'Windows Same-Path ignores casing'
     }
     $link = Join-Path $downloads 'redirect'
     $kind = if ([IO.Path]::DirectorySeparatorChar -eq '/') { 'SymbolicLink' } else { 'Junction' }

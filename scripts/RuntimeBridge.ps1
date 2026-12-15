@@ -56,7 +56,12 @@ function Set-Stage([string]$stage, [string]$detail = '') {
 }
 function Same-Path([string]$a, [string]$b) {
     if (-not $a -or -not $b) { return $false }
-    try { return [IO.Path]::GetFullPath($a).TrimEnd('\') -ieq [IO.Path]::GetFullPath($b).TrimEnd('\') } catch { return $false }
+    try {
+        $na = [IO.Path]::GetFullPath($a).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        $nb = [IO.Path]::GetFullPath($b).TrimEnd([IO.Path]::DirectorySeparatorChar, [IO.Path]::AltDirectorySeparatorChar)
+        if ([IO.Path]::DirectorySeparatorChar -eq '/') { return $na -ceq $nb }
+        return $na -ieq $nb
+    } catch { return $false }
 }
 function Import-RuntimeProfile {
     $script:profile = 'Upstream live.ps1'
