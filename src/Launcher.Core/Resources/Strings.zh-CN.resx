@@ -10923,6 +10923,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>立即断开采集器。该选项启用期间，下次“开始游戏”时会重新开始采集。</value>
   </data>
+  <data name="Text_d4a9af8b6322" xml:space="preserve">
+    <value>已略去 {0} 个灌注辅助：LocalExile 启动过一次后，此存档才能保存它们。请启动后再停止，然后重新导入。</value>
+  </data>
   <data name="Text_d4ab13158e64" xml:space="preserve">
     <value>地图佣兵等级跟随玩家等级</value>
   </data>

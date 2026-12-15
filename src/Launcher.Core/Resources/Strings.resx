@@ -10923,6 +10923,9 @@ Client: {2}</value>
   <data name="Text_d4a64eb66e6c" xml:space="preserve">
     <value>Detach the recorder now. Capture starts again with the next Play while the option is enabled.</value>
   </data>
+  <data name="Text_d4a9af8b6322" xml:space="preserve">
+    <value>{0} imbued support(s) were left out: this save can't hold them until LocalExile has started once. Start it, stop it, then import again.</value>
+  </data>
   <data name="Text_d4ab13158e64" xml:space="preserve">
     <value>Scale map mercenaries to player level</value>
   </data>
