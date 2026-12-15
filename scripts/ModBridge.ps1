@@ -9,6 +9,12 @@ function Get-ModFolder {
     if ($env:Game_MODS_FOLDER) { return [IO.Path]::GetFullPath((Join-Relative $env:Game_MODS_FOLDER)) }
     return At 'Mods/Binaries'
 }
+function Assert-ModFolderSafe {
+    $folder = Get-ModFolder
+    $source = At 'Mods/Source'
+    $binaries = At 'Mods/Binaries'
+    Require (-not (Same-Path $folder $source) -and -not (Test-ModChildPath $folder $source) -and -not (Test-ModChildPath $source $folder) -and -not (Test-ModChildPath $folder $binaries)) 'The selected mod folder overlaps the default Mods/Source or Mods/Binaries tree. Choose a separate mod folder.'
+}
 function Get-ModCachePath { return (Get-SourceSelectionPath) + '.mods.json' }
 function Get-ModFileHash([string]$path) {
     # The desktop's Windows PowerShell child may not inherit a usable Get-FileHash module search path.
@@ -523,6 +529,7 @@ function Install-StagedMod($snapshot) {
     $stageds = @(if ($ModIds) { $ModStageds -split ';' } else { $ModStaged })
     $targets = @(if ($ModIds) { $ModTargets -split ';' } else { $ModTarget })
     Require ($ids.Count -eq $stageds.Count -and $ids.Count -eq $targets.Count) 'Each mod to install needs its prepared folder and target.'
+    Assert-ModFolderSafe
     $mods = @(for ($i = 0; $i -lt $ids.Count; $i++) {
         $id = $ids[$i]; $target = $targets[$i]
         Assert-ModId $id
@@ -589,6 +596,7 @@ function Uninstall-Mod($snapshot) {
     # -ModIds (';'-separated) uninstalls several with one backup; every one is checked before any moves.
     $ids = @(if ($ModIds) { $ModIds -split ';' | Where-Object { $_ } } else { $ModId })
     Require ($ids.Count -gt 0) 'Select a mod with a supported ID.'
+    Assert-ModFolderSafe
     $mods = @(foreach ($id in $ids) {
         Assert-ModId $id
         $binary = Join-Path (Get-ModFolder) $id

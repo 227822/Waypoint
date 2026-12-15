@@ -222,9 +222,18 @@ try {
     Set-Content -LiteralPath (At 'Mods/Binaries/custom/custom.dll') 'default build'
     Set-Content -LiteralPath (At 'Mods/Binaries/custom/mod.json') '{"id":"custom"}'
     Record-ModBuild $project
-    $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
-    New-Item -ItemType Directory -Force (At 'Mods/Source/custom') | Out-Null
     [IO.File]::WriteAllText((At 'Mods/Source/custom/mod.json'), '{"id":"custom","version":"1"}')
+    foreach ($overlap in @('Mods/Source', 'Mods/Source/custom', 'Mods', 'Mods/Binaries/nested')) {
+        $env:Game_MODS_FOLDER = $overlap
+        $before = $script:backups
+        $overlapStage = Stage 'custom' '1'
+        Refused { Operation 'InstallMod' 'custom' $overlapStage 'Binaries' } "overlapping custom folder $overlap is refused on install" 'overlaps the default'
+        Refused { Operation 'UninstallMod' 'custom' } "overlapping custom folder $overlap is refused on uninstall" 'overlaps the default'
+        Check ($script:backups -eq $before) "overlapping custom folder $overlap stops before backup"
+        Remove-Item -LiteralPath (Split-Path $overlapStage) -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    Check ((Test-Path -LiteralPath $project) -and (Test-Path -LiteralPath (At 'Mods/Binaries/custom/custom.dll')) -and @(Read-ManagedMods | Where-Object Id -eq 'custom').Count -eq 1) 'refused overlapping folder keeps default project, DLL and build record'
+    $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
     Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
     Check (@(Read-ManagedMods | Where-Object Id -eq 'custom').Count -eq 1) 'custom install keeps the default build record'
     Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'installing into a custom binaries folder preserves Mods/Source/<id>'

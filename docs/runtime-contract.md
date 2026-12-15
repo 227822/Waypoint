@@ -293,7 +293,8 @@ BuildMod or live.ps1 builds it; refused on release installs). Under the mutex an
 `Mods/Source/<id>` when installing a binary, is moved to `Mods/.replaced/<stamp>/` and its managed-registry entry
 dropped. UninstallMod moves `Mods/Binaries/<id>` (and `Mods/Source/<id>` in a checkout) the same way, drops the
 registry entry and the mod's line of `mod-state.txt`. With a custom mod folder, both operations preserve the
-default build record, source and binaries. Server files move to `.replaced/<stamp>/` in the custom folder.
+default build record, source and binaries; custom folders overlapping `Mods/Source` or nested inside `Mods/Binaries`
+are refused before backup. Server files move to `.replaced/<stamp>/` in the custom folder.
 UninstallMod rejects an empty selection before backup. A batch passes `-ModIds a;b` (all checked first, one backup):
 InstallMod adds `-ModStageds` and `-ModTargets` in the same order, and BuildMod's `-ModProjects a;b` builds several in one
 parallel MSBuild run over a temporary traversal project. SaveModSettings atomically writes `data/mods/<id>.json` from
