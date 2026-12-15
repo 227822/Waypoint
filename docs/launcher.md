@@ -1163,6 +1163,11 @@ or Accounts: it blocks only a start, and the message names it. **Update** and
 **Update all** appear when a repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
 Build all mods, Check live status (Python with Frida), Gateway log, the operation log, and the backup choice.
 
+The community catalogue v1 reader in Launcher.Core is offline only. Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
+and [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
+Run the Archives fixture comparison when updating either file. The feed carries release IDs and digests, never install instructions.
+The reader keeps publishers separate by repository ID and mod ID. It does not change Browse or update selection.
+
 **Browse** reads a repository's `mods.json` index (the official one is `LocalExile/LocalExile-Mods`; others are added
 from its ⋮ menu by URL and get a trust warning) and its GitHub releases. **Install** and **Update** prefer a release asset
 `<id>-<version>.zip` from the tag `<id>-v<version>`, checked against its SHA-256; a mod without a release is
