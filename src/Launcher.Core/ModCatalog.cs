@@ -17,6 +17,7 @@ public sealed record ModEntry(string Id, string Version, string Kind, string[] D
     string Detail, string Folder, string Project, string Fingerprint, string Name = "", string Description = "", string Author = "",
     bool IsScript = false, IReadOnlyList<string>? ClientVersions = null)
 {
+    public string? AssemblyFile { get; init; }
     public string? SourceStamp { get; init; }
     public string? InstallStamp { get; init; }
     public ModOrigin? Origin { get; init; }
@@ -248,6 +249,7 @@ public static class ModCatalog
                         manifest.Name, manifest.Description, manifest.Author, script, manifest.ClientVersions)
                     {
                         Listed = manifest.Listed,
+                        AssemblyFile = manifest.Assembly,
                         Leagues = LeaguesIn(folder),
                         RestartToApply = RestartToApply(folder),
                         NativeClient = manifest.NativeClient,

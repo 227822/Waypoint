@@ -166,7 +166,7 @@ public static class NativeModsClientStore
         return serverFolder;
     }
 
-    public sealed record ClientSnapshot(string Ledger, string Enabled);
+    public sealed record ClientSnapshot(string Ledger, string Enabled, bool Present);
 
     // Build the client payload and both metadata files off-line. ModBridge installs these
     // together with the server directory, provided the shared ledger still matches.
@@ -186,7 +186,8 @@ public static class NativeModsClientStore
             using var stream = File.OpenRead(dest);
             return Convert.ToHexStringLower(SHA256.HashData(stream));
         }
-        var snapshot = new ClientSnapshot(Copy(WaypointModInstaller.GetLedgerPath(root)), Copy(GetClientModStatePath(root)));
+        var snapshot = new ClientSnapshot(Copy(WaypointModInstaller.GetLedgerPath(root)), Copy(GetClientModStatePath(root)),
+            Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), id)));
         if (package is null)
         {
             OnModUninstalled(shadow, id);

@@ -281,6 +281,9 @@ function Restore-PendingMods {
     foreach ($slot in $slots) {
         Require ($slot.New -is [bool]) 'Invalid mod recovery slot.'
         $null = Get-ModSlot $slot.Kind $slot.Id
+        $storage = Get-ModArchive $journal.Stamp $slot.Kind
+        Assert-Physical $storage
+        Require (Test-Path -LiteralPath $storage -PathType Container) 'Reconnect the original mod archive before retrying recovery.'
     }
     [array]::Reverse($slots)
     foreach ($slot in $slots) {
@@ -314,8 +317,12 @@ function Commit-ModChanges($changes, $ids) {
     Assert-Physical $file
     [IO.Directory]::CreateDirectory($archive) | Out-Null
     foreach ($change in $changes) {
+        # Even a removal-only slot needs a reachable archive when recovery begins.
+        $storage = Get-ModArchive $stamp $change.Kind
+        Assert-Physical $storage
+        [IO.Directory]::CreateDirectory($storage) | Out-Null
         if (-not $change.New) { continue }
-        $next = Join-Path (Get-ModArchive $stamp $change.Kind) ".next/$($change.Kind)/$($change.Id)"
+        $next = Join-Path $storage ".next/$($change.Kind)/$($change.Id)"
         Assert-Physical $next
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($next)) | Out-Null
         if ($change.From) { Copy-Item -LiteralPath $change.From -Destination $next -Recurse -Force -ErrorAction Stop }
@@ -349,9 +356,33 @@ function Commit-ModChanges($changes, $ids) {
 function Get-ModServerKey {
     $path = [IO.Path]::GetFullPath($script:root).TrimEnd([IO.Path]::DirectorySeparatorChar)
     if ([IO.Path]::DirectorySeparatorChar -ne '/') { $path = $path.ToUpperInvariant() }
+    return Get-ModTextHash $path
+}
+function Get-ModTextHash([string]$text) {
     $sha = [Security.Cryptography.SHA256]::Create()
-    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($path))).Replace('-','').ToLowerInvariant() }
+    try { return [BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($text))).Replace('-','').ToLowerInvariant() }
     finally { $sha.Dispose() }
+}
+# Match ModCatalog's runtime fingerprint. A legacy script can have neither a manifest nor a marker.
+function Get-ModPayloadHash([string]$folder, [string]$assembly) {
+    Require ($assembly -imatch '^[^/\\:]+[.]dll\z') 'Invalid mod assembly.'
+    $dll = Join-Path $folder $assembly
+    if ([IO.File]::Exists($dll)) { return Get-ModFileHash $dll }
+    $files = [Collections.Generic.List[string]]::new()
+    foreach ($dir in $folder,(Join-Path $folder 'Server')) {
+        if (-not [IO.Directory]::Exists($dir)) { continue }
+        Assert-Physical $dir
+        foreach ($file in [IO.Directory]::EnumerateFiles($dir, '*.cs')) {
+            Require ($files.Count -lt 256) 'Too many scripts to verify the installed mod.'
+            $files.Add($file)
+        }
+    }
+    if (-not $files.Count) { return '' }
+    $files.Sort([StringComparer]::Ordinal)
+    $lines = foreach ($file in $files) {
+        $file.Substring($folder.Length + 1).Replace('\','/') + '|' + (Get-ModFileHash $file)
+    }
+    return Get-ModTextHash ($lines -join [char]10)
 }
 function Read-ModOrigin([string]$key, [string]$id, [string]$target) {
     Require ($key -cmatch '^[a-f0-9]{64}\z') 'Invalid origin marker.'
@@ -389,6 +420,10 @@ function Get-InstallChanges($mod) {
         Require ((Get-Item -LiteralPath $plan).Length -lt 16384) 'Invalid installation plan.'
         $request = [IO.File]::ReadAllText($plan) | ConvertFrom-Json
         Require ($request.Id -ceq $id -and $request.Binary -ceq $binary -and $request.Source -ceq $source) 'The installed mod changed. Refresh and try again.'
+        if ($request.Assembly) {
+            $actual = Get-ModPayloadHash (Get-ModSlot 'Binaries' $id) $request.Assembly
+            Require ($actual -ceq $request.Fingerprint) 'The installed mod changed. Refresh and try again.'
+        }
         $key = $request.Key
         $receipt = Read-ModOrigin $key $id $request.Target
         if ($mod.Target -eq 'Origin') {
@@ -406,6 +441,7 @@ function Get-InstallChanges($mod) {
     }
     Require (-not (Test-Path -LiteralPath (Join-Path $mod.Staged '.waypoint-origin'))) 'A package cannot supply its own origin.'
     if ($client) {
+        Require ((Test-Path -LiteralPath (Get-ModSlot 'Client' $id)) -eq $client.Present) 'The installed client mod changed. Refresh and try again.'
         $clientWork = Join-Path $work 'native/Client/Mods'
         foreach ($kind in 'Ledger','Enabled') {
             $path = Get-ModSlot $kind $id

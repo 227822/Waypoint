@@ -312,14 +312,16 @@ to the original download. Missing, foreign or invalid records confer no trust. A
 Source receipts live with the project. Build is a separate operation and does not grant or change trust.
 
 Core writes an inert receipt and a sibling install.json outside the package. InstallMod verifies the receipt and
-rechecks both slot stamps under the mutation mutex. Bare staging cannot replace an occupied slot. Target Origin
+rechecks both slot stamps and the installed DLL or script fingerprint under the mutation mutex. A stale client
+ledger entry alone does not block a reinstall. Its removal or replacement is staged alongside the new package.
+Bare staging cannot replace an occupied slot. Target Origin
 changes the marker alone after confirmation. The adapter prepares all replacements before renaming directories,
 including dual-side payloads and ledger files. Its Mods/.waypoint-pending journal stays until the batch commits.
 On failure or the next adapter inspection it moves incomplete replacements aside and restores the old copies.
 A custom Game_MODS_FOLDER keeps its binary .replaced archive on the same volume inside that folder.
 A different profile sharing that server must confirm the source again if it has no matching receipt. Moving a
 server or losing the data folder has the same effect. If recovery cannot verify the journal, restore the original
-mods folder setting and retry. If the file is damaged, stop the server, preserve the journal, both package folders
+mods folder setting, reconnect any missing archive volume and retry. If the file is damaged, stop the server, preserve the journal, both package folders
 and .replaced, and compare live files with the archived copies before intervening. Keep the complete directory including the marker when recovering a package
 from Mods/.replaced. Old receipts alone cannot authorize a reinstall. RestoreModChoices only restores choices,
 never packages or publisher trust. Derived client caches are refreshed separately after commit.

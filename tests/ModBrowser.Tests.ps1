@@ -78,6 +78,12 @@ try {
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'refused settings preserve the previous values'
     New-Item -ItemType Directory -Force (At 'Mods/Source/alpha') | Out-Null
     Set-Content -LiteralPath (At 'Mods/Source/alpha/owner.cs') 'owner source'
+    $scripts = At 'Mods/Binaries/loose'
+    [IO.Directory]::CreateDirectory($scripts) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $scripts 'test.cs'), '// first')
+    $firstHash = Get-ModPayloadHash $scripts 'loose.dll'
+    [IO.File]::WriteAllText((Join-Path $scripts 'test.cs'), '// replaced')
+    Check ($firstHash -cne (Get-ModPayloadHash $scripts 'loose.dll')) 'script-only replacements invalidate a legacy confirmation'
     $update = Stage 'alpha' '2'
     Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a bare adapter call cannot overwrite an occupied slot'
     function Prepare-Update($path, $choose = $false, $owner = 123) {
@@ -90,7 +96,7 @@ try {
         [IO.File]::WriteAllText($record, ($origin | ConvertTo-Json -Depth 5))
         $key = Get-ModFileHash $record
         Move-Item -LiteralPath $record -Destination "$($record.Substring(0,$record.Length-4))$key.json" -Force
-        $plan = @{ Id='alpha'; Target=$target; Key=$key; Package=(Get-ModStamp $path); Binary=(Get-ModStamp (At 'Mods/Binaries/alpha')); Source=(Get-ModStamp (At 'Mods/Source/alpha')); Client=$null }
+        $plan = @{ Id='alpha'; Target=$target; Key=$key; Package=(Get-ModStamp $path); Assembly='alpha.dll'; Fingerprint=(Get-ModPayloadHash (At 'Mods/Binaries/alpha') 'alpha.dll'); Binary=(Get-ModStamp (At 'Mods/Binaries/alpha')); Source=(Get-ModStamp (At 'Mods/Source/alpha')); Client=$null }
         [IO.File]::WriteAllText((Join-Path (Split-Path $path) 'install.json'), ($plan | ConvertTo-Json))
     }
     Prepare-Update $update
@@ -113,6 +119,10 @@ try {
     Check ($saved -cmatch '^[0-9a-f]{64}$') 'the package and origin marker are activated together'
     $stale = Stage 'alpha' '3'
     Prepare-Update $stale
+    $dll = At 'Mods/Binaries/alpha/alpha.dll'
+    [IO.File]::WriteAllText($dll, 'changed payload')
+    Refused { Operation 'InstallMod' 'alpha' $stale 'Binaries' } 'a queued update cannot overwrite a DLL changed under the same manifest'
+    [IO.File]::WriteAllText($dll, 'inert fixture 2')
     [IO.File]::WriteAllText($marker, 'changed')
     Refused { Operation 'InstallMod' 'alpha' $stale 'Binaries' } 'a queued update cannot replace a newly chosen publisher'
     [IO.File]::WriteAllText($marker, $saved)
@@ -177,6 +187,16 @@ try {
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'reinstall preserves settings'
     $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
     Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
+    $stamp = [guid]::NewGuid().ToString('N')
+    $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@(@{ Kind='Binaries'; Id='custom'; New=$true }) }
+    [IO.Directory]::CreateDirectory((At "Mods/.replaced/$stamp")) | Out-Null
+    [IO.File]::WriteAllText($pending, ($journal | ConvertTo-Json -Depth 5))
+    Refused { Restore-PendingMods } 'recovery waits for a missing custom archive'
+    Check ((Test-Path $pending) -and (Test-Path (Get-ModSlot 'Binaries' 'custom'))) 'recovery cannot retire live files when a volume is missing'
+    $next = Join-Path (Get-ModArchive $stamp 'Binaries') '.next/Binaries/custom'
+    [IO.Directory]::CreateDirectory($next) | Out-Null
+    Restore-PendingMods
+    Check (-not (Test-Path $pending)) 'recovery resumes when the archive returns'
     Operation 'UninstallMod' 'custom'
     Check (@(Get-ChildItem -LiteralPath (Join-Path $env:Game_MODS_FOLDER '.replaced') -Recurse -Filter custom.dll).Count -eq 1) 'a custom binaries folder uses its own volume for recovery'
     $env:Game_MODS_FOLDER = $null

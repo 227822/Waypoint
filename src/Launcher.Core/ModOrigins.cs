@@ -155,7 +155,9 @@ public static class ModOrigins
         if (!ValidSlot(next.Id) || next.Server != ServerKey(root) || !ModCatalog.Physical(binary) || !ModCatalog.Physical(source))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
         string b = Stamp(binary), s = Stamp(source);
-        if (installed is null && (b != "absent" || s != "absent" || client is not null && NativeMods.NativeModsClientStore.HasClientHalf(root, next.Id)))
+        // A leftover ledger row after an interrupted uninstall is retired by PrepareClientChanges.
+        // Only an actual client package occupies the slot.
+        if (installed is null && (b != "absent" || s != "absent" || client?.Present == true))
             throw new InvalidDataException(next.Kind == "folder"
                 ? L.Text("Uninstall {0} before installing another copy from a folder. Your settings will be kept.", next.Id)
                 : L.Text("Another publisher or branch already uses this mod ID."));
@@ -173,6 +175,7 @@ public static class ModOrigins
             next.Target != (installed.Project.Length == 0 ? "Binaries" : "Source")))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
         var plan = new { next.Id, next.Target, Binary = b, Source = s, Package = choose ? null : Stamp(staged),
+            Assembly = installed?.AssemblyFile, Fingerprint = installed?.Fingerprint,
             Key = Prepare(data, next), Client = client };
         File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(staged)!, "install.json"), JsonSerializer.SerializeToUtf8Bytes(plan));
     }

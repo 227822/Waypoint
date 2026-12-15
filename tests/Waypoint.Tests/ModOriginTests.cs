@@ -246,6 +246,15 @@ public sealed class ModOriginTests : IDisposable
         ModOrigins.Stage(Data, _root, Binaries, stage, origin, built);
     }
 
+    [Fact]
+    public void Only_digest_pinned_downloads_can_reuse_a_concurrent_verification()
+    {
+        var item = Item(View(Manual, Latest), null);
+        Assert.True(ModBrowser.CanShareVerification(item));
+        Assert.False(ModBrowser.CanShareVerification(item with { Release = Latest with { Sha256 = null, HashAssetId = 38 } }));
+        Assert.False(ModBrowser.CanShareVerification(item with { Release = null }));
+    }
+
     sealed class Reply(Func<string, HttpResponseMessage> response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

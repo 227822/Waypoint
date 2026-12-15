@@ -68,7 +68,7 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool HasDownloadCount => TotalDownloads.HasValue;
     public string DownloadText => ModsText.Downloads(TotalDownloads);
     public string Byline => L.Text("by {0}", Listing.Author.Length > 0 ? Listing.Author : Source.Owner);
-    public string VersionText => Installed is null ? Offered?.ToString() ?? Listing.Version : Offer switch
+    public string VersionText => MatchingInstallation is null ? Offered?.ToString() ?? Listing.Version : Offer switch
     {
         ModOffer.Update => L.Text("{0} → {1}", Installed!.Version, Offered?.ToString() ?? Listing.Version),
         ModOffer.Installed => L.Text("{0} installed", Installed!.Version),
@@ -1005,7 +1005,9 @@ sealed class ModBrowser(Shared shared)
     public static string SourceWarning(BrowseItem item) =>
         L.Text("{0} has no release, so Waypoint installs its source project. Press Build in My Mods to compile it; building needs the .NET 10 SDK and this checkout's build tools. Continue?", item.Title);
 
-    // Update all shares a fresh repository read across concurrent requests. No icon refresh here.
+    // Only downloads pinned by a GitHub digest may share verification. A sidecar or
+    // branch can change in flight and needs its own post-download repository read.
+    internal static bool CanShareVerification(BrowseItem item) => item.Release?.Sha256 is not null;
     readonly Dictionary<string, Task<ModRepositoryView>> _verifying = new(StringComparer.Ordinal);
 
     internal static void CheckOffer(ModRepositoryView view, BrowseItem item, bool choose)
@@ -1032,7 +1034,9 @@ sealed class ModBrowser(Shared shared)
     {
         RequireConfigured(item);
         string key = item.Source.CacheKey;
-        if (!_verifying.TryGetValue(key, out var reading))
+        Task<ModRepositoryView> reading;
+        if (choose || !CanShareVerification(item)) reading = ModRepository.ReadAsync(_http, item.Source, stop);
+        else if (!_verifying.TryGetValue(key, out reading!))
             _verifying[key] = reading = ModRepository.ReadAsync(_http, item.Source);
         try
         {
@@ -1107,7 +1111,7 @@ sealed class ModBrowser(Shared shared)
             {
                 // A concurrent release download may already have refreshed this repository.
                 // Source archives have no release digest, so always recheck after fetching one.
-                if (item.Release is null || ReferenceEquals(View(item.Source), beforeDownload))
+                if (!CanShareVerification(item) || ReferenceEquals(View(item.Source), beforeDownload))
                     await VerifyAsync(item, false, stop);
                 else CheckOffer(View(item.Source) ?? throw new InvalidDataException(L.Text("Source unavailable. Updates paused.")), item, false);
                 return await InstallStagedAsync(job, staged, item.Offer == ModOffer.Update ? L.Text("Update mod") : L.Text("Install mod"), confirmAudit, ensureExtender, item, stop);

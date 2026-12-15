@@ -311,6 +311,21 @@ static class NativeModsChecks
             && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden",
             "Preparing a dual-side transaction stages the client, ledger and choices without touching the active install");
 
+        // Simulate interruption between removal of the client directory and the ledger refresh.
+        string orphan = Path.Combine(nmRoot, "interrupted-uninstall");
+        string ledger = WaypointModInstaller.GetLedgerPath(orphan);
+        Directory.CreateDirectory(Path.GetDirectoryName(ledger)!);
+        File.Copy(WaypointModInstaller.GetLedgerPath(shadow), ledger);
+        string replacement = Path.Combine(nmRoot, "replacement");
+        var stale = NativeModsClientStore.PrepareClientChanges(orphan, replacement, "garden", null, false);
+        string stage = Directory.CreateDirectory(Path.Combine(replacement, "garden")).FullName;
+        var origin = new ModOrigin(1, ModOrigins.ServerKey(orphan), "garden", "1.0.0", "Binaries", "folder", null, null);
+        ModOrigins.Stage(Path.Combine(nmRoot, "profile"), orphan, Path.Combine(orphan, "Mods", "Binaries"), stage, origin, null, client: stale);
+        check(!stale.Present && File.Exists(Path.Combine(replacement, "install.json")) &&
+            WaypointModInstaller.ReadLedger(Path.Combine(replacement, "native")).Mods.Count == 0 &&
+            WaypointModInstaller.ReadLedger(orphan).Mods.Count == 1,
+            "An interrupted uninstall leaves no occupied client directory and retires the stale ledger at reinstall");
+
         // Deploy client half while mod is disabled -> preserves Mods/Binaries/garden and mod-state.txt choice
         var deployedOff = NativeModsClientStore.DeployClientHalf(pkgDir, checkout, enableOverride: null);
         string rowMapPath = Path.Combine(WaypointModInstaller.GetMergedCacheDirectory(checkout), "content-row-map.json");
