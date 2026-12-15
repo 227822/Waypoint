@@ -145,7 +145,9 @@ sealed record VersionRow(BrowseItem Item, ModRelease Release)
         get
         {
             string text = string.Join(" ", Release.Notes.Replace("\r", "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
-            return text.Length > 300 ? text[..300] + "…" : text;
+            if (text.Length <= 300) return text;
+            int cut = char.IsHighSurrogate(text[299]) ? 299 : 300;
+            return text[..cut] + "…";
         }
     }
     public bool IsInstalled => Item.Trust == ModTrust.Ready && Item.InstalledVersion is { } installed && !installed.IsNewerThan(Release.Version) && !Release.Version.IsNewerThan(installed);

@@ -1,3 +1,4 @@
+using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -21,12 +22,24 @@ public class CommunityCatalogueTests
         Assert.Equal("orchard-v1.0.0", root.Tag);
         Assert.Equal("orchard-1.0.0.zip", root.ZipName);
         Assert.Equal("Game", Assert.Single(root.Listing.Depends));
+        Assert.Null(root.PublishedUtc);
+        Assert.Equal(0L, root.ZipBytes);
+        Assert.Null(root.DownloadCount);
+        Assert.Equal("", root.Notes);
         Assert.Equal(root.Listing.Id, snapshot.Mods[2].Listing.Id);
         Assert.NotEqual(root.RepositoryId, snapshot.Mods[2].RepositoryId);
-        var winter = snapshot.Mods[1].Listing;
+        var winterMod = snapshot.Mods[1];
+        var winter = winterMod.Listing;
         Assert.True(winter.Listed && winter.IsProject && winter.HasSettings);
         Assert.Equal("mods/winter", winter.Path);
         Assert.False(ClientCompatibility.Fits(winter.ClientVersions, ReleaseVersion.Parse("0.8.0-beta")));
+        Assert.Equal(DateTimeOffset.Parse("2026-12-12T12:00:00Z"), winterMod.PublishedUtc);
+        Assert.Equal(4096L, winterMod.ZipBytes);
+        Assert.Equal(42L, winterMod.DownloadCount);
+        Assert.Equal("Initial winter league release.", winterMod.Notes);
+        var release = winterMod.ToRelease();
+        Assert.Equal((winterMod.PublishedUtc, 4096L, 42L, "Initial winter league release."),
+            (release.Published, release.ZipBytes, release.DownloadCount, release.Notes));
     }
 
     [Fact]
@@ -100,5 +113,59 @@ public class CommunityCatalogueTests
         Assert.ThrowsAny<JsonException>(() => CommunityCatalogue.Parse(duplicate.ToJsonString()));
         Assert.ThrowsAny<JsonException>(() => CommunityCatalogue.Parse(data.Replace("\"version\": 1,", "\"version\": 1, \"version\": 1,")));
         Assert.ThrowsAny<JsonException>(() => CommunityCatalogue.Parse(data[..^5]));
+    }
+
+    [Fact]
+    public async Task Validates_optional_release_metadata_and_fetch()
+    {
+        foreach (var optional in new[] { "publishedUtc", "zipBytes", "downloadCount", "notes" })
+        {
+            var snapshot = JsonNode.Parse(Fixture("catalogue"))!.AsObject();
+            var second = snapshot["mods"]![1]!.AsObject();
+            Assert.True(second.Remove(optional));
+            Assert.Equal(3, CommunityCatalogue.Parse(snapshot.ToJsonString()).Mods.Count);
+        }
+
+        var boundary = JsonNode.Parse(Fixture("catalogue"))!;
+        var first = boundary["mods"]![0]!;
+        string maxNotes = string.Concat(Enumerable.Repeat("\U0001F34E", 4096));
+        first["publishedUtc"] = "2026-12-15T00:00:00Z";
+        first["zipBytes"] = 64L * 1024 * 1024;
+        first["downloadCount"] = 0L;
+        first["notes"] = maxNotes;
+        var parsedBoundary = CommunityCatalogue.Parse(boundary.ToJsonString()).Mods[0];
+        Assert.Equal(64L * 1024 * 1024, parsedBoundary.ZipBytes);
+        Assert.Equal(0L, parsedBoundary.DownloadCount);
+        Assert.Equal(maxNotes, parsedBoundary.Notes);
+
+        first["downloadCount"] = long.MaxValue;
+        Assert.Equal(long.MaxValue, CommunityCatalogue.Parse(boundary.ToJsonString()).Mods[0].DownloadCount);
+
+        first["notes"] = maxNotes + "x";
+        Assert.ThrowsAny<JsonException>(() => CommunityCatalogue.Parse(boundary.ToJsonString()));
+
+        using var notFoundClient = new HttpClient(new StubHandler(new(HttpStatusCode.NotFound)));
+        Assert.Null(await CommunityCatalogue.FetchAsync(notFoundClient));
+
+        string raw = Fixture("catalogue");
+        using var okClient = new HttpClient(new StubHandler(new(HttpStatusCode.OK) { Content = new StringContent(raw) }));
+        var fetched = await CommunityCatalogue.FetchAsync(okClient);
+        Assert.NotNull(fetched);
+        Assert.Equal(42L, fetched!.Value.Catalogue.Mods[1].DownloadCount);
+
+        using var badClient = new HttpClient(new StubHandler(new(HttpStatusCode.OK) { Content = new StringContent("{bad") }));
+        await Assert.ThrowsAnyAsync<JsonException>(() => CommunityCatalogue.FetchAsync(badClient));
+
+        // VersionRow preview truncation must not split a UTF-16 surrogate pair at index 300.
+        var emojiMod = parsedBoundary with { Notes = new string('a', 299) + "\U0001F525tail" };
+        var preview = new global::Waypoint.VersionRow(global::Waypoint.ModBrowser.ResolveCommunity(emojiMod, null), emojiMod.ToRelease()).Notes;
+        Assert.Equal(new string('a', 299) + "…", preview);
+        Assert.False(char.IsHighSurrogate(preview[^2]));
+    }
+
+    sealed class StubHandler(HttpResponseMessage reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(reply);
     }
 }

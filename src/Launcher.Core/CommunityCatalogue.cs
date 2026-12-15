@@ -153,20 +153,12 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             var listing = new ModListing(id, Text(row, "name"), Text(row, "description"), Text(row, "author"),
                 release, kind, type == "project", layout == "single" ? "" : "mods/" + id,
                 depends, settings.GetBoolean(), clients) { Listed = leagues == "listed" };
-            DateTimeOffset? publishedUtc = row.TryGetProperty("publishedUtc", out var pub) && pub.ValueKind == JsonValueKind.String
-                && DateTimeOffset.TryParse(pub.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsedPub) ? parsedPub : null;
-            long zipBytes = row.TryGetProperty("zipBytes", out var zb) && zb.ValueKind == JsonValueKind.Number
-                && zb.TryGetInt64(out long parsedBytes) && parsedBytes >= 0 ? parsedBytes : 0;
-            long? downloadCount = row.TryGetProperty("downloadCount", out var dc) && dc.ValueKind == JsonValueKind.Number
-                && dc.TryGetInt64(out long parsedDownloads) && parsedDownloads >= 0 ? parsedDownloads : null;
-            string notes = row.TryGetProperty("notes", out var nt) && nt.ValueKind == JsonValueKind.String
-                ? ModRepository.ClampNotes(nt.GetString() ?? "") : "";
             entries.Add(new(source, repo, owner, listing, releaseId, assetId, digest)
             {
-                PublishedUtc = publishedUtc,
-                ZipBytes = zipBytes,
-                DownloadCount = downloadCount,
-                Notes = notes,
+                PublishedUtc = OptionalTimestamp(row, "publishedUtc"),
+                ZipBytes = OptionalInteger(row, "zipBytes", 1, 64L * 1024 * 1024) ?? 0,
+                DownloadCount = OptionalInteger(row, "downloadCount", 0, long.MaxValue),
+                Notes = OptionalNotes(row, "notes"),
             });
         }
         return new(generated, entries);
@@ -188,6 +180,34 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
     static long Number(JsonElement row, string field) =>
         row.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long n) && n > 0
             ? n : throw new JsonException($"Expected a positive integer for {field}.");
+
+    static DateTimeOffset? OptionalTimestamp(JsonElement row, string field)
+    {
+        if (!row.TryGetProperty(field, out var value)) return null;
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException($"Invalid {field}.");
+        string text = value.GetString()!;
+        if (text.Length != 20 || !DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+            throw new JsonException($"Invalid {field}.");
+        return parsed;
+    }
+
+    static long? OptionalInteger(JsonElement row, string field, long min, long max)
+    {
+        if (!row.TryGetProperty(field, out var value)) return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out long n) || n < min || n > max)
+            throw new JsonException($"Invalid {field}.");
+        return n;
+    }
+
+    static string OptionalNotes(JsonElement row, string field)
+    {
+        if (!row.TryGetProperty(field, out var value)) return "";
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException($"Invalid {field}.");
+        string text = value.GetString()!;
+        if (text.EnumerateRunes().Count() > 4096) throw new JsonException($"Invalid {field}.");
+        return text;
+    }
 
     static string Text(JsonElement row, string field)
     {
