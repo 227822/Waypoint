@@ -301,6 +301,34 @@ hashes. The one checkout write outside the adapter is the on/off switch: Core re
 for other callers. A running server with no verified source hook gets a restart notice in both interfaces; releases are
 unknown because they have no source. Saved choices are not proof of a runtime load.
 
+### Mod installation origins
+
+The active package contains a .waypoint-origin marker holding the SHA-256 of a v1 JSON receipt in
+mod-origins/<hash>.json under the selected Waypoint data directory. The record binds a normalized server path
+hash, mod ID, installed version, destination, source kind, GitHub repository and owner IDs, display names and
+branch. Releases also bind release ID, ZIP asset ID, verified SHA-256 and companion checksum asset ID when used.
+A selected source records a player decision and the current release evidence for comparison without attesting
+to the original download. Missing, foreign or invalid records confer no trust. A folder install starts unbound.
+Source receipts live with the project. Build is a separate operation and does not grant or change trust.
+
+Core writes an inert receipt and a sibling .waypoint-install.json outside the package. InstallMod verifies the receipt and
+rechecks both slot stamps and the installed DLL or script fingerprint under the mutation mutex. A stale client
+ledger entry alone does not block a reinstall. Its removal or replacement is staged alongside the new package.
+Bare staging cannot replace an occupied slot. Target Origin
+changes the marker alone after confirmation. The adapter prepares all replacements before renaming directories,
+including dual-side payloads and ledger files. Its Mods/.waypoint-pending journal stays until the batch commits.
+On failure or the next adapter inspection it moves incomplete replacements aside and restores the old copies.
+A custom Game_MODS_FOLDER keeps its binary .replaced archive on the same volume inside that folder.
+Source projects require the normal Mods/Binaries folder because that is where the server builds them.
+When switching folders, Waypoint parks managed client halves that lack a dual-side server mod in the
+active folder. Launch uses that folder's choices for SDK checks and rebuilds the cache when patches return.
+A different profile sharing that server must confirm the source again if it has no matching receipt. Moving a
+server or losing the data folder has the same effect. If recovery cannot verify the journal, restore the original
+mods folder setting, reconnect any missing archive volume and retry. If the file is damaged, stop the server, preserve the journal, both package folders
+and .replaced, and compare live files with the archived copies before intervening. Keep the complete directory including the marker when recovering a package
+from Mods/.replaced. Old receipts alone cannot authorize a reinstall. RestoreModChoices only restores choices,
+never packages or publisher trust. Derived client caches are refreshed separately after commit.
+
 Workspace operations return null only for lock contention. Declined preparation returns a non-success `Cancelled` result,
 without raising the failure dialog. The mod queue completes that job rather than retrying the preparation prompt.
 
