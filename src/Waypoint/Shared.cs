@@ -180,6 +180,7 @@ sealed class Shared : IDisposable
     public void Dispose()
     {
         Settings.Save();
+        _modBrowser?.Dispose();
         Monitor.Dispose();
         Metrics.Dispose();
         Logs.Dispose();

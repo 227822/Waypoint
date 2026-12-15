@@ -176,9 +176,12 @@ public static class ModOrigins
             {
                 if (!previous.Matches(release)) return ModTrust.ReleaseChanged;
             }
-            else if (!latestOnly || offered is null
-                || ReleaseVersion.Parse(entry.Version) is not { } installedVer
-                || !offered.Version.IsNewerThan(installedVer))
+            else if (latestOnly && offered is not null && ReleaseVersion.Parse(entry.Version) is { } installedVer)
+            {
+                if (installedVer.IsNewerThan(offered.Version)) return ModTrust.Unavailable;
+                if (!offered.Version.IsNewerThan(installedVer)) return ModTrust.ReleaseChanged;
+            }
+            else
             {
                 return ModTrust.ReleaseChanged;
             }

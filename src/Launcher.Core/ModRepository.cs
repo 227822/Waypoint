@@ -95,6 +95,9 @@ public sealed record ModRepositoryView(ModSource Source, IReadOnlyList<ModListin
     public ModPublisher? Publisher { get; init; }
     /// <summary>True when release history came from a static CI-generated <c>releases.json</c> (0 GitHub API calls).</summary>
     public bool FromStaticSnapshot { get; init; }
+    /// <summary>True when this view was hydrated from disk cache rather than verified live in this process.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LoadedFromDisk { get; init; }
     /// <summary>Optional map of mod ID to lowercase 64-hex SHA-256 of <c>icon.png</c> from <c>releases.json</c>.</summary>
     public IReadOnlyDictionary<string, string>? IconHashes { get; init; }
     /// <summary>Set when GitHub API rate-limiting interrupted release fetching.</summary>

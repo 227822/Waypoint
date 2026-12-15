@@ -48,7 +48,7 @@ public sealed class ModViewCache
             var stored = JsonSerializer.Deserialize<StoredView>(File.ReadAllText(path, Encoding.UTF8), Json);
             if (stored is null || stored.Schema != SchemaVersion
                 || !string.Equals(stored.CacheKey, source.CacheKey, StringComparison.Ordinal)
-                || stored.Publisher is not { RepositoryId: > 0, OwnerId: > 0, Source: { Owner.Length: > 0, Name.Length: > 0 } pubSource }
+                || stored.Publisher is not { RepositoryId: > 0, OwnerId: > 0, Source: { Owner.Length: > 0, Name.Length: > 0, Branch.Length: > 0 } pubSource }
                 || pubSource.Channel != source.Channel
                 || stored.Mods is null || stored.History is null)
                 return null;
@@ -62,7 +62,7 @@ public sealed class ModViewCache
             {
                 if (string.IsNullOrEmpty(id) || list is null) return null;
                 foreach (var release in list)
-                    if (release is null || string.IsNullOrEmpty(release.Id) || release.Version is null
+                    if (release is null || string.IsNullOrEmpty(release.Id) || release.Version is null || release.Version.Prerelease is null
                         || string.IsNullOrEmpty(release.Tag) || string.IsNullOrEmpty(release.ZipName)
                         || string.IsNullOrEmpty(release.ZipUrl) || release.Page is null || release.Notes is null)
                         return null;
@@ -80,6 +80,7 @@ public sealed class ModViewCache
             {
                 Publisher = stored.Publisher,
                 FromStaticSnapshot = stored.FromStaticSnapshot,
+                LoadedFromDisk = true,
                 IconHashes = iconHashes,
             };
         }
@@ -145,6 +146,13 @@ public sealed class ModViewCache
             if (bytes.Length > MaxCacheFileBytes) return;
             WriteAtomic(path, bytes);
         }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    public void RemoveCommunity()
+    {
+        string path = CommunityPath();
+        try { if (File.Exists(path) && ModCatalog.Physical(path)) File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
