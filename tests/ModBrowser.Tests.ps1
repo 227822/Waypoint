@@ -228,6 +228,30 @@ try {
     Remove-Item -LiteralPath (At 'Mods/Source/AltSlotProject') -Recurse -Force
     Refused { Assert-ModId 'con' } 'Windows reserved device names are rejected as mod IDs'
     Refused { Assert-ModId 'NUL.mod' } 'Windows reserved device names with extensions are rejected as mod IDs'
+    if ([IO.Path]::DirectorySeparatorChar -ne '/') {
+        # Verify Inspect reports a conflict instead of failing while another operation holds the runtime mutex during a mod commit.
+        $busyResult = Join-Path $fixture 'inspect-busy.json'
+        New-Item -ItemType Directory -Force (At 'scripts/dev') | Out-Null
+        [IO.File]::WriteAllText((At 'GameServer.slnx'), '<Solution />')
+        [IO.File]::WriteAllText((At 'scripts/dev/live.ps1'), '')
+        [IO.File]::WriteAllText($pending, '{"Stamp":"00000000000000000000000000000000","Folder":"","Slots":[]}')
+        $holder = [Threading.Mutex]::new($false, 'Local\EmulatorWorkspaceLauncher.Runtime.v1')
+        $held = $false
+        try {
+            $held = $holder.WaitOne(5000)
+            Check $held 'test acquired the runtime mutex'
+            $bridgeScript = Join-Path $PSScriptRoot '../scripts/RuntimeBridge.ps1'
+            $shell = if ($PSVersionTable.PSEdition -eq 'Core') { 'pwsh' } else { 'powershell' }
+            & $shell -NoProfile -ExecutionPolicy Bypass -File $bridgeScript -Action Inspect -RepoRoot $script:root -ResultPath $busyResult | Out-Null
+            Check ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $busyResult)) 'Inspect succeeds without throwing when a mod commit holds the runtime mutex'
+            $inspectJson = [IO.File]::ReadAllText($busyResult) | ConvertFrom-Json
+            Check ($inspectJson.Ok -and (@($inspectJson.Snapshot.Conflicts) -contains 'A mod operation is in progress.')) 'Inspect surfaces a mod-in-progress conflict while the mutex is held'
+        } finally {
+            if ($held) { try { $holder.ReleaseMutex() } catch {} }
+            $holder.Dispose()
+            Remove-Item -LiteralPath $pending, $busyResult, (At 'GameServer.slnx'), (At 'scripts') -Recurse -Force -ErrorAction SilentlyContinue
+        }
+    }
     $script:ModIds = 'beta;gamma'
     $before = $script:backups
     Operation 'UninstallMod'

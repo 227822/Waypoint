@@ -1215,22 +1215,31 @@ public static class NativeRuntime {
 '@
     Import-RuntimeProfile
     $modRecoveryProblem = $null
-    $recoverMods = Test-Path -LiteralPath (At 'Mods/.waypoint-pending')
-    if ($recoverMods -or $Action -notin @('Inspect','QueryAccounts')) {
+    $readOnly = $Action -in @('Inspect','QueryAccounts')
+    if (-not $readOnly) {
         # One writer across all launcher instances/checkouts: upstream has fixed shared ports.
         $mutex = [Threading.Mutex]::new($false, 'Local\EmulatorWorkspaceLauncher.Runtime.v1')
         try { $hasLock = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $hasLock = $true }
         Require $hasLock 'Another launcher operation is in progress. Wait for it to finish.'
-        if (Test-Path -LiteralPath (At 'Mods/.waypoint-pending')) {
-            try { Restore-PendingMods }
-            catch {
-                if ($Action -notin @('Inspect','QueryAccounts')) { throw }
-                $modRecoveryProblem = "Could not recover the pending mod operation. Check Mods/.waypoint-pending and the configured mods folder. $($_.Exception.Message)"
-            }
-        }
-        if ($Action -notin @('Register','ManageAccount','Inspect','QueryAccounts')) {
+        if (Test-Path -LiteralPath (At 'Mods/.waypoint-pending')) { Restore-PendingMods }
+        if ($Action -notin @('Register','ManageAccount')) {
             Start-Transcript -LiteralPath (Join-Path (Split-Path $ResultPath) 'operation.log') -Force | Out-Null
             $transcribing = $true
+        }
+    } elseif (Test-Path -LiteralPath (At 'Mods/.waypoint-pending')) {
+        $recoveryMutex = [Threading.Mutex]::new($false, 'Local\EmulatorWorkspaceLauncher.Runtime.v1')
+        $acquired = $false
+        try {
+            try { $acquired = $recoveryMutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $acquired = $true }
+            if (-not $acquired) {
+                $modRecoveryProblem = 'A mod operation is in progress.'
+            } elseif (Test-Path -LiteralPath (At 'Mods/.waypoint-pending')) {
+                try { Restore-PendingMods }
+                catch { $modRecoveryProblem = "Could not recover the pending mod operation. Check Mods/.waypoint-pending and the configured mods folder. $($_.Exception.Message)" }
+            }
+        } finally {
+            if ($acquired) { try { $recoveryMutex.ReleaseMutex() } catch {} }
+            $recoveryMutex.Dispose()
         }
     }
     Set-Stage 'Checking setup' 'Checking prerequisites, process ownership and selected installation.'

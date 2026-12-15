@@ -307,15 +307,21 @@ function New-ModChange([string]$kind, [string]$id, [string]$from = '', [string]$
         [pscustomobject]@{ Kind=$kind; Id=$id; From=$from; Marker=$marker; New=[bool]($from -or $marker) }
     }
 }
+function Test-UniqueModTokens([string[]]$values) {
+    $comparer = if ([IO.Path]::DirectorySeparatorChar -eq '/') { [StringComparer]::Ordinal } else { [StringComparer]::OrdinalIgnoreCase }
+    $seen = [Collections.Generic.HashSet[string]]::new($comparer)
+    foreach ($value in $values) { if (-not $seen.Add($value)) { return $false } }
+    return $true
+}
 function Commit-ModChanges($changes, $ids) {
     $destinations = @($changes | ForEach-Object { Get-ModSlot $_.Kind $_.Id })
-    Require (@($destinations | Sort-Object -Unique).Count -eq $destinations.Count) 'Duplicate mod transaction destination.'
+    Require (Test-UniqueModTokens $destinations) 'Duplicate mod transaction destination.'
     $stamp = [guid]::NewGuid().ToString('N')
-    $archive = At "Mods/.replaced/$stamp"
+    $rootArchive = At "Mods/.replaced/$stamp"
     $file = At 'Mods/.waypoint-pending'
-    Assert-Physical $archive
+    Assert-Physical $rootArchive
     Assert-Physical $file
-    [IO.Directory]::CreateDirectory($archive) | Out-Null
+    [IO.Directory]::CreateDirectory($rootArchive) | Out-Null
     foreach ($change in $changes) {
         # Even a removal-only slot needs a reachable archive when recovery begins.
         $storage = Get-ModArchive $stamp $change.Kind
@@ -332,26 +338,28 @@ function Commit-ModChanges($changes, $ids) {
         }
     }
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@($changes | Select-Object Kind,Id,New) }
-    $temp = Join-Path $archive 'pending.json'
+    $temp = Join-Path $rootArchive 'pending.json'
     [IO.File]::WriteAllText($temp, ($journal | ConvertTo-Json -Depth 5))
     [IO.File]::Move($temp, $file)
     try {
         foreach ($change in $changes) {
             $live = Get-ModSlot $change.Kind $change.Id
-            $archive = Get-ModArchive $stamp $change.Kind
+            $slotArchive = Get-ModArchive $stamp $change.Kind
             $rel = "$($change.Kind)/$($change.Id)"
-            if (Test-Path -LiteralPath $live) { Move-ModSlot $live (Join-Path $archive $rel) }
-            if ($change.New) { Move-ModSlot (Join-Path $archive ".next/$rel") $live }
+            if (Test-Path -LiteralPath $live) { Move-ModSlot $live (Join-Path $slotArchive $rel) }
+            if ($change.New) { Move-ModSlot (Join-Path $slotArchive ".next/$rel") $live }
         }
         if (-not $script:isRelease -and $ids.Count) {
             Write-ManagedMods @(Read-ManagedMods | Where-Object { $_.Id -cnotin $ids })
         }
         [IO.File]::Delete($file)
     } catch {
-        Restore-PendingMods
-        throw
+        $commitError = $_
+        try { Restore-PendingMods }
+        catch { throw "$($commitError.Exception.Message) Recovery also failed: $($_.Exception.Message)" }
+        throw $commitError
     }
-    Write-Host "Mod changes committed. Previous files are kept at $archive."
+    Write-Host "Mod changes committed. Previous files are kept at $rootArchive."
 }
 function Get-ModServerKey {
     $path = [IO.Path]::GetFullPath($script:root).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -536,7 +544,7 @@ function Install-StagedMod($snapshot) {
     })
     Backup-Saves $snapshot
     Set-Stage $(if ($mods.Count -eq 1) { 'Installing mod' } else { 'Installing mods' }) (($mods | ForEach-Object { "$($_.Id) into Mods/$($_.Target)" }) -join ', ')
-    Require (@($ids | Sort-Object -Unique).Count -eq $ids.Count) 'Duplicate mod destination.'
+    Require (Test-UniqueModTokens $ids) 'Duplicate mod destination.'
     $changes = @(foreach ($mod in $mods) { Get-InstallChanges $mod })
     $changed = @($mods | Where-Object Target -ne 'Origin' | ForEach-Object Id)
     Commit-ModChanges $changes $changed
