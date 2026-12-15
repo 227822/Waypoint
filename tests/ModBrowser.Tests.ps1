@@ -26,10 +26,11 @@ function Check($condition, $message) {
     if (-not $condition) { throw "FAIL: $message" }
     $script:passed++; Write-Host "PASS: $message"
 }
-function Refused([scriptblock]$run, [string]$message) {
+function Refused([scriptblock]$run, [string]$message, [string]$expected = '') {
     $failed = $false
-    try { & $run | Out-Null } catch { $failed = $true }
-    Check $failed $message
+    $errorText = ''
+    try { & $run | Out-Null } catch { $failed = $true; $errorText = $_.Exception.Message }
+    Check ($failed -and (-not $expected -or $errorText.Contains($expected))) $message
 }
 function Stage([string]$id, [string]$version) {
     $folder = Join-Path (Get-WaypointData) ('mod-downloads/' + [guid]::NewGuid().ToString('N') + '/' + $id)
@@ -101,10 +102,15 @@ try {
         $key = Get-ModFileHash $record
         Move-Item -LiteralPath $record -Destination "$($record.Substring(0,$record.Length-4))$key.json" -Force
         $plan = @{ Id='alpha'; Target=$target; Key=$key; Package=(Get-ModStamp $path); Assembly='alpha.dll'; Fingerprint=(Get-ModPayloadHash (At 'Mods/Binaries/alpha') 'alpha.dll'); Binary=(Get-ModStamp (At 'Mods/Binaries/alpha')); Source=(Get-ModStamp (At 'Mods/Source/alpha')); Client=$null }
-        [IO.File]::WriteAllText((Join-Path (Split-Path $path) '.waypoint-install.json'), ($plan | ConvertTo-Json))
+        $planPath = Join-Path (Split-Path $path) '.waypoint-install.json'
+        if ([IO.File]::Exists($planPath)) { [IO.File]::Delete($planPath) }
+        [IO.File]::WriteAllText($planPath, ($plan | ConvertTo-Json))
+        if ([IO.Path]::DirectorySeparatorChar -ne '/') {
+            [IO.File]::SetAttributes($planPath, ([IO.File]::GetAttributes($planPath) -bor [IO.FileAttributes]::Hidden))
+        }
     }
     Prepare-Update $update
-    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a plan alone cannot take over a legacy slot'
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a plan alone cannot take over a legacy slot' 'Choose an update source in Browse first.'
     $selection = Stage 'alpha' '1'
     Prepare-Update $selection $true
     Operation 'InstallMod' 'alpha' $selection 'Origin'
@@ -213,7 +219,7 @@ try {
     New-Item -ItemType Directory -Path $srcStage -Force | Out-Null
     [IO.File]::WriteAllText((Join-Path $srcStage 'srcmod.csproj'), '<Project />')
     [IO.File]::WriteAllText((Join-Path $srcStage 'mod.json'), '{"id":"srcmod","version":"1"}')
-    Refused { Operation 'InstallMod' 'srcmod' $srcStage 'Source' } 'source installs are refused while a custom binaries folder is selected'
+    Refused { Operation 'InstallMod' 'srcmod' $srcStage 'Source' } 'source installs are refused while a custom binaries folder is selected' 'Source mods build into'
     Remove-Item -LiteralPath (Split-Path $srcStage) -Recurse -Force -ErrorAction SilentlyContinue
     $stamp = [guid]::NewGuid().ToString('N')
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@(@{ Kind='Binaries'; Id='custom'; New=$true }) }
@@ -237,6 +243,33 @@ try {
     Remove-Item -LiteralPath (At 'Mods/Source/AltSlotProject') -Recurse -Force
     Refused { Assert-ModId 'con' } 'Windows reserved device names are rejected as mod IDs'
     Refused { Assert-ModId 'NUL.mod' } 'Windows reserved device names with extensions are rejected as mod IDs'
+    # Verify hidden dot-file staging (.waypoint-install.json and .waypoint-native) commits client files, ledger and state.
+    $dual = Stage 'dualhidden' '1'
+    $dualWork = Split-Path $dual
+    $dualClientWork = Join-Path $dualWork '.waypoint-native/Client/Mods'
+    [IO.Directory]::CreateDirectory((Join-Path $dualClientWork 'dualhidden')) | Out-Null
+    [IO.File]::WriteAllText((Join-Path $dualClientWork 'dualhidden/client.dll'), 'client payload')
+    $dualLedger = Join-Path $dualClientWork '.nativemods-ledger.json'
+    $dualState = Join-Path $dualClientWork '.client-mod-state.json'
+    [IO.File]::WriteAllText($dualLedger, '{"mods":["dualhidden"]}')
+    [IO.File]::WriteAllText($dualState, '{"dualhidden":true}')
+    $dualOrigin = @{ Schema=1; Id='dualhidden'; Target='Binaries'; Selected=$false; Kind='manual'; Version='1'; Publisher=@{ RepositoryId=77; OwnerId=88; Source=@{ Owner='alice'; Name='mods'; Branch='main'; SourceOnly=$false } }; Server=(Get-ModServerKey) }
+    $dualRec = Join-Path (Get-WaypointData) 'mod-origins/dual-tmp'
+    [IO.File]::WriteAllText($dualRec, ($dualOrigin | ConvertTo-Json -Depth 5))
+    $dualKey = Get-ModFileHash $dualRec
+    Move-Item -LiteralPath $dualRec -Destination (Join-Path (Get-WaypointData) "mod-origins/$dualKey.json") -Force
+    $dualPlanPath = Join-Path $dualWork '.waypoint-install.json'
+    $dualPlan = @{ Id='dualhidden'; Target='Binaries'; Key=$dualKey; Package=(Get-ModStamp $dual); Assembly=''; Fingerprint=''; Binary='absent'; Source='absent'; Client=@{ Present=$false; Ledger='-'; Enabled='-' } }
+    [IO.File]::WriteAllText($dualPlanPath, ($dualPlan | ConvertTo-Json -Depth 5))
+    if ([IO.Path]::DirectorySeparatorChar -ne '/') {
+        foreach ($hiddenPath in (Join-Path $dualWork '.waypoint-native'), $dualPlanPath, $dualLedger, $dualState) {
+            [IO.File]::SetAttributes($hiddenPath, ([IO.File]::GetAttributes($hiddenPath) -bor [IO.FileAttributes]::Hidden))
+        }
+    }
+    Operation 'InstallMod' 'dualhidden' $dual 'Binaries'
+    Check ((Test-Path -LiteralPath (At 'Client/Mods/dualhidden/client.dll')) -and [IO.File]::ReadAllText((At 'Client/Mods/.nativemods-ledger.json')).Contains('dualhidden') -and [IO.File]::ReadAllText((At 'Client/Mods/.client-mod-state.json')).Contains('dualhidden')) 'hidden dot-file staging commits client payload, ledger and state'
+    Operation 'UninstallMod' 'dualhidden'
+    Remove-Item -LiteralPath (At 'Client/Mods/.nativemods-ledger.json'), (At 'Client/Mods/.client-mod-state.json') -Force -ErrorAction SilentlyContinue
     if ([IO.Path]::DirectorySeparatorChar -ne '/') {
         # Verify Inspect reports a conflict instead of failing while another operation holds the runtime mutex during a mod commit.
         $busyResult = Join-Path $fixture 'inspect-busy.json'

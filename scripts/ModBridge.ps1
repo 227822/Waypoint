@@ -461,7 +461,7 @@ function Get-InstallChanges($mod) {
     $client = $null
     if (Test-Path -LiteralPath $plan) {
         Assert-Physical $plan
-        Require ((Get-Item -LiteralPath $plan).Length -lt 16384) 'Invalid installation plan.'
+        Require ((Get-Item -LiteralPath $plan -Force).Length -lt 16384) 'Invalid installation plan.'
         $request = [IO.File]::ReadAllText($plan) | ConvertFrom-Json
         Require ($request.Id -ceq $id -and $request.Binary -ceq $binary -and $request.Source -ceq $source) 'The installed mod changed. Refresh and try again.'
         if ($request.Assembly) {
