@@ -275,6 +275,15 @@ public sealed class ModReleaseIndexTests : IDisposable
         var offers = ModBrowser.ResolveOffers([configuredTampered, upgrade], problems);
         Assert.Empty(offers);
         Assert.True(problems.ContainsKey("orchard"));
+        Assert.Equal(ModTrust.ReleaseChanged, ModBrowser.FindConfiguredTrustProblem([configuredView], installed, mod2.RepositoryId, "orchard"));
+
+        // Configured repository replaced at the same URL with a new RepositoryId -> PublisherChanged still blocks lagging community listing carrying the old RepositoryId.
+        var replacedConfiguredView = new ModRepositoryView(source, [mod2.Listing],
+            new Dictionary<string, IReadOnlyList<ModRelease>>(StringComparer.Ordinal)
+            {
+                ["orchard"] = [mod2.ToRelease()],
+            }, DateTimeOffset.Now) { Publisher = new ModPublisher(9999, 51, source) };
+        Assert.Equal(ModTrust.PublisherChanged, ModBrowser.FindConfiguredTrustProblem([replacedConfiguredView], installed, mod2.RepositoryId, "orchard"));
 
         // Community catalogue cannot be removed as a user repository.
         Assert.Empty(ModBrowser.RemovalKeys(ModSource.Community, [ModSource.Official, ModSource.Community, source], s => s.CacheKey, aliases: true));
@@ -330,6 +339,8 @@ public sealed class ModReleaseIndexTests : IDisposable
             $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{{{validPublisher}}},"mods":[],"history":{"zoom":null}}""",
             $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{{{validPublisher}}},"mods":[],"history":{"zoom":[null]}}""",
             $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{{{validPublisher}}},"mods":[],"history":{"zoom":[{"id":"zoom","version":{"major":1,"minor":0,"patch":0,"prerelease":null},"tag":"zoom-v1.0.0","page":"","zipName":"zoom-1.0.0.zip","zipUrl":"https://github.com/LocalExile/LocalExile-Mods/releases/download/zoom-v1.0.0/zoom-1.0.0.zip","zipBytes":10,"sha256":null,"hashUrl":null,"notes":""}]}}""",
+            $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{{{validPublisher}}},"mods":[],"history":{"zoom":[{"id":"zoom","version":{"major":1,"minor":0,"patch":0,"prerelease":""},"tag":"zoom-v1.0.0","page":"","zipName":"../../evil.zip","zipUrl":"https://github.com/LocalExile/LocalExile-Mods/releases/download/zoom-v1.0.0/zoom-1.0.0.zip","zipBytes":10,"sha256":null,"hashUrl":null,"notes":""}]}}""",
+            $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{{{validPublisher}}},"mods":[],"history":{"zoom":[{"id":"zoom","version":{"major":1,"minor":0,"patch":0,"prerelease":""},"tag":"zoom-v1.0.0","page":"","zipName":"zoom-1.0.0.zip","zipUrl":"https://evil.example/zoom-1.0.0.zip","zipBytes":10,"sha256":null,"hashUrl":null,"notes":""}]}}""",
         ];
         foreach (string payload in corruptPayloads)
         {
@@ -339,6 +350,41 @@ public sealed class ModReleaseIndexTests : IDisposable
 
         cache.RemoveView(ModSource.Official);
         Assert.False(File.Exists(corruptViewFile));
+    }
+
+    [Fact]
+    public async Task Staging_guards_reject_unsafe_download_filenames_and_undeclared_community_client_payloads()
+    {
+        var unsafeRelease = new ModRelease("zoom", ReleaseVersion.Parse("1.0.0")!, "zoom-v1.0.0", "", "../../evil.zip",
+            "https://github.com/a/b/releases/download/zoom-v1.0.0/zoom-1.0.0.zip", 10, SampleSha, null);
+        using var neverCalled = new HttpClient(new StubGitHub(_ => throw new Exception("HTTP must not be called")));
+        await Assert.ThrowsAsync<InvalidDataException>(() => ModRepository.DownloadReleaseAsync(neverCalled, unsafeRelease, null, default));
+
+        // Clean server-only package is allowed.
+        string cleanDir = Path.Combine(_root, "pkg-clean");
+        Directory.CreateDirectory(cleanDir);
+        File.WriteAllText(Path.Combine(cleanDir, "mod.json"), """{"id":"demo","version":"1.0.0"}""");
+        File.WriteAllText(Path.Combine(cleanDir, "demo.dll"), "stub");
+        Assert.False(ModRepository.HasDisallowedCommunityClientPayload(cleanDir));
+
+        // Undeclared Client/ directory is rejected.
+        string clientDir = Path.Combine(_root, "pkg-client-dir");
+        Directory.CreateDirectory(Path.Combine(clientDir, "Client"));
+        File.WriteAllText(Path.Combine(clientDir, "mod.json"), """{"id":"demo","version":"1.0.0"}""");
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(clientDir));
+
+        // Undeclared *.Client.dll is rejected.
+        string clientDll = Path.Combine(_root, "pkg-client-dll");
+        Directory.CreateDirectory(clientDll);
+        File.WriteAllText(Path.Combine(clientDll, "mod.json"), """{"id":"demo","version":"1.0.0"}""");
+        File.WriteAllText(Path.Combine(clientDll, "Demo.Client.dll"), "stub");
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(clientDll));
+
+        // Malformed nativeClient property in mod.json is rejected.
+        string malformedNc = Path.Combine(_root, "pkg-malformed-nc");
+        Directory.CreateDirectory(malformedNc);
+        File.WriteAllText(Path.Combine(malformedNc, "mod.json"), """{"id":"demo","version":"1.0.0","nativeClient":"yes"}""");
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(malformedNc));
     }
 
     [Fact]

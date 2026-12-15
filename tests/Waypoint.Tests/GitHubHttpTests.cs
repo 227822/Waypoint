@@ -317,6 +317,12 @@ public sealed class GitHubHttpTests : IDisposable
 
         // Stale observations from before tracker.Reset() (auth generation change) are discarded.
         long staleGen = secTracker.Generation;
+        // Out-of-order shorter secondary cooldown must not shorten an existing longer secondary cooldown.
+        var longerUntil = now.AddSeconds(180);
+        secTracker.Record(5000, 4980, now.AddMinutes(55), longerUntil, authenticated: true, now, secondary: true, generation: staleGen);
+        secTracker.Record(5000, 4980, now.AddMinutes(55), now.AddSeconds(30), authenticated: true, now, secondary: true, generation: staleGen);
+        Assert.Equal(longerUntil, secTracker.Current!.BlockedUntilUtc);
+
         secTracker.Reset();
         secTracker.Record(60, 0, now.AddMinutes(30), now.AddMinutes(30), authenticated: false, now, secondary: false, generation: staleGen);
         Assert.Null(secTracker.Current);
