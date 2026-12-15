@@ -64,6 +64,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             long repo = Number(row, "repositoryId"), owner = Number(row, "ownerId");
             if (source is null || source.Key != repository || source.IsOfficial || repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
                 || id.EndsWith('.') || Regex.IsMatch(id, @"\A(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|\z)")
+                || id == "mod-state.txt" || id.Contains("..", StringComparison.Ordinal)
                 || !ModCatalog.ValidId(id) || id != id.ToLowerInvariant() || layout is not ("single" or "collection"))
                 throw new JsonException("Invalid community source or mod ID.");
 
@@ -86,7 +87,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             string release = Text(row, "version"), digest = Text(row, "sha256");
             string type = Text(row, "type"), leagues = Text(row, "leagues");
             string kind = Text(row, "kind");
-            if (kind is not ("feature" or "script" or "league")
+            if (kind is not ("feature" or "script")
                 || !Regex.IsMatch(release, @"\A[0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9}\z")
                 || !Regex.IsMatch(digest, @"\A[0-9a-f]{64}\z") || type is not ("script" or "project")
                 || leagues is not ("all" or "listed") || !row.TryGetProperty("settings", out var settings)
