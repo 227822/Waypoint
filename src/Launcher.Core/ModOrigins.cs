@@ -215,6 +215,8 @@ public static class ModOrigins
     {
         string binary = Path.Combine(binaries, next.Id), source = Path.Combine(root, "Mods", "Source", next.Id);
         bool defaultBinaries = UsesDefaultBinaries(root, binaries);
+        if (!defaultBinaries && next.Target == "Source")
+            throw new InvalidOperationException(L.Text("Source mods build into Mods/Binaries. Select the normal mod folder before installing source mods."));
         bool checkSource = defaultBinaries || next.Target == "Source";
         if (!ValidSlot(next.Id) || next.Server != ServerKey(root) || !ModCatalog.Physical(binary) || (checkSource && !ModCatalog.Physical(source)))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));

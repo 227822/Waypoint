@@ -10730,6 +10730,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e0283282bcfd" xml:space="preserve">
     <value>Enter a description of 1–2000 characters.</value>
   </data>
+  <data name="Text_e034e372a2fe" xml:space="preserve">
+    <value>Source mods build into Mods/Binaries. Select the normal mod folder before installing source mods.</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Client from Steam</value>
   </data>

@@ -10730,6 +10730,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e0283282bcfd" xml:space="preserve">
     <value>请输入 1–2000 个字符的描述。</value>
   </data>
+  <data name="Text_e034e372a2fe" xml:space="preserve">
+    <value>源码模组会构建到 Mods/Binaries 中。安装源码模组前请先选择默认模组文件夹。</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>来自 Steam 的客户端</value>
   </data>

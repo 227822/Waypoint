@@ -333,6 +333,11 @@ public sealed class ModOriginTests : IDisposable
         var markedCustom = Assert.Single(ModCatalog.Read(customSnapshot));
         Assert.Equal(competingOrigin, markedCustom.Origin);
         Assert.Equal("Binaries", ModOrigins.TargetOf(_root, markedCustom));
+        Assert.NotNull(ModBrowser.CannotInstallSource(customSnapshot));
+        Assert.Null(ModBrowser.CannotInstallSource(Snapshot));
+        string srcStage = Directory.CreateDirectory(Path.Combine(_root, "work-custom-src", "freshsrc")).FullName;
+        var srcOrigin = new ModOrigin(1, ModOrigins.ServerKey(_root), "freshsrc", "1.0.0", "Source", "manual", Manual, null);
+        Assert.Throws<InvalidOperationException>(() => ModOrigins.Stage(Data, _root, customBinaries, srcStage, srcOrigin, null));
     }
 
     [Fact]

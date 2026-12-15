@@ -1009,15 +1009,17 @@ sealed class ModBrowser(Shared shared)
     }
 
     /// <summary>Why this checkout cannot take a mod's source, or null when it can: a release install has no SDK and no
-    /// GameServer.Modding to build it against.</summary>
-    public static string? CannotInstallSource() => Repo.IsInstall
+    /// GameServer.Modding to build it against, and a custom mod folder does not match Mods/Source build output.</summary>
+    public static string? CannotInstallSource(RuntimeSnapshot? state = null) => Repo.IsInstall
         ? L.Text("This mod has no release, and a LocalExile release cannot build mods from source. Use a source checkout of LocalExile to build it, or wait for a release of the mod.")
-        : null;
+        : state?.ModEnvironment is { Folder.Length: > 0 } environment && !ModOrigins.UsesDefaultBinaries(state.Root, environment.Folder)
+            ? L.Text("Source mods build into Mods/Binaries. Select the normal mod folder before installing source mods.")
+            : null;
 
     /// <summary>Why this checkout cannot build a mod now, or null when it can: building needs the .NET 10 SDK.</summary>
     public string? CannotBuild()
     {
-        if (CannotInstallSource() is { } reason) return reason;
+        if (CannotInstallSource(shared.Workspace.Latest) is { } reason) return reason;
         bool sdk = shared.Workspace.Latest?.Requirements.FirstOrDefault(r => r.Name == ".NET 10 SDK")?.Ready == true;
         return sdk ? null : L.Text("Building a mod needs the .NET 10 SDK. Install it (Setup lists what the checkout needs), then try again.");
     }
@@ -1158,7 +1160,7 @@ sealed class ModBrowser(Shared shared)
                   (Directory.Exists(Path.Combine(Environment.CurrentDirectory, "Mods", "Source", staged.Id)) ||
                    ModOrigins.HasSourceSlot(Environment.CurrentDirectory, staged.Id)))))
                 throw new InvalidOperationException(L.Text("Uninstall {0} before installing another copy from a folder. Your settings will be kept.", staged.Id));
-            if (staged.Target == "Source" && CannotInstallSource() is { } reason) throw new InvalidOperationException(reason);
+            if (staged.Target == "Source" && CannotInstallSource(shared.Workspace.Latest) is { } reason) throw new InvalidOperationException(reason);
             var job = Begin(staged.Id, L.Text("Installing…"));
             if (job is null) return null;
             try { return await InstallStagedAsync(job, staged, L.Text("Install mod"), confirmAudit, ensureExtender); }

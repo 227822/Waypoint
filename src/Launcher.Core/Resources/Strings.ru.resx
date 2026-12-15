@@ -10730,6 +10730,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e0283282bcfd" xml:space="preserve">
     <value>Введите описание длиной от 1 до 2000 символов.</value>
   </data>
+  <data name="Text_e034e372a2fe" xml:space="preserve">
+    <value>Моды из исходников собираются в Mods/Binaries. Выберите обычную папку модов перед установкой модов из исходников.</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Клиент из Steam</value>
   </data>

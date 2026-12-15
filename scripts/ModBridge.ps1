@@ -527,6 +527,7 @@ function Install-StagedMod($snapshot) {
         Assert-ModId $id
         Require ($target -cin @('Binaries','Source','Origin')) 'Choose where the mod goes.'
         Require (-not $script:isRelease -or $target -ne 'Source') 'A release install cannot build a mod from source. Install a release of this mod instead.'
+        Require ($target -ne 'Source' -or (Same-Path (Get-ModFolder) (At 'Mods/Binaries'))) 'Source mods build into Mods/Binaries. Select the normal mod folder before installing source mods.'
         $staged = Get-StagedModPath $stageds[$i]
         Require ((Split-Path $staged -Leaf) -ceq $id) 'The prepared mod folder does not match its id.'
         if ($target -eq 'Origin') { Require (-not $ModIds) 'Select one mod at a time.' }

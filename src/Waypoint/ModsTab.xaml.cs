@@ -405,7 +405,7 @@ public partial class ModsTab : UserControl
         if (item.Trust != ModTrust.Ready) return;
         if (item.NeedsBuild)
         {
-            if (ModBrowser.CannotInstallSource() is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return; }
+            if (ModBrowser.CannotInstallSource(State) is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return; }
             if (!Dialog.Ask(Owner, DialogKind.Info, L.Text("Install from source"), ModBrowser.SourceWarning(item), L.Text("Install"), L.Text("Cancel"))) return;
         }
         if (item.Publisher?.Official != true && !Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", item.Publisher?.Label ?? item.Source.Selection), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return;

@@ -209,6 +209,12 @@ try {
     [IO.File]::WriteAllText((At 'Mods/Source/custom/mod.json'), '{"id":"custom","version":"1"}')
     Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
     Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'installing into a custom binaries folder preserves Mods/Source/<id>'
+    $srcStage = Join-Path (Get-WaypointData) ('mod-downloads/' + [guid]::NewGuid().ToString('N') + '/srcmod')
+    New-Item -ItemType Directory -Path $srcStage -Force | Out-Null
+    [IO.File]::WriteAllText((Join-Path $srcStage 'srcmod.csproj'), '<Project />')
+    [IO.File]::WriteAllText((Join-Path $srcStage 'mod.json'), '{"id":"srcmod","version":"1"}')
+    Refused { Operation 'InstallMod' 'srcmod' $srcStage 'Source' } 'source installs are refused while a custom binaries folder is selected'
+    Remove-Item -LiteralPath (Split-Path $srcStage) -Recurse -Force -ErrorAction SilentlyContinue
     $stamp = [guid]::NewGuid().ToString('N')
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@(@{ Kind='Binaries'; Id='custom'; New=$true }) }
     [IO.Directory]::CreateDirectory((At "Mods/.replaced/$stamp")) | Out-Null

@@ -1258,7 +1258,7 @@ public partial class ItemCrafterWindow : FormWindow
             Status(item.SourceStatus, error: true);
             return;
         }
-        if (item.NeedsBuild && ModBrowser.CannotInstallSource() is { } reason) { Status(reason, error: true); return; }
+        if (item.NeedsBuild && ModBrowser.CannotInstallSource(_shared.Workspace.Latest) is { } reason) { Status(reason, error: true); return; }
         if (item.Incompatible && !Dialog.Ask(this, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel")))
         {
             Status(L.Text("Give item needs the Waypoint Tools mod."), error: true);
