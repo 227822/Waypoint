@@ -63,6 +63,9 @@ static class LocalizationChecks
                 var step = SetupGuidance.Describe(new("Original client", false, "Ready"), @"C:\Language check\LocalExile");
                 check(step.Name == "Original client" && step.Action == "ClientFolder" && step.DisplayName == Translated("Original client") && step.Instructions.Contains(Path.Combine(@"C:\Language check\LocalExile", "Client")),
                     $"{tag} setup guidance preserves action routing and the physical copy destination");
+                var standard = new GameLeague("Standard", "", [], [], "Standard league.", true, false);
+                check(standard.DisplayName == Translated("Standard League") && standard.DisplayName != Translated("Standard"),
+                    $"{tag}: Standard league uses its league translation instead of the data-location label");
                 var league = new GameLeague("SSF Allflame", "", [], [],
                     "Plunder sunken treasures and harness the power of the Allflame. Solo Self-Found: no trading or parties.", true, false);
                 var card = new GameLeagueCard(league.Name, [league]);
@@ -135,6 +138,7 @@ static class LocalizationChecks
                 "Russian text is the reviewed text");
             L.Current.SetLanguage("unsupported");
             check(L.Current.Language == "en" && L.Text("Play") == "Play" && CultureInfo.CurrentUICulture.Name == "en", "unsupported language preferences fall back safely to English");
+            check(GameLeague.LocalizeName("Standard") == "Standard", "Standard league keeps 'Standard' in English");
         }
         finally { L.Current.SetLanguage("en"); }
     }

@@ -83,7 +83,9 @@ public sealed record GameLeague(string Name, string Folder, string[] BaseSystems
     public string DisplayName => Custom ? Name : LocalizeName(Name);
     public string DisplayDescription => Custom || Description.StartsWith('#') ? Description : L.Text(Description);
     // "Standard" also labels the launcher's data location and has a different translation there.
-    public static string LocalizeName(string name) => name == "Standard" ? L.Text("Standard League") : L.Text(name);
+    // Keep "Standard" in English while using the league-specific translation in non-English catalogs.
+    public static string LocalizeName(string name) =>
+        name == "Standard" ? (L.Text("Standard League") is var shown && shown == "Standard League" ? "Standard" : shown) : L.Text(name);
     public bool IsMain => !HasEntryOf && EntryOf.Length == 0;
     public override string ToString() => Name;
 }
