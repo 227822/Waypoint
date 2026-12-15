@@ -296,4 +296,56 @@ public sealed class ModOriginTests : IDisposable
         Assert.Empty(Directory.EnumerateDirectories(ModRepository.DownloadsFolder));
         Assert.Equal(Receipt, ModOrigins.Read(Data, _root, Entry));
     }
+
+    [Fact]
+    public void Source_project_never_confers_trust_on_an_unrelated_or_custom_folder_binary()
+    {
+        string source = Directory.CreateDirectory(Path.Combine(_root, "Mods", "Source", Listing.Id)).FullName;
+        File.WriteAllText(Path.Combine(source, "zoom.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(source, "mod.json"), """{"id":"zoom","version":"1.0.0","depends":["other"]}""");
+        var sourceOrigin = Receipt with { Target = "Source", Release = null };
+        File.WriteAllText(Path.Combine(source, ModOrigins.Marker), ModOrigins.Prepare(Data, sourceOrigin));
+
+        // 1. Default Mods/Binaries with an independently marked binary from another publisher must NOT inherit source trust.
+        var competingOrigin = Receipt with { Publisher = Official, Kind = "official" };
+        File.WriteAllText(Marker, ModOrigins.Prepare(Data, competingOrigin));
+        var conflicted = Assert.Single(ModCatalog.Read(Snapshot));
+        Assert.Null(conflicted.Origin);
+        var stage = Directory.CreateDirectory(Path.Combine(_root, "work-conflict", Listing.Id)).FullName;
+        Assert.Throws<InvalidDataException>(() => ModOrigins.Stage(Data, _root, Binaries, stage, sourceOrigin with { Selected = true }, conflicted, choose: true));
+
+        // 2. Default Mods/Binaries with an unmarked binary whose mod.json differs from the source project must NOT inherit source trust.
+        File.Delete(Marker);
+        File.WriteAllText(Path.Combine(Folder, "mod.json"), """{"id":"zoom","version":"1.0.0","author":"Other"}""");
+        Assert.Null(Assert.Single(ModCatalog.Read(Snapshot)).Origin);
+
+        // 3. Custom Game_MODS_FOLDER binary stays isolated from Mods/Source/<id> whether marked or legacy.
+        string customBinaries = Path.Combine(_root, "custom-mods");
+        string customFolder = Directory.CreateDirectory(Path.Combine(customBinaries, Listing.Id)).FullName;
+        File.WriteAllText(Path.Combine(customFolder, "mod.json"), """{"id":"zoom","version":"1.0.0","depends":["other"]}""");
+        File.WriteAllText(Path.Combine(customFolder, "inert.cs"), "// custom");
+        var customSnapshot = Snapshot with { ModEnvironment = new(true, customBinaries, true) };
+        var legacyCustom = Assert.Single(ModCatalog.Read(customSnapshot));
+        Assert.Empty(legacyCustom.Project);
+        Assert.Null(legacyCustom.Origin);
+        File.WriteAllText(Path.Combine(customFolder, ModOrigins.Marker), ModOrigins.Prepare(Data, competingOrigin));
+        var markedCustom = Assert.Single(ModCatalog.Read(customSnapshot));
+        Assert.Equal(competingOrigin, markedCustom.Origin);
+        Assert.Equal("Binaries", ModOrigins.TargetOf(_root, markedCustom));
+    }
+
+    [Fact]
+    public void Folder_or_fresh_install_cannot_bypass_a_source_project_under_another_directory_name()
+    {
+        Directory.Delete(Folder, true);
+        string altSource = Directory.CreateDirectory(Path.Combine(_root, "Mods", "Source", "ZoomProject")).FullName;
+        File.WriteAllText(Path.Combine(altSource, "ZoomProject.csproj"), "<Project />");
+        File.WriteAllText(Path.Combine(altSource, "mod.json"), """{"id":"zoom","version":"1.0.0"}""");
+        Assert.True(ModOrigins.HasSourceSlot(_root, "zoom"));
+        var staged = Directory.CreateDirectory(Path.Combine(_root, "work-alt", Listing.Id)).FullName;
+        var folderOrigin = Receipt with { Kind = "folder", Publisher = null, Release = null };
+        Assert.Throws<InvalidDataException>(() => ModOrigins.Stage(Data, _root, Binaries, staged, folderOrigin, null));
+        var freshOrigin = Receipt with { Version = "2.0.0", Release = ReleaseEvidence.From(Latest) };
+        Assert.Throws<InvalidDataException>(() => ModOrigins.Stage(Data, _root, Binaries, staged, freshOrigin, null));
+    }
 }

@@ -1074,7 +1074,7 @@ sealed class ModBrowser(Shared shared)
             var publisher = view.Publisher!;
             var state = shared.Workspace.Latest!;
             var next = new ModOrigin(1, ModOrigins.ServerKey(state.Root), entry.Id, entry.Version,
-                entry.Project.Length == 0 ? "Binaries" : "Source", publisher.Official ? "official" : "manual", publisher,
+                ModOrigins.TargetOf(state.Root, entry), publisher.Official ? "official" : "manual", publisher,
                 item.ReviewedRelease, Selected: true);
             Directory.CreateDirectory(stage);
             ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, state.ModEnvironment!.Folder, stage, next, entry, choose: true);
@@ -1130,7 +1130,10 @@ sealed class ModBrowser(Shared shared)
         try
         {
             if (shared.Workspace.Latest?.ModEnvironment is { } environment &&
-                (Directory.Exists(Path.Combine(environment.Folder, staged.Id)) || Directory.Exists(Path.Combine(Environment.CurrentDirectory, "Mods", "Source", staged.Id))))
+                (Directory.Exists(Path.Combine(environment.Folder, staged.Id)) ||
+                 ((ModOrigins.UsesDefaultBinaries(Environment.CurrentDirectory, environment.Folder) || staged.Target == "Source") &&
+                  (Directory.Exists(Path.Combine(Environment.CurrentDirectory, "Mods", "Source", staged.Id)) ||
+                   ModOrigins.HasSourceSlot(Environment.CurrentDirectory, staged.Id)))))
                 throw new InvalidOperationException(L.Text("Uninstall {0} before installing another copy from a folder. Your settings will be kept.", staged.Id));
             if (staged.Target == "Source" && CannotInstallSource() is { } reason) throw new InvalidOperationException(reason);
             var job = Begin(staged.Id, L.Text("Installing…"));

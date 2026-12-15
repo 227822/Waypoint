@@ -78,6 +78,7 @@ try {
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'refused settings preserve the previous values'
     New-Item -ItemType Directory -Force (At 'Mods/Source/alpha') | Out-Null
     Set-Content -LiteralPath (At 'Mods/Source/alpha/owner.cs') 'owner source'
+    Copy-Item -LiteralPath (At 'Mods/Binaries/alpha/mod.json') -Destination (At 'Mods/Source/alpha/mod.json')
     $scripts = At 'Mods/Binaries/loose'
     [IO.Directory]::CreateDirectory($scripts) | Out-Null
     [IO.File]::WriteAllText((Join-Path $scripts 'test.cs'), '// first')
@@ -107,6 +108,21 @@ try {
     Check ([IO.File]::ReadAllText((At 'Mods/Binaries/alpha/alpha.dll')) -eq 'inert fixture 1') 'choosing a source does not replace any package files'
     Prepare-Update $update $false 456
     Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'even a fresh plan cannot install from a competing publisher'
+    # A competing binary marker or mismatched manifest beside Mods/Source/alpha must block Source from taking over Binaries.
+    $otherBinOrigin = @{ Schema=1; Id='alpha'; Target='Binaries'; Selected=$false; Kind='manual'; Version='1'; Publisher=@{ RepositoryId=99; OwnerId=999; Source=@{ Owner='bob'; Name='mods'; Branch='main'; SourceOnly=$false } }; Server=(Get-ModServerKey) }
+    $otherRec = Join-Path (Get-WaypointData) 'mod-origins/other-bin-tmp'
+    [IO.File]::WriteAllText($otherRec, ($otherBinOrigin | ConvertTo-Json -Depth 5))
+    $otherKey = Get-ModFileHash $otherRec
+    Move-Item -LiteralPath $otherRec -Destination (Join-Path (Get-WaypointData) "mod-origins/$otherKey.json") -Force
+    [IO.File]::WriteAllText((At 'Mods/Binaries/alpha/.waypoint-origin'), $otherKey)
+    Prepare-Update $update
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a source project cannot overwrite an independently marked binary from another publisher'
+    Remove-Item -LiteralPath (At 'Mods/Binaries/alpha/.waypoint-origin') -Force
+    $origBinManifest = [IO.File]::ReadAllText((At 'Mods/Binaries/alpha/mod.json'))
+    [IO.File]::WriteAllText((At 'Mods/Binaries/alpha/mod.json'), '{"id":"alpha","version":"1","author":"other"}')
+    Prepare-Update $update
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a source project cannot overwrite an unmarked binary with a different manifest'
+    [IO.File]::WriteAllText((At 'Mods/Binaries/alpha/mod.json'), $origBinManifest)
     Prepare-Update $update
     Operation 'InstallMod' 'alpha' $update 'Binaries'
     Check ((Get-Content -LiteralPath (At 'Mods/Binaries/alpha/mod.json') -Raw | ConvertFrom-Json).version -eq '2') 'update installs the new version'
@@ -186,7 +202,10 @@ try {
     Check (-not (Test-Path -LiteralPath $marker)) 'a reinstall does not inherit the uninstalled source'
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'reinstall preserves settings'
     $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
+    New-Item -ItemType Directory -Force (At 'Mods/Source/custom') | Out-Null
+    [IO.File]::WriteAllText((At 'Mods/Source/custom/mod.json'), '{"id":"custom","version":"1"}')
     Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
+    Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'installing into a custom binaries folder preserves Mods/Source/<id>'
     $stamp = [guid]::NewGuid().ToString('N')
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@(@{ Kind='Binaries'; Id='custom'; New=$true }) }
     [IO.Directory]::CreateDirectory((At "Mods/.replaced/$stamp")) | Out-Null
@@ -198,8 +217,15 @@ try {
     Restore-PendingMods
     Check (-not (Test-Path $pending)) 'recovery resumes when the archive returns'
     Operation 'UninstallMod' 'custom'
+    Check (Test-Path -LiteralPath (At 'Mods/Source/custom/mod.json')) 'uninstalling from a custom binaries folder preserves Mods/Source/<id>'
+    Remove-Item -LiteralPath (At 'Mods/Source/custom') -Recurse -Force
     Check (@(Get-ChildItem -LiteralPath (Join-Path $env:Game_MODS_FOLDER '.replaced') -Recurse -Filter custom.dll).Count -eq 1) 'a custom binaries folder uses its own volume for recovery'
     $env:Game_MODS_FOLDER = $null
+    New-Item -ItemType Directory -Force (At 'Mods/Source/AltSlotProject') | Out-Null
+    [IO.File]::WriteAllText((At 'Mods/Source/AltSlotProject/AltSlotProject.csproj'), '<Project />')
+    [IO.File]::WriteAllText((At 'Mods/Source/AltSlotProject/mod.json'), '{"id":"altslot","version":"1"}')
+    Refused { Operation 'InstallMod' 'altslot' (Stage 'altslot' '1') 'Binaries' } 'fresh install cannot bypass a source project under another directory name'
+    Remove-Item -LiteralPath (At 'Mods/Source/AltSlotProject') -Recurse -Force
     $script:ModIds = 'beta;gamma'
     $before = $script:backups
     Operation 'UninstallMod'

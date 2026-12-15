@@ -407,12 +407,48 @@ function Assert-ModPublisher($receipt, [string]$target) {
     Require ($old -and $new -and $old.RepositoryId -eq $new.RepositoryId -and $old.OwnerId -eq $new.OwnerId -and
         $old.Source.Branch -ceq $new.Source.Branch -and $old.Source.SourceOnly -eq $new.Source.SourceOnly) 'The mod publisher or branch changed. Review the source in Browse.'
 }
+function Test-SourceSlotOccupied([string]$id) {
+    $sourceRoot = At 'Mods/Source'
+    if (-not (Test-Path -LiteralPath $sourceRoot -PathType Container)) { return $false }
+    Assert-Physical $sourceRoot
+    foreach ($dir in @(Get-ChildItem -LiteralPath $sourceRoot -Directory | Select-Object -First 512)) {
+        Assert-Physical $dir.FullName
+        if ($dir.Name -ieq $id) { return $true }
+        $projects = @(Get-ChildItem -LiteralPath $dir.FullName -Filter *.csproj -File)
+        $serverDir = Join-Path $dir.FullName 'Server'
+        if (Test-Path -LiteralPath $serverDir -PathType Container) {
+            Assert-Physical $serverDir
+            $projects += @(Get-ChildItem -LiteralPath $serverDir -Filter *.csproj -File)
+        }
+        foreach ($project in @($projects | Select-Object -First 8)) {
+            $fallback = $project.BaseName.ToLowerInvariant()
+            $found = $fallback
+            $manifest = Join-Path $dir.FullName 'mod.json'
+            if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+                Assert-Physical $manifest
+                if ((Get-Item -LiteralPath $manifest -Force).Length -le 131072) {
+                    $raw = [IO.File]::ReadAllText($manifest)
+                    try {
+                        $parsed = $raw | ConvertFrom-Json
+                        if ($parsed -and $parsed.id) { $found = [string]$parsed.id }
+                    } catch {
+                        if ($raw -match '(?i)"id"\s*:\s*"([^"]+)"') { $found = $Matches[1] }
+                    }
+                }
+            }
+            if ($found -ieq $id -or $fallback -ieq $id) { return $true }
+        }
+    }
+    return $false
+}
 function Get-InstallChanges($mod) {
     $id = $mod.Id
     $work = Split-Path $mod.Staged
     $plan = Join-Path $work 'install.json'
+    $defaultBinaries = Same-Path (Get-ModFolder) (At 'Mods/Binaries')
+    $checkSource = $defaultBinaries -or $mod.Target -eq 'Source'
     $binary = Get-ModStamp (Get-ModSlot 'Binaries' $id)
-    $source = Get-ModStamp (Get-ModSlot 'Source' $id)
+    $source = if ($checkSource) { Get-ModStamp (Get-ModSlot 'Source' $id) } else { 'absent' }
     $key = ''
     $client = $null
     if (Test-Path -LiteralPath $plan) {
@@ -428,16 +464,28 @@ function Get-InstallChanges($mod) {
         $receipt = Read-ModOrigin $key $id $request.Target
         if ($mod.Target -eq 'Origin') {
             Require ($receipt.Selected -and $receipt.Publisher -and $request.Target -cin @('Source','Binaries') -and (Test-Path -LiteralPath (Get-ModSlot $request.Target $id))) 'Missing installed mod.'
+            if ($request.Target -ceq 'Source' -and $defaultBinaries -and $binary -ne 'absent') {
+                $bp = $binary -split ':'; $sp = $source -split ':'
+                Require ($bp[1] -ceq '-' -and $sp[0] -cne '-' -and $bp[0] -ceq $sp[0]) 'Another publisher or branch already uses this mod ID.'
+            }
             New-ModChange ("Origin" + $request.Target) $id '' $key
             return
         }
         Require (-not $receipt.Selected -and $mod.Target -ceq $request.Target) 'Wrong package destination.'
         Require ($request.Package -ceq (Get-ModStamp $mod.Staged)) 'The staged package changed.'
-        if ($source -ne 'absent') { Assert-ModPublisher $receipt 'Source' }
+        if ($checkSource -and $source -ne 'absent') {
+            Assert-ModPublisher $receipt 'Source'
+            if ($defaultBinaries -and $binary -ne 'absent') {
+                $bp = $binary -split ':'; $sp = $source -split ':'
+                if ($bp[1] -cne '-') { Assert-ModPublisher $receipt 'Binaries' }
+                else { Require ($sp[0] -cne '-' -and $sp[0] -ceq $bp[0]) 'The installed binary does not match its source project. Review the source in Browse.' }
+            }
+        }
         elseif ($binary -ne 'absent') { Assert-ModPublisher $receipt 'Binaries' }
+        elseif ($checkSource) { Require (-not (Test-SourceSlotOccupied $id)) 'Another source project already uses this mod ID.' }
         $client = $request.Client
     } else {
-        Require ($binary -eq 'absent' -and $source -eq 'absent' -and $mod.Target -ne 'Origin') 'Choose an update source in Browse first.'
+        Require ($binary -eq 'absent' -and $source -eq 'absent' -and $mod.Target -ne 'Origin' -and (-not $checkSource -or -not (Test-SourceSlotOccupied $id))) 'Choose an update source in Browse first.'
     }
     Require (-not (Test-Path -LiteralPath (Join-Path $mod.Staged '.waypoint-origin'))) 'A package cannot supply its own origin.'
     if ($client) {
@@ -454,8 +502,8 @@ function Get-InstallChanges($mod) {
         if (Test-Path -LiteralPath $payload) { New-ModChange 'Client' $id $payload }
         else { New-ModChange 'Client' $id }
     }
-    if ($mod.Target -eq 'Binaries') { New-ModChange 'Source' $id }
-    else { New-ModChange 'Binaries' $id }
+    if ($mod.Target -eq 'Binaries' -and $defaultBinaries) { New-ModChange 'Source' $id }
+    elseif ($mod.Target -eq 'Source' -and $defaultBinaries) { New-ModChange 'Binaries' $id }
     New-ModChange $mod.Target $id $mod.Staged $key
 }
 
@@ -537,7 +585,7 @@ function Uninstall-Mod($snapshot) {
         $client = At "Client/Mods/$id"
         $clientRoot = At 'Client'
         $clientIsLink = (Test-Path -LiteralPath $clientRoot) -and (((Get-Item -LiteralPath $clientRoot -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0)
-        $hasSource = (-not $script:isRelease) -and (Test-Path -LiteralPath $source)
+        $hasSource = (-not $script:isRelease) -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries')) -and (Test-Path -LiteralPath $source)
         $hasClient = (-not $clientIsLink) -and (Test-Path -LiteralPath $client)
         Require ((Test-Path -LiteralPath $binary) -or $hasSource -or $hasClient) "No mod $id is installed."
         [pscustomobject]@{ Id = $id; Binary = $binary; Source = $source; Client = $client; HasSource = $hasSource; HasClient = $hasClient }

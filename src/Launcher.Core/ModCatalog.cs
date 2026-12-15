@@ -195,7 +195,7 @@ public static class ModCatalog
         var entries = new Dictionary<string, ModEntry>(StringComparer.Ordinal);
         var source = new Dictionary<string, string>(StringComparer.Ordinal);
         string sourceRoot = Path.Combine(snapshot.Root, "Mods", "Source");
-        if (Directory.Exists(sourceRoot) && Physical(sourceRoot))
+        if (ModOrigins.UsesDefaultBinaries(snapshot.Root, environment.Folder) && Directory.Exists(sourceRoot) && Physical(sourceRoot))
         {
             foreach (string folder in Directory.EnumerateDirectories(sourceRoot).Take(512))
             {

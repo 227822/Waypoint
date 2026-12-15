@@ -75,13 +75,69 @@ public static class ModOrigins
         return key;
     }
 
+    static bool SamePath(string a, string b) =>
+        Path.TrimEndingDirectorySeparator(Path.GetFullPath(a)).Equals(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(b)),
+            OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+
+    public static bool UsesDefaultBinaries(string root, string binaries) =>
+        SamePath(binaries, Path.Combine(root, "Mods", "Binaries"));
+
+    public static string TargetOf(string root, ModEntry entry) =>
+        entry.Project.Length == 0 || (entry.Folder.Length > 0 && Directory.Exists(entry.Folder) &&
+            !SamePath(entry.Folder, Path.Combine(root, "Mods", "Binaries", entry.Id))) ? "Binaries" : "Source";
+
+    // Match ModCatalog and Build-GatewayMods: a source project occupies its manifest or project ID regardless of folder name.
+    public static bool HasSourceSlot(string root, string id)
+    {
+        string sourceRoot = Path.Combine(root, "Mods", "Source");
+        if (!Directory.Exists(sourceRoot) || !ModCatalog.Physical(sourceRoot)) return false;
+        foreach (string folder in Directory.EnumerateDirectories(sourceRoot).Take(512))
+        {
+            if (!ModCatalog.Physical(folder)) continue;
+            string name = Path.GetFileName(folder);
+            if (name.Equals(id, StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (string project in ModCatalog.ServerProjectsIn(folder).Take(8))
+            {
+                string fallback = Path.GetFileNameWithoutExtension(project).ToLowerInvariant();
+                string found = fallback;
+                string manifest = Path.Combine(folder, "mod.json");
+                if (File.Exists(manifest) && ModCatalog.Physical(manifest) && new FileInfo(manifest).Length <= 131072)
+                {
+                    try
+                    {
+                        using var doc = JsonDocument.Parse(File.ReadAllText(manifest), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                        if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                            foreach (var prop in doc.RootElement.EnumerateObject())
+                                if (prop.Name.Equals("id", StringComparison.OrdinalIgnoreCase) && prop.Value.ValueKind == JsonValueKind.String && prop.Value.GetString() is { Length: > 0 } text)
+                                    found = text;
+                    }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+                }
+                if (found.Equals(id, StringComparison.OrdinalIgnoreCase) || fallback.Equals(id, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+        }
+        return false;
+    }
+
     public static ModOrigin? Read(string data, string root, ModEntry entry)
     {
-        string target = entry.Project.Length == 0 ? "Binaries" : "Source";
+        string target = TargetOf(root, entry);
         string folder = target == "Binaries" ? entry.Folder : ModCatalog.SourceModRoot(root, entry.Project);
         if (folder.Length == 0 || !ValidSlot(entry.Id)) return null;
         try
         {
+            // A source project confers trust on Mods/Binaries/<id> only when that binary is an unmarked build matching its manifest.
+            if (target == "Source" && entry.Folder.Length > 0 && Directory.Exists(entry.Folder))
+            {
+                string binaryMarker = Path.Combine(entry.Folder, Marker);
+                if (File.Exists(binaryMarker) || !ModCatalog.Physical(binaryMarker)) return null;
+                string binManifest = Path.Combine(entry.Folder, "mod.json"), srcManifest = Path.Combine(folder, "mod.json");
+                if (!File.Exists(binManifest) || !File.Exists(srcManifest) || !ModCatalog.Physical(binManifest) || !ModCatalog.Physical(srcManifest) ||
+                    new FileInfo(binManifest).Length > 131072 || new FileInfo(srcManifest).Length > 131072 ||
+                    ModCatalog.Fingerprint(binManifest) != ModCatalog.Fingerprint(srcManifest)) return null;
+            }
             string marker = Path.Combine(folder, Marker);
             if (!File.Exists(marker) || !ModCatalog.Physical(marker) || new FileInfo(marker).Length != 64) return null;
             string key = File.ReadAllText(marker);
@@ -152,27 +208,34 @@ public static class ModOrigins
         bool choose = false, NativeMods.NativeModsClientStore.ClientSnapshot? client = null)
     {
         string binary = Path.Combine(binaries, next.Id), source = Path.Combine(root, "Mods", "Source", next.Id);
-        if (!ValidSlot(next.Id) || next.Server != ServerKey(root) || !ModCatalog.Physical(binary) || !ModCatalog.Physical(source))
+        bool defaultBinaries = UsesDefaultBinaries(root, binaries);
+        bool checkSource = defaultBinaries || next.Target == "Source";
+        if (!ValidSlot(next.Id) || next.Server != ServerKey(root) || !ModCatalog.Physical(binary) || (checkSource && !ModCatalog.Physical(source)))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
-        string b = Stamp(binary), s = Stamp(source);
+        string b = Stamp(binary), s = checkSource ? Stamp(source) : "absent";
         // A leftover ledger row after an interrupted uninstall is retired by PrepareClientChanges.
         // Only an actual client package occupies the slot.
-        if (installed is null && (b != "absent" || s != "absent" || client?.Present == true))
+        if (installed is null && (b != "absent" || s != "absent" || (checkSource && HasSourceSlot(root, next.Id)) || client?.Present == true))
             throw new InvalidDataException(next.Kind == "folder"
                 ? L.Text("Uninstall {0} before installing another copy from a folder. Your settings will be kept.", next.Id)
                 : L.Text("Another publisher or branch already uses this mod ID."));
-        if (installed is { Project.Length: > 0 } && !Path.GetFullPath(ModCatalog.SourceModRoot(root, installed.Project)).Equals(
-                Path.GetFullPath(source), OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))
+        if (checkSource && installed is { Project.Length: > 0 } && !SamePath(ModCatalog.SourceModRoot(root, installed.Project), source))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
         if (installed is null ? choose :
-            installed.Id != next.Id || installed.InstallStamp != b || installed.SourceStamp != s ||
+            installed.Id != next.Id || installed.InstallStamp != b || (checkSource && installed.SourceStamp != s) ||
             Read(data, root, installed) != installed.Origin || (!choose && installed.Origin?.Publisher is null))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
+        if (choose && checkSource && b != "absent" && s != "absent")
+        {
+            string[] bp = b.Split(':'), sp = s.Split(':');
+            if (bp[1] != "-" || sp[0] == "-" || bp[0] != sp[0])
+                throw new InvalidDataException(L.Text("Another publisher or branch already uses this mod ID."));
+        }
         if (!choose && installed?.Origin?.Publisher is { } prior && (prior.RepositoryId != next.Publisher?.RepositoryId ||
             prior.OwnerId != next.Publisher.OwnerId || prior.Source.Channel != next.Publisher.Source.Channel))
             throw new InvalidDataException(L.Text("Another publisher or branch already uses this mod ID."));
         if (choose != next.Selected || choose && (next.Version != installed!.Version ||
-            next.Target != (installed.Project.Length == 0 ? "Binaries" : "Source")))
+            next.Target != TargetOf(root, installed)))
             throw new InvalidDataException(L.Text("The installed mod changed. Refresh and try again."));
         var plan = new { next.Id, next.Target, Binary = b, Source = s, Package = choose ? null : Stamp(staged),
             Assembly = installed?.AssemblyFile, Fingerprint = installed?.Fingerprint,
