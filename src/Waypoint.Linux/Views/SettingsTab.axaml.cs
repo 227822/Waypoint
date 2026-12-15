@@ -670,9 +670,9 @@ partial class SettingsTab : UserControl
         GitHubStatus.Foreground = App.Brush("Shell.TextSecondary");
         try
         {
-            // Verify before persisting so an expired/revoked (401) token is never saved or reported as active.
+            // Verify before persisting so an invalid or unverifiable token never replaces a working saved credential.
             var check = await GitHubHttp.TestTokenAsync($"Waypoint/{Updates.Current}", cleaned, updateSharedTracker: false);
-            if (check.InvalidToken)
+            if (!check.Ok)
             {
                 Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"), GitHubTokenText.DescribeCheck(check));
                 return;
@@ -681,8 +681,6 @@ partial class SettingsTab : UserControl
             GitHubTokenBox.Text = "";
             if (check.Snapshot is { } snap) GitHubRateLimit.Shared.Apply(snap, GitHubRateLimit.Shared.Generation);
             _shared.ModBrowser.OnGitHubAuthChanged();
-            if (!check.Ok)
-                Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"), GitHubTokenText.DescribeCheck(check));
         }
         catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
         {

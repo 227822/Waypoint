@@ -53,19 +53,31 @@ public sealed class ModViewCache
                 || stored.Mods is null || stored.History is null)
                 return null;
             if (source.IsOfficial && !stored.Publisher.Official) return null;
+            if (ModSource.Parse(pubSource.Selection) != pubSource) return null;
             foreach (var mod in stored.Mods)
-                if (mod is null || string.IsNullOrEmpty(mod.Id) || mod.Name is null || mod.Description is null
-                    || mod.Author is null || mod.Version is null || mod.Kind is null || mod.Path is null || mod.Depends is null)
+                if (mod is null || !ModOrigins.ValidSlot(mod.Id) || mod.Id != mod.Id.ToLowerInvariant()
+                    || mod.Name is null || mod.Description is null
+                    || mod.Author is null || mod.Version is null || mod.Kind is null
+                    || (mod.Path is null || (mod.Path.Length > 0 && mod.Path != "mods/" + mod.Id))
+                    || mod.Depends is null)
                     return null;
+            string expectedDownloadPrefix = $"https://github.com/{pubSource.Key}/releases/download/";
             var history = new Dictionary<string, IReadOnlyList<ModRelease>>(StringComparer.Ordinal);
             foreach (var (id, list) in stored.History)
             {
-                if (string.IsNullOrEmpty(id) || list is null) return null;
+                if (!ModOrigins.ValidSlot(id) || id != id.ToLowerInvariant() || list is null) return null;
                 foreach (var release in list)
-                    if (release is null || string.IsNullOrEmpty(release.Id) || release.Version is null || release.Version.Prerelease is null
-                        || string.IsNullOrEmpty(release.Tag) || string.IsNullOrEmpty(release.ZipName)
-                        || string.IsNullOrEmpty(release.ZipUrl) || release.Page is null || release.Notes is null)
+                {
+                    if (release is null || release.Id != id || release.Version is null || release.Version.Prerelease is not { Length: 0 }
+                        || release.Tag != $"{id}-v{release.Version}"
+                        || release.ZipName != $"{id}-{release.Version}.zip"
+                        || string.IsNullOrEmpty(release.ZipUrl)
+                        || !release.ZipUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase)
+                        || !release.ZipUrl.EndsWith("/" + release.ZipName, StringComparison.Ordinal)
+                        || (release.HashUrl is not null && !release.HashUrl.StartsWith(expectedDownloadPrefix, StringComparison.OrdinalIgnoreCase))
+                        || release.Page is null || release.Notes is null)
                         return null;
+                }
                 history[id] = list;
             }
             Dictionary<string, string>? iconHashes = null;

@@ -438,7 +438,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     CommunityCatalogue? _community;
     DateTimeOffset _communityRead;
-    bool _communityFromDisk;
+    bool _communityLiveVerified;
+    long _communityGeneration;
     string? _communityError;
     bool _communityNotPublished;
     Task<CommunityCatalogue?>? _communityReadTask;
@@ -505,7 +506,6 @@ sealed class ModBrowser(Shared shared) : IDisposable
     public void OnGitHubAuthChanged()
     {
         _rateLimitNotices.Clear();
-        _communityError = null;
         foreach (string key in _authErrorKeys.ToArray())
         {
             _errors.Remove(key);
@@ -617,34 +617,36 @@ sealed class ModBrowser(Shared shared) : IDisposable
         {
             _community = disk.Catalogue;
             _communityRead = disk.FetchedUtc;
-            _communityFromDisk = true;
+            _communityLiveVerified = false;
         }
         if (!again && !uncached && _community is not null && IsWithinWindow(_communityRead, CacheFreshWindow))
             return _community;
-        var task = FetchCommunityAsync(uncached ? _verifyHttp : _http);
+        var task = FetchCommunityAsync(uncached ? _verifyHttp : _http, liveVerified: uncached);
         _communityReadTask = task;
         try { return await task; }
         finally { if (_communityReadTask == task) _communityReadTask = null; }
     }
 
-    async Task<CommunityCatalogue?> FetchCommunityAsync(HttpClient client)
+    async Task<CommunityCatalogue?> FetchCommunityAsync(HttpClient client, bool liveVerified)
     {
+        long generation = ++_communityGeneration;
         try
         {
             var fetched = await CommunityCatalogue.FetchAsync(client);
+            if (generation != _communityGeneration) return _community;
             if (fetched is null)
             {
                 // A 404 after a prior load means the feed is withdrawn/unpublished: drop cached authority immediately.
                 _community = null;
                 _communityRead = default;
-                _communityFromDisk = false;
+                _communityLiveVerified = false;
                 _communityNotPublished = true;
                 _communityError = null;
                 _cache.RemoveCommunity();
                 return null;
             }
             _communityNotPublished = false;
-            _communityFromDisk = false;
+            _communityLiveVerified = liveVerified;
             _community = fetched.Value.Catalogue;
             _communityRead = DateTimeOffset.Now;
             _communityError = null;
@@ -653,8 +655,10 @@ sealed class ModBrowser(Shared shared) : IDisposable
         }
         catch (Exception e) when (e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or IOException or InvalidOperationException or TaskCanceledException)
         {
+            if (generation != _communityGeneration) return _community;
             // Per Archives contract: keep the previous valid snapshot readable while blocking installs/updates via _communityError.
             _communityError = e.Message;
+            _communityLiveVerified = false;
             return _community;
         }
     }
@@ -736,13 +740,13 @@ sealed class ModBrowser(Shared shared) : IDisposable
         {
             if (_community is null) return [];
             bool available = _communityError is null && !_communityNotPublished;
-            var configuredProblems = ConfiguredTrustProblems(installed);
             return _community.Mods.Select(mod =>
             {
-                var item = ResolveCommunity(mod, byId.GetValueOrDefault(mod.Listing.Id), available);
+                var installedEntry = byId.GetValueOrDefault(mod.Listing.Id);
+                var item = ResolveCommunity(mod, installedEntry, available);
                 // Never let a single-release community snapshot override a configured repo's tampering/transfer warning.
                 if (item.Trust == ModTrust.Ready
-                    && configuredProblems.TryGetValue((mod.RepositoryId, mod.Listing.Id), out var problem))
+                    && ConfiguredTrustProblem(installedEntry, mod.RepositoryId, mod.Listing.Id) is { } problem)
                     item = item with { Trust = problem, ReviewedRelease = null };
                 return item with { Job = Job(mod.Listing.Id), NativeModsDisabled = disabled, TotalDownloads = mod.DownloadCount };
             })
@@ -829,22 +833,27 @@ sealed class ModBrowser(Shared shared) : IDisposable
         };
     }
 
-    Dictionary<(long RepositoryId, string ModId), ModTrust> ConfiguredTrustProblems(IReadOnlyList<ModEntry> installed)
+    ModTrust? ConfiguredTrustProblem(ModEntry? entry, long communityRepoId, string modId)
     {
-        var problems = new Dictionary<(long, string), ModTrust>();
-        var byId = installed.ToDictionary(e => e.Id, StringComparer.Ordinal);
-        foreach (var source in Listings.Where(s => !s.IsCommunityCatalogue))
+        if (entry is null) return null;
+        return FindConfiguredTrustProblem(
+            Listings.Where(s => !s.IsCommunityCatalogue && Error(s) is null).Select(View).OfType<ModRepositoryView>(),
+            entry, communityRepoId, modId);
+    }
+
+    internal static ModTrust? FindConfiguredTrustProblem(IEnumerable<ModRepositoryView> configuredViews, ModEntry entry, long communityRepoId, string modId)
+    {
+        foreach (var view in configuredViews)
         {
-            if (View(source) is not { Publisher: { } pub } view || Error(source) is not null) continue;
-            foreach (var listing in view.Mods)
-            {
-                if (!byId.TryGetValue(listing.Id, out var entry)) continue;
-                var trust = ModOrigins.Evaluate(view, entry, view.Releases.GetValueOrDefault(listing.Id));
-                if (trust is ModTrust.ReleaseChanged or ModTrust.PublisherChanged)
-                    problems[(pub.RepositoryId, listing.Id)] = trust;
-            }
+            if (view.Publisher is not { } pub) continue;
+            if (!view.Mods.Any(m => m.Id == modId)) continue;
+            var trust = ModOrigins.Evaluate(view, entry, view.Releases.GetValueOrDefault(modId));
+            if (trust is not (ModTrust.ReleaseChanged or ModTrust.PublisherChanged)) continue;
+            if (pub.RepositoryId == communityRepoId
+                || (trust == ModTrust.PublisherChanged && entry.Origin?.Publisher?.RepositoryId == communityRepoId))
+                return trust;
         }
-        return problems;
+        return null;
     }
 
     readonly Dictionary<string, string> _problems = new(StringComparer.Ordinal);
@@ -1385,9 +1394,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
         RequireConfigured(item);
         if (item.FromCommunityCatalogue)
         {
-            if (choose || _communityFromDisk || !IsWithinWindow(_communityRead, VerifyFreshWindow))
+            if (choose || !_communityLiveVerified || !IsWithinWindow(_communityRead, VerifyFreshWindow))
                 await ReadCommunityAsync(again: true, uncached: true);
-            if (_communityFromDisk || _communityError is not null || _communityNotPublished || !IsWithinWindow(_communityRead, VerifyFreshWindow))
+            if (!_communityLiveVerified || _communityError is not null || _communityNotPublished || !IsWithinWindow(_communityRead, VerifyFreshWindow))
                 throw new InvalidDataException(L.Text("Source unavailable. Updates paused."));
             RequireConfigured(item);
             var communityView = ViewFor(item) ?? throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
@@ -1403,9 +1412,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
         string key = item.Source.CacheKey;
         var currentView = View(item.Source);
-        // Reuse a freshly live-verified in-process snapshot for sequential digest-pinned installs; never reuse disk-loaded views or skip source-choice verification.
+        // Reuse only a view verified live through the uncached HTTP client in this process (never disk views or 304 HTTP cache replays).
         if (!choose
-            && currentView is { HistoryComplete: true, LoadedFromDisk: false } fresh
+            && currentView is { HistoryComplete: true, LoadedFromDisk: false, LiveVerified: true } fresh
             && CanShareVerification(item)
             && IsWithinWindow(fresh.Read, VerifyFreshWindow))
         {
@@ -1428,7 +1437,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
             _verifying[key] = reading = ModRepository.ReadAsync(_verifyHttp, item.Source, tryStaticReleaseIndex: true);
         try
         {
-            var view = await reading.WaitAsync(stop);
+            var view = (await reading.WaitAsync(stop)) with { LiveVerified = true };
+            if (!view.HistoryComplete) view = view with { LiveVerified = false };
             RequireConfigured(item);
             if (!view.HistoryComplete && view.RateLimitedUntil is not null && currentView is { HistoryComplete: true })
             {
@@ -1491,7 +1501,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
             {
                 [item.Listing.Id] = checkedReleases.DistinctBy(r => r.Version).OrderByDescending(r => r.Version).ToArray(),
             };
-            var targetedView = new ModRepositoryView(publisher.Source, mods, history, DateTimeOffset.Now) { Publisher = publisher };
+            var targetedView = new ModRepositoryView(publisher.Source, mods, history, DateTimeOffset.Now) { Publisher = publisher, LiveVerified = true };
             RequireConfigured(item);
             CheckOffer(targetedView, item, choose: false);
             return targetedView;
@@ -1519,6 +1529,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
         {
             if (_community is null || _communityError is not null || _communityNotPublished || ViewFor(item) is not { } communityView || item.Publisher != communityView.Publisher)
                 throw new InvalidOperationException(L.Text("Source unavailable. Updates paused."));
+            if (ConfiguredTrustProblem(item.Installed, item.Publisher.RepositoryId, item.Listing.Id) is not null)
+                throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
             return;
         }
         if (!Sources.Contains(item.Source) || Error(item.Source) is not null || View(item.Source) is not { } view ||
@@ -1569,9 +1581,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
         try
         {
             RequireConfigured(item);
-            var beforeCommunity = _community;
             var beforeDownload = ViewFor(item)!;
             CheckOffer(beforeDownload, item, false, latestOnly: item.FromCommunityCatalogue);
+            // Verify uncached live before downloading when the offer came from disk or HTTP cache so untrusted metadata never controls download URLs or staging paths.
+            bool preVerifiedLive = item.FromCommunityCatalogue
+                ? (_communityLiveVerified && IsWithinWindow(_communityRead, VerifyFreshWindow))
+                : (beforeDownload is { LoadedFromDisk: false, LiveVerified: true } && IsWithinWindow(beforeDownload.Read, VerifyFreshWindow));
+            if (!preVerifiedLive)
+                await VerifyAsync(item, false, stop);
             void Progress(long done, long total) => job.Show(total > 0 ? $"{(double)done / total:P0}" : L.Text("{0:N0} KB", done / 1024),
                 total > 0 ? (double)done / total : 0, indeterminate: total <= 0);
             StagedMod staged = item.Release is { } release
@@ -1579,14 +1596,15 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 : await ModRepository.DownloadSourceAsync(_http, item.Publisher!.Source, item.Listing, Progress, stop);
             try
             {
-                // A concurrent release download or a fresh snapshot may already have verified this digest-pinned offer.
-                // Source archives and sidecar-hashed downloads have no GitHub digest, so always recheck after fetching.
-                bool viewUnchanged = item.FromCommunityCatalogue
-                    ? ReferenceEquals(_community, beforeCommunity)
-                    : ReferenceEquals(View(item.Source), beforeDownload);
-                if (!CanShareVerification(item) || viewUnchanged)
+                // Source archives and sidecar-hashed downloads have no GitHub digest, so always re-verify live after downloading.
+                // Digest-pinned downloads were already verified live above; recheck current state/withdrawal before staging.
+                if (!CanShareVerification(item))
                     await VerifyAsync(item, false, stop);
-                else CheckOffer(ViewFor(item) ?? throw new InvalidDataException(L.Text("Source unavailable. Updates paused.")), item, false, latestOnly: item.FromCommunityCatalogue);
+                else
+                {
+                    RequireConfigured(item);
+                    CheckOffer(ViewFor(item) ?? throw new InvalidDataException(L.Text("Source unavailable. Updates paused.")), item, false, latestOnly: item.FromCommunityCatalogue);
+                }
                 return await InstallStagedAsync(job, staged, item.Offer == ModOffer.Update ? L.Text("Update mod") : L.Text("Install mod"), confirmAudit, ensureExtender, item, stop);
             }
             finally { ModRepository.Discard(staged); }
@@ -1622,12 +1640,12 @@ sealed class ModBrowser(Shared shared) : IDisposable
     {
         string root = Environment.CurrentDirectory;
         bool restart = ModCatalog.RestartToApply(staged.Folder);
-        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
-        if (isDualSide && item?.FromCommunityCatalogue == true)
+        if (item?.FromCommunityCatalogue == true && ModRepository.HasDisallowedCommunityClientPayload(staged.Folder))
         {
             End(job);
             throw new InvalidDataException(L.Text("Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods."));
         }
+        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
         if (!isDualSide)
             return await CommitPackageAsync(job, staged, operationName, item, restart, null, false, stop);
 

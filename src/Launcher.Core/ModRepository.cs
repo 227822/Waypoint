@@ -98,6 +98,9 @@ public sealed record ModRepositoryView(ModSource Source, IReadOnlyList<ModListin
     /// <summary>True when this view was hydrated from disk cache rather than verified live in this process.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public bool LoadedFromDisk { get; init; }
+    /// <summary>True only when this view was fetched through an uncached live HTTPS verification in this process.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool LiveVerified { get; init; }
     /// <summary>Optional map of mod ID to lowercase 64-hex SHA-256 of <c>icon.png</c> from <c>releases.json</c>.</summary>
     public IReadOnlyDictionary<string, string>? IconHashes { get; init; }
     /// <summary>Set when GitHub API rate-limiting interrupted release fetching.</summary>
@@ -586,6 +589,10 @@ public static class ModRepository
     /// for <c>Mods/Binaries/&lt;id&gt;/</c>.</summary>
     public static async Task<StagedMod> DownloadReleaseAsync(HttpClient client, ModRelease release, Action<long, long>? progress, CancellationToken stop)
     {
+        if (!ModOrigins.ValidSlot(release.Id) || string.IsNullOrWhiteSpace(release.ZipName)
+            || release.ZipName != Path.GetFileName(release.ZipName)
+            || release.ZipName.Contains("..", StringComparison.Ordinal) || release.ZipName.Contains(':'))
+            throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
         string? expected = release.Sha256;
         if (expected is null && release.HashUrl is not null) expected = LocalExileReleases.HashOf(await GitHubDownload.GetStringAsync(client, release.HashUrl, stop));
         if (expected is null) throw new InvalidDataException(L.Text("release {0} has no SHA-256 for {1}; nothing was installed", release.Tag, release.ZipName));
@@ -750,6 +757,35 @@ public static class ModRepository
         string assembly = ModCatalog.AssemblyName(id, json);
         if (!File.Exists(Path.Combine(folder, assembly)) && !scripts)
             throw new InvalidDataException(L.Text("{0} has neither {1} nor scripts; nothing was installed", id, assembly));
+    }
+
+    /// <summary>True when a staged community package contains any undeclared or declared LECE client payload
+    /// (manifest <c>nativeClient</c> key, top-level <c>Client/</c> folder, <c>*.Client.dll</c>, or <c>.exe</c>).</summary>
+    public static bool HasDisallowedCommunityClientPayload(string folder)
+    {
+        if (NativeModsClientStore.HasNativeClientManifest(folder)) return true;
+        string manifest = Path.Combine(folder, "mod.json");
+        if (File.Exists(manifest) && ModCatalog.Physical(manifest) && new FileInfo(manifest).Length <= 131072)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(manifest), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                if (doc.RootElement.ValueKind == JsonValueKind.Object)
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                        if (prop.Name.Equals("nativeClient", StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return true; }
+        }
+        if (Directory.EnumerateDirectories(folder).Any(d => Path.GetFileName(d).Equals("Client", StringComparison.OrdinalIgnoreCase)))
+            return true;
+        foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
+        {
+            string name = Path.GetFileName(file);
+            if (name.EndsWith(".client.dll", StringComparison.OrdinalIgnoreCase)
+                || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        return false;
     }
 
     static string ReadVersion(string folder)

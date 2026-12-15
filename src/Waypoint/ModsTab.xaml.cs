@@ -591,7 +591,7 @@ public partial class ModsTab : UserControl
         BrowseStatus.Visibility = Visibility.Visible;
         try { await _browser.ReadAsync(source, again); }
         finally { if (generation == _browseGeneration) RefreshButton.IsEnabled = true; }
-        Render();
+        if (generation == _browseGeneration) Render();
     }
 
     void ShowBrowse()

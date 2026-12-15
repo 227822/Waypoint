@@ -131,11 +131,15 @@ public sealed class GitHubRateLimit
             var prev = _current is { } existing && existing.Authenticated == authenticated ? existing : null;
             DateTimeOffset? effectiveBlocked = blockedUntilUtc;
             bool effectiveSecondary = secondary;
-            // Preserve an unexpired secondary throttle cooldown across ordinary quota responses or /rate_limit checks.
+            // Preserve an unexpired secondary cooldown across ordinary quota responses, and never shorten an active cooldown of the same kind.
             if (effectiveBlocked is null && prev is { Secondary: true } && prev.IsBlocked(now))
             {
                 effectiveBlocked = prev.BlockedUntilUtc;
                 effectiveSecondary = true;
+            }
+            else if (effectiveBlocked is { } incoming && prev?.BlockedUntilUtc is { } priorUntil && priorUntil > incoming && effectiveSecondary == prev.Secondary)
+            {
+                effectiveBlocked = priorUntil;
             }
             _current = new GitHubRateLimitSnapshot(
                 limit ?? prev?.Limit,
@@ -683,9 +687,10 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         string url = uri?.AbsoluteUri ?? "";
         var now = _clock();
 
+        // Capture rate-limit generation before reading the token so a concurrent token save/clear invalidates this request's observation.
+        long rateLimitGeneration = _rateLimit.Generation;
         string? token = isApi ? _readToken() : null;
         bool authenticated = !string.IsNullOrEmpty(token);
-        long rateLimitGeneration = _rateLimit.Generation;
 
         GitHubApiCache.Entry? cached = cacheable ? _cache!.TryRead(url) : null;
         if (cached is not null
