@@ -1166,11 +1166,13 @@ Build all mods, Check live status (Python with Frida), Gateway log, the operatio
 The community catalogue v1 reader in Launcher.Core reads the published `LocalExile/Archives` snapshot
 (`https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json`) over CDN with zero GitHub API calls
 and lists it under **Browse → Community mods (LocalExile/Archives)** once published (a 404 before publication is handled
-silently). Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
+silently, and a 404 after publication drops cached install authority). Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
 and [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
 Run the Archives fixture comparison when updating either file. The feed carries release IDs and digests, never install instructions
-or LECE client payloads, and keeps publishers separate by repository ID and mod ID. Installing a community mod shows the
-same third-party trust confirmation as a manually added repository and verifies its SHA-256 before extraction.
+or LECE client payloads, and keeps publishers separate by repository ID and mod ID; each mod page's Versions tab lists the
+catalogue's latest release. Installing a community mod shows the same third-party trust confirmation as a manually added
+repository, verifies its SHA-256 before extraction, and refuses any staged package that includes a LECE client payload
+before installing it.
 
 **Browse** reads a repository's `mods.json` index (the official one is `LocalExile/LocalExile-Mods`; others are added
 from its ⋮ menu by URL and get a trust warning) and its releases. When a repository publishes a static CI-generated
@@ -1178,16 +1180,19 @@ from its ⋮ menu by URL and get a trust warning) and its releases. When a repos
 `raw.githubusercontent.com` — requiring zero `api.github.com` calls for the official repository and zero paginated release
 calls for third-party repositories that publish one — and falls back seamlessly to GitHub's Releases API when no static
 index is present. Repository snapshots and HTTP ETags are cached on disk under Waypoint's data directory (`mod-cache\`
-and `github-cache\`), sequential digest-pinned installs reuse a fresh verification window or perform targeted single-tag
-lookups instead of re-paginating full release history, and custom repositories that own no installed mods load lazily when
-selected in Browse. If GitHub's API rate limit is reached, Waypoint records the reset time, preserves previously cached
-mod lists instead of marking them unavailable, and shows when requests will resume.
+and `github-cache\`) for browsing, sequential digest-pinned installs reuse a fresh in-process live verification window or
+perform targeted single-tag lookups instead of re-paginating full release history (disk-cached views and source choices
+verify live), and custom repositories that own no installed mods load lazily when selected in Browse. If GitHub's API rate
+limit is reached, Waypoint records the reset time, preserves previously cached mod lists instead of marking them
+unavailable, and shows when requests will resume.
 
 **Settings → Advanced → GitHub** accepts an optional GitHub personal access token (public read-only, no repository scopes
-needed) to raise GitHub's REST API limit from 60 requests/hour per IP to 5,000 requests/hour. Waypoint stores the token
-privately outside `settings.json` (DPAPI-encrypted per Windows user in `github-token.dat`, or `0600` on Linux;
-`WAYPOINT_GITHUB_TOKEN` is also supported), attaches it only to `https://api.github.com`, and redacts GitHub tokens from
-diagnostic reports. **Test** queries `/rate_limit` without spending API quota. **Install** and **Update** prefer a release asset
+needed) to raise GitHub's REST API limit from 60 requests/hour per IP to 5,000 requests/hour. Waypoint verifies the token
+before saving it privately per user outside `settings.json` and outside portable/moved data folders (DPAPI-encrypted per
+Windows user in `Waypoint-Private\github-token.dat`, or `0600` on Linux; `WAYPOINT_GITHUB_TOKEN` is captured at startup and
+stripped from child processes), attaches it only to `https://api.github.com`, and redacts GitHub tokens from diagnostic
+reports. **Test** queries `/rate_limit` without spending API quota (and refreshes Waypoint's observed quota state when
+testing the active token). **Install** and **Update** prefer a release asset
 `<id>-<version>.zip` from the tag `<id>-v<version>`, checked against its SHA-256; a mod without a release is
 installed as source (a source checkout only, after asking) and built when the player presses **Build** in My Mods,
 which needs the .NET 10 SDK. Downloads are staged in Waypoint's `mod-downloads` folder. Install and settings-save paths

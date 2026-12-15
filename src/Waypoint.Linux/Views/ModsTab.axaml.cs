@@ -33,6 +33,7 @@ partial class ModsTab : UserControl
     ModEntry? _pageEntry;
     string _pageReadme = "";
     int _pageGeneration;
+    int _browseGeneration;
     ModSettingsForm? _form;
     SettingsEditor? _settingsEditor;
     ModJob? _pageJob;
@@ -60,7 +61,7 @@ partial class ModsTab : UserControl
         _browser.JobsChanged += () => Dispatcher.UIThread.Post(Render);
         _browser.IconsChanged += () => Dispatcher.UIThread.Post(Render);
         NativeModsLaunch.StateChanged += () => Dispatcher.UIThread.Post(Render);
-        GitHubRateLimit.Shared.Changed += () => Dispatcher.UIThread.Post(Render);
+        GitHubRateLimit.Shared.Changed += () => Dispatcher.UIThread.Post(() => { if (IsVisible) Render(); });
         shared.LiveRunning += running => Dispatcher.UIThread.Post(() =>
         {
             _busy = running;
@@ -558,19 +559,26 @@ partial class ModsTab : UserControl
             && BrowseView.IsVisible)
         {
             if (_browser.HasLoaded(source)) ShowBrowse();
-            await ReadBrowseAsync(again: false);
+            await ReadBrowseAsync(again: false, source);
         }
-        else ShowBrowse();
+        else
+        {
+            _browseGeneration++;
+            RefreshButton.IsEnabled = true;
+            ShowBrowse();
+        }
     }
 
-    async Task ReadBrowseAsync(bool again)
+    async Task ReadBrowseAsync(bool again, ModSource? target = null)
     {
-        if (Source is not { } source) return;
+        var source = target ?? Source;
+        if (source is null) return;
+        int generation = ++_browseGeneration;
         RefreshButton.IsEnabled = false;
         BrowseStatus.Text = L.Text("Reading {0} …", source.Selection);
         BrowseStatus.IsVisible = true;
         try { await _browser.ReadAsync(source, again); }
-        finally { RefreshButton.IsEnabled = true; }
+        finally { if (generation == _browseGeneration) RefreshButton.IsEnabled = true; }
         Render();
     }
 
