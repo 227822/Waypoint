@@ -1468,9 +1468,16 @@ static class ModsText
     /// <summary>The question before an uninstall.</summary>
     public static string UninstallQuestion(ModEntry mod, RuntimeSnapshot? state)
     {
-        string archive = state?.ModEnvironment is { Folder.Length: > 0 } env && !ModOrigins.UsesDefaultBinaries(state.Root, env.Folder)
-            ? Path.Combine(env.Folder, ".replaced") : "Mods/.replaced/";
-        return L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.", mod.DisplayTitle, archive);
+        bool custom = state is { Root.Length: > 0, ModEnvironment.Folder.Length: > 0 }
+            && !ModOrigins.UsesDefaultBinaries(state.Root, state.ModEnvironment.Folder);
+        string archive = custom ? Path.Combine(state!.ModEnvironment!.Folder, ".replaced") : "Mods/.replaced/";
+        bool separateClient = custom
+            && ClientVersions.Layout(state!.Root) != ClientLayout.Link
+            && ModOrigins.ValidSlot(mod.Id)
+            && Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(state.Root), mod.Id));
+        return separateClient
+            ? L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.", mod.DisplayTitle, archive)
+            : L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed files in {1}.", mod.DisplayTitle, archive);
     }
 
     /// <summary>The letter on a mod's tile.</summary>

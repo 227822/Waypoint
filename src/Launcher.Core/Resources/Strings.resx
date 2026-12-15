@@ -10586,6 +10586,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_a03307303e43" xml:space="preserve">
     <value>Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.</value>
   </data>
+  <data name="Text_bb2849d48097" xml:space="preserve">
+    <value>Uninstall {0}? Waypoint keeps your settings and archives removed files in {1}.</value>
+  </data>
   <data name="Text_dd543c81626e" xml:space="preserve">
     <value>Frida is optional; its game-control features are not supported on Linux yet.</value>
   </data>
