@@ -978,13 +978,30 @@ sealed class ModBrowser(Shared shared)
         return true;
     }
 
-    public void Remove(ModSource source)
+    internal static HashSet<string> RemovalKeys(ModSource source, IEnumerable<ModSource> configured,
+        Func<ModSource, string> listingKey, bool aliases)
     {
-        if (source.IsOfficial) return;
-        shared.Settings.ModRepositories.RemoveAll(t => ModSource.Parse(t)?.CacheKey == source.CacheKey);
+        var keys = new HashSet<string>(StringComparer.Ordinal);
+        if (source.IsOfficial) return keys;
+        keys.Add(source.CacheKey);
+        if (!aliases) return keys;
+        string group = listingKey(source);
+        foreach (var other in configured)
+            if (!other.IsOfficial && listingKey(other) == group) keys.Add(other.CacheKey);
+        return keys;
+    }
+
+    public void Remove(ModSource source, bool aliases = true)
+    {
+        var keys = RemovalKeys(source, Sources, ListingKey, aliases);
+        if (keys.Count == 0) return;
+        shared.Settings.ModRepositories.RemoveAll(t => ModSource.Parse(t) is { } parsed && keys.Contains(parsed.CacheKey));
         shared.Settings.Save();
-        _views.Remove(source.CacheKey);
-        _errors.Remove(source.CacheKey);
+        foreach (string key in keys)
+        {
+            _views.Remove(key);
+            _errors.Remove(key);
+        }
     }
 
     /// <summary>Why this checkout cannot take a mod's source, or null when it can: a release install has no SDK and no
@@ -1072,12 +1089,14 @@ sealed class ModBrowser(Shared shared)
         {
             var view = await VerifyAsync(item, true, default);
             var publisher = view.Publisher!;
-            var state = shared.Workspace.Latest!;
+            var state = shared.Workspace.Latest ?? throw new InvalidOperationException(L.Text("Choose and check a workspace to see its mods."));
+            var environment = state.ModEnvironment is { Supported: true } env ? env
+                : throw new InvalidOperationException(L.Text("This revision does not have a supported mod host."));
             var next = new ModOrigin(1, ModOrigins.ServerKey(state.Root), entry.Id, entry.Version,
                 ModOrigins.TargetOf(state.Root, entry), publisher.Official ? "official" : "manual", publisher,
                 item.ReviewedRelease, Selected: true);
             Directory.CreateDirectory(stage);
-            ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, state.ModEnvironment!.Folder, stage, next, entry, choose: true);
+            ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, environment.Folder, stage, next, entry, choose: true);
             return await QueuedAsync(job, "InstallMod", L.Text("Choose update source"),
                 new(entry.Id, Staged: stage, Target: "Origin"), L.Text("Choose update source"), item);
         }
@@ -1217,6 +1236,8 @@ sealed class ModBrowser(Shared shared)
         bool restart, string? payload, bool raw, CancellationToken stop)
     {
         var state = shared.Workspace.Latest ?? throw new InvalidOperationException(L.Text("Choose and check a workspace to see its mods."));
+        var environment = state.ModEnvironment is { Supported: true } env ? env
+            : throw new InvalidOperationException(L.Text("This revision does not have a supported mod host."));
         var publisher = item?.Publisher;
         var origin = new ModOrigin(1, ModOrigins.ServerKey(state.Root), staged.Id, staged.Version, staged.Target,
             publisher is null ? "folder" : publisher.Official ? "official" : "manual", publisher,
@@ -1228,8 +1249,8 @@ sealed class ModBrowser(Shared shared)
             await Task.Run(() =>
             {
                 var client = native ? NativeModsClientStore.PrepareClientChanges(state.Root, Path.GetDirectoryName(staged.Folder)!,
-                    staged.Id, payload, raw, state.ModEnvironment!.Folder) : null;
-                ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, state.ModEnvironment!.Folder, staged.Folder, origin, item?.Installed, client: client);
+                    staged.Id, payload, raw, environment.Folder) : null;
+                ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, environment.Folder, staged.Folder, origin, item?.Installed, client: client);
             }, stop);
             stop.ThrowIfCancellationRequested();
             if (item is not null) RequireConfigured(item);

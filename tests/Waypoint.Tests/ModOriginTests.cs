@@ -417,4 +417,45 @@ public sealed class ModOriginTests : IDisposable
             Assert.True(Directory.Exists(staged));
         }
     }
+
+    [Fact]
+    public void Removing_a_deduplicated_repository_drops_all_aliases_while_single_removal_keeps_existing()
+    {
+        var oldAlias = new ModSource("alice", "old");
+        var newAlias = new ModSource("alice", "new");
+        var branch = new ModSource("alice", "old", "dev") { SourceOnly = true };
+        ModSource[] configured = [ModSource.Official, oldAlias, newAlias, branch];
+        string Key(ModSource s) => s == oldAlias || s == newAlias ? "42:7:releases" : s.CacheKey;
+
+        var removedAll = ModBrowser.RemovalKeys(oldAlias, configured, Key, aliases: true);
+        Assert.Equal([newAlias.CacheKey, oldAlias.CacheKey], removedAll.Order(StringComparer.Ordinal));
+
+        var removedSingle = ModBrowser.RemovalKeys(newAlias, configured, Key, aliases: false);
+        Assert.Equal([newAlias.CacheKey], removedSingle);
+
+        Assert.Empty(ModBrowser.RemovalKeys(ModSource.Official, configured, Key, aliases: true));
+    }
+
+    [Fact]
+    public async Task Releases_channel_rename_reads_index_and_releases_from_canonical_name()
+    {
+        var requests = new List<string>();
+        using var client = new HttpClient(new Reply(url =>
+        {
+            requests.Add(url);
+            string body = url.EndsWith("/repos/alice/old", StringComparison.Ordinal)
+                ? """{"id":9007199254740993,"owner":{"id":8000000001,"login":"alice"},"full_name":"alice/new","private":false}"""
+                : url.EndsWith("/mods.json", StringComparison.Ordinal)
+                    ? """{"version":1,"mods":[{"id":"zoom","path":"mods/zoom"}]}"""
+                    : """[{"id":5000000001,"tag_name":"zoom-v1.0.0","draft":false,"prerelease":false,"assets":[{"id":5000000002,"name":"zoom-1.0.0.zip","browser_download_url":"https://github.com/alice/new/releases/download/zoom-v1.0.0/zoom-1.0.0.zip","size":20,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}]""";
+            return new(HttpStatusCode.OK) { Content = new StringContent(body) };
+        }));
+
+        var view = await ModRepository.ReadAsync(client, new("alice", "old"));
+        Assert.Equal("alice/new", view.Publisher!.Source.Key);
+        Assert.Equal(3, requests.Count);
+        Assert.EndsWith("/alice/new/main/mods.json", requests[1]);
+        Assert.EndsWith("/repos/alice/new/releases?per_page=100", requests[2]);
+        Assert.Single(view.Releases);
+    }
 }

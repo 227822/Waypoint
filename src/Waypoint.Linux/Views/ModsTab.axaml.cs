@@ -616,7 +616,7 @@ partial class ModsTab : UserControl
         await ReadBrowseAsync(again: true);
         // Resolve an alias to the existing listing without leaving an invisible new repository.
         var existing = _browser.Listings.FirstOrDefault(s => _browser.ListingKey(s) == _browser.ListingKey(source!));
-        if (existing is not null && existing != source) _browser.Remove(source!);
+        if (existing is not null && existing != source) _browser.Remove(source!, aliases: false);
         FillSources(existing);
         Render();
     }
@@ -656,8 +656,8 @@ partial class ModsTab : UserControl
         SettingsEditor.Show(ChoiceScopeHint, false);
         PageTabs.SelectedItem = ModOverviewPage;
         PageScroll.ScrollToHome();
-        RefreshPage();
-        _ = LoadReadmeAsync(item, entry);
+        RefreshPage(loadReadme: false);
+        if (PageOpen) _ = LoadReadmeAsync(_pageItem, _pageEntry);
     }
 
     void PageTabChanged(object? sender, SelectionChangedEventArgs e)
@@ -683,7 +683,7 @@ partial class ModsTab : UserControl
     }
 
     /// <summary>Redraws the open page from the latest lists: the installed mod and its offer may have changed under it.</summary>
-    void RefreshPage()
+    void RefreshPage(bool loadReadme = true)
     {
         string id = _pageItem?.Listing.Id ?? _pageEntry!.Id;
         var entry = _entries.FirstOrDefault(e => e.Id == id);
@@ -691,7 +691,8 @@ partial class ModsTab : UserControl
         var item = !browse ? _offers.GetValueOrDefault(id)
             : _browser.Items(_pageItem!.Source, _entries).FirstOrDefault(i => i.Listing.Id == id) ?? _pageItem with { Installed = entry, Trust = ModTrust.Unavailable };
         if (browse) entry = item?.MatchingInstallation;
-        if (item?.Publisher != _pageItem?.Publisher || item?.Source != _pageItem?.Source)
+        bool sourceChanged = item?.Publisher != _pageItem?.Publisher || item?.Source != _pageItem?.Source;
+        if (sourceChanged)
         {
             _pageGeneration++;
             _pageReadme = "";
@@ -729,6 +730,7 @@ partial class ModsTab : UserControl
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
         ShowSettings(entry);
         if (_pageReadme.Length == 0) ShowOverview(PageDescription.Text ?? "");
+        if (loadReadme && sourceChanged) _ = LoadReadmeAsync(_pageItem, _pageEntry);
     }
 
     /// <summary>The page's button follows the mod's job while one runs: "40%", "Installing…".</summary>

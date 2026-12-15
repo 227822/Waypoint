@@ -1175,7 +1175,7 @@ installed as source (a source checkout only, after asking) and built when the pl
 which needs the .NET 10 SDK. Downloads are staged in Waypoint's `mod-downloads` folder. Install and settings-save paths
 are checked using the platform's separators and path casing; sibling directories and parent traversal are refused.
 
-**Update sources.** My Mods shows the GitHub publisher, repository and branch separately from the credited
+**Update sources.** My Mods shows the GitHub publisher, repository and branch or release channel separately from the credited
 author. Browse keeps different publishers separate even when they use the same mod ID. A repository URL takes stable releases
 first. An explicit branch URL (including /tree/main) selects its own source, including scripts.
 Refresh resolves GitHub renames by repository and owner ID. Removing a repository leaves installed files and
