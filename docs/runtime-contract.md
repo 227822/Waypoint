@@ -453,7 +453,7 @@ the game client is running, and refuse linked `Client` folders.
   enable/disable and uninstall (requiring Steam `Bundles2/` or extracted client files). `Client/Mods/.merged-cache.inputs` records what the cache was built from (the enabled patches, the
   client build, the merger); a cache that does not match is stale and a failed rebuild removes it. An opted-in launch whose
   enabled `datPatches` mods cannot be built (for example on a standalone `Content.ggpk`) still starts, with a warning. `ModBridge.ps1 UninstallMod` moves any
-  `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` alongside the server folder (skipping linked `Client` folders); Waypoint does the same
+  `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` (while custom-folder server files move to `.replaced/<stamp>/` inside the custom folder, and linked `Client` folders are skipped); Waypoint does the same
   after an update whose `mod.json` no longer declares `nativeClient`, and drops that mod's ledger record and cache rows.
 - Dual-side mods installed from source (`Mods/Source/<id>/`) compile and deploy their client half after `BuildMod` and
   `BuildMods`: Waypoint packs the installed `Client/nativemods-host/LocalExile.Client.Sdk.dll` into an isolated temporary

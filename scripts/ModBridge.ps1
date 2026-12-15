@@ -343,17 +343,20 @@ function Commit-ModChanges($changes, $ids) {
             [IO.File]::WriteAllText($marker, $change.Marker, [Text.Encoding]::ASCII)
         }
     }
-    $archives = @($changes | ForEach-Object { Get-ModArchive $stamp $_.Kind } | Select-Object -Unique)
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@($changes | Select-Object Kind,Id,New) }
     $temp = Join-Path $rootArchive 'pending.json'
     [IO.File]::WriteAllText($temp, ($journal | ConvertTo-Json -Depth 5))
     [IO.File]::Move($temp, $file)
+    $archived = [Collections.Generic.List[string]]::new()
     try {
         foreach ($change in $changes) {
             $live = Get-ModSlot $change.Kind $change.Id
             $slotArchive = Get-ModArchive $stamp $change.Kind
             $rel = "$($change.Kind)/$($change.Id)"
-            if (Test-Path -LiteralPath $live) { Move-ModSlot $live (Join-Path $slotArchive $rel) }
+            if (Test-Path -LiteralPath $live) {
+                Move-ModSlot $live (Join-Path $slotArchive $rel)
+                if ($slotArchive -cnotin $archived) { $archived.Add($slotArchive) }
+            }
             if ($change.New) { Move-ModSlot (Join-Path $slotArchive ".next/$rel") $live }
         }
         if (-not $script:isRelease -and $ids.Count -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries'))) {
@@ -366,7 +369,8 @@ function Commit-ModChanges($changes, $ids) {
         catch { throw "$($commitError.Exception.Message) Recovery also failed: $($_.Exception.Message)" }
         throw $commitError
     }
-    Write-Host "Mod changes committed. Previous files are kept at $($archives -join ', ')."
+    if ($archived.Count) { Write-Host "Mod changes committed. Previous files are kept at $($archived -join ', ')." }
+    else { Write-Host 'Mod changes committed.' }
 }
 function Get-ModServerKey {
     $path = [IO.Path]::GetFullPath($script:root).TrimEnd([IO.Path]::DirectorySeparatorChar)
