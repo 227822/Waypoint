@@ -13,7 +13,12 @@ public sealed class ModViewCache
 {
     const int SchemaVersion = 1;
     const long MaxCacheFileBytes = 12L * 1024 * 1024;
-    static readonly JsonSerializerOptions Json = new() { WriteIndented = false, PropertyNameCaseInsensitive = true };
+    static readonly JsonSerializerOptions Json = new()
+    {
+        WriteIndented = false,
+        PropertyNameCaseInsensitive = true,
+        IgnoreReadOnlyProperties = true,
+    };
 
     readonly Func<string> _directory;
 
@@ -43,21 +48,42 @@ public sealed class ModViewCache
             var stored = JsonSerializer.Deserialize<StoredView>(File.ReadAllText(path, Encoding.UTF8), Json);
             if (stored is null || stored.Schema != SchemaVersion
                 || !string.Equals(stored.CacheKey, source.CacheKey, StringComparison.Ordinal)
-                || stored.Publisher is null || stored.Mods is null || stored.History is null)
+                || stored.Publisher is not { RepositoryId: > 0, OwnerId: > 0, Source: { Owner.Length: > 0, Name.Length: > 0 } pubSource }
+                || pubSource.Channel != source.Channel
+                || stored.Mods is null || stored.History is null)
                 return null;
             if (source.IsOfficial && !stored.Publisher.Official) return null;
-            var history = stored.History.ToDictionary(
-                kv => kv.Key,
-                kv => (IReadOnlyList<ModRelease>)kv.Value,
-                StringComparer.Ordinal);
-            return new ModRepositoryView(stored.Publisher.Source, stored.Mods, history, stored.Read)
+            foreach (var mod in stored.Mods)
+                if (mod is null || string.IsNullOrEmpty(mod.Id) || mod.Name is null || mod.Description is null
+                    || mod.Author is null || mod.Version is null || mod.Kind is null || mod.Path is null || mod.Depends is null)
+                    return null;
+            var history = new Dictionary<string, IReadOnlyList<ModRelease>>(StringComparer.Ordinal);
+            foreach (var (id, list) in stored.History)
+            {
+                if (string.IsNullOrEmpty(id) || list is null) return null;
+                foreach (var release in list)
+                    if (release is null || string.IsNullOrEmpty(release.Id) || release.Version is null
+                        || string.IsNullOrEmpty(release.Tag) || string.IsNullOrEmpty(release.ZipName)
+                        || string.IsNullOrEmpty(release.ZipUrl) || release.Page is null || release.Notes is null)
+                        return null;
+                history[id] = list;
+            }
+            Dictionary<string, string>? iconHashes = null;
+            if (stored.IconHashes is not null)
+            {
+                iconHashes = new Dictionary<string, string>(StringComparer.Ordinal);
+                foreach (var (id, hash) in stored.IconHashes)
+                    if (!string.IsNullOrEmpty(id) && hash is { Length: 64 } && hash.All(Uri.IsHexDigit))
+                        iconHashes[id] = hash.ToLowerInvariant();
+            }
+            return new ModRepositoryView(pubSource, stored.Mods, history, stored.Read)
             {
                 Publisher = stored.Publisher,
                 FromStaticSnapshot = stored.FromStaticSnapshot,
-                IconHashes = stored.IconHashes,
+                IconHashes = iconHashes,
             };
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException or ArgumentException)
         {
             return null;
         }
@@ -132,6 +158,7 @@ public sealed class ModViewCache
 
     static void WriteAtomic(string path, byte[] bytes)
     {
+        if (!ModCatalog.Physical(path)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try

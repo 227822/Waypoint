@@ -253,6 +253,45 @@ public sealed class ModReleaseIndexTests : IDisposable
         var community = cache.TryLoadCommunity();
         Assert.NotNull(community);
         Assert.Equal(3, community!.Value.Catalogue.Mods.Count);
+
+        // Corrupt cached view JSON with null nested fields must return null cleanly instead of throwing NRE.
+        string corruptViewFile = Directory.GetFiles(Path.Combine(_root, "mod-cache"), "repo-*.json").Single();
+        File.WriteAllText(corruptViewFile,
+            $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{"repositoryId":1449354012,"ownerId":349515513,"source":null},"mods":[null],"history":{"zoom":null}}""");
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+    }
+
+    [Fact]
+    public void Release_index_rejects_prereleases_and_clamps_surrogate_pairs_safely()
+    {
+        string surrogateBoundary = new string('x', 4095) + "\U0001F525" + "tail";
+        string clamped = ModRepository.ClampNotes(surrogateBoundary);
+        Assert.Equal(4095, clamped.Length);
+        Assert.False(char.IsHighSurrogate(clamped[^1]));
+
+        string withPrerelease = $$"""
+        {
+          "version": 1,
+          "generatedUtc": "2026-12-15T20:00:00Z",
+          "repository": "LocalExile/LocalExile-Mods",
+          "repositoryId": {{ModPublisher.OfficialRepositoryId}},
+          "ownerId": {{ModPublisher.OfficialOwnerId}},
+          "releases": [
+            {
+              "id": "zoom",
+              "version": "1.3.0-beta",
+              "tag": "zoom-v1.3.0-beta",
+              "releaseId": 5002,
+              "assetId": 6002,
+              "zipName": "zoom-1.3.0-beta.zip",
+              "zipBytes": 4096,
+              "sha256": "{{SampleSha}}"
+            }
+          ]
+        }
+        """;
+        var parsed = ModRepository.ParseReleaseIndex(withPrerelease, ModSource.Official);
+        Assert.Empty(parsed.History);
     }
 
     public void Dispose()

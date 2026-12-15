@@ -37,6 +37,7 @@ public sealed class GitHubHttpTests : IDisposable
             "https://github.com/LocalExile/LocalExile-Mods/releases/download/zoom-v1.0.0/zoom-1.0.0.zip",
             "https://codeload.github.com/LocalExile/LocalExile-Mods/zip/refs/heads/main",
             "http://api.github.com/repos/LocalExile/LocalExile-Mods",
+            "https://api.github.com:8443/repos/LocalExile/LocalExile-Mods",
         })
         {
             using var _ = await client.GetAsync(url);
@@ -47,6 +48,7 @@ public sealed class GitHubHttpTests : IDisposable
         Assert.Null(authSeen[2].Auth);
         Assert.Null(authSeen[3].Auth);
         Assert.Null(authSeen[4].Auth);
+        Assert.Null(authSeen[5].Auth);
     }
 
     [Fact]
@@ -149,6 +151,68 @@ public sealed class GitHubHttpTests : IDisposable
             Assert.Equal("""[{"id":1}]""", await third.Content.ReadAsStringAsync());
         }
         Assert.Equal(2, networkCalls);
+
+        // BypassCacheKey skips both the max-age fast path and conditional If-None-Match injection.
+        using var bypassReq = new HttpRequestMessage(HttpMethod.Get, "https://api.github.com/repos/a/b/releases?per_page=100");
+        bypassReq.Options.Set(GitHubHttpHandler.BypassCacheKey, true);
+        using (var fourth = await client.SendAsync(bypassReq))
+        {
+            Assert.Equal(HttpStatusCode.OK, fourth.StatusCode);
+            Assert.Empty(stub.Requests[^1].Headers.IfNoneMatch);
+        }
+        Assert.Equal(3, networkCalls);
+
+        // Corrupting the cached .body on disk is detected via SHA-256 mismatch and heals on the next GET.
+        string bodyFile = Directory.GetFiles(Path.Combine(_root, "etag-cache"), "*.body").Single();
+        File.WriteAllText(bodyFile, "CORRUPTED");
+        Assert.Null(cache.TryRead("https://api.github.com/repos/a/b/releases?per_page=100"));
+        using (var healed = await client.GetAsync("https://api.github.com/repos/a/b/releases?per_page=100"))
+        {
+            Assert.Equal(HttpStatusCode.OK, healed.StatusCode);
+            Assert.Equal("""[{"id":1}]""", await healed.Content.ReadAsStringAsync());
+            Assert.Empty(stub.Requests[^1].Headers.IfNoneMatch);
+        }
+        Assert.NotNull(cache.TryRead("https://api.github.com/repos/a/b/releases?per_page=100"));
+    }
+
+    [Fact]
+    public async Task Secondary_429_without_remaining_header_preserves_quota_and_secondary_flag()
+    {
+        var now = new DateTimeOffset(2026, 12, 15, 20, 0, 0, TimeSpan.Zero);
+        int step = 0;
+        var stub = new StubHandler(_ =>
+        {
+            step++;
+            if (step == 1)
+            {
+                var ok = new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") };
+                ok.Headers.Add("X-RateLimit-Limit", "5000");
+                ok.Headers.Add("X-RateLimit-Remaining", "4990");
+                ok.Headers.Add("X-RateLimit-Reset", now.AddMinutes(40).ToUnixTimeSeconds().ToString());
+                return ok;
+            }
+            var throttled = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+            {
+                Content = new StringContent("""{"message":"You have exceeded a secondary rate limit."}"""),
+            };
+            throttled.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(45));
+            return throttled;
+        });
+        var tracker = new GitHubRateLimit();
+        using var client = new HttpClient(new GitHubHttpHandler(stub, () => "ghp_0123456789abcdef0123456789abcdef", tracker, cache: null, clock: () => now));
+
+        using var first = await client.GetAsync("https://api.github.com/repos/a/b");
+        Assert.Equal(4990, tracker.Current!.Remaining);
+
+        var ex1 = await Assert.ThrowsAsync<GitHubRateLimitException>(() => client.GetAsync("https://api.github.com/repos/a/c"));
+        Assert.True(ex1.Secondary);
+        Assert.Equal(4990, tracker.Current!.Remaining);
+        Assert.True(tracker.Current.Secondary);
+
+        // Short-circuited retry during cooldown preserves Secondary == true without hitting the network.
+        var ex2 = await Assert.ThrowsAsync<GitHubRateLimitException>(() => client.GetAsync("https://api.github.com/repos/a/d"));
+        Assert.True(ex2.Secondary);
+        Assert.Equal(2, step);
     }
 
     [Fact]

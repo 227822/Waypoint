@@ -160,7 +160,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             long? downloadCount = row.TryGetProperty("downloadCount", out var dc) && dc.ValueKind == JsonValueKind.Number
                 && dc.TryGetInt64(out long parsedDownloads) && parsedDownloads >= 0 ? parsedDownloads : null;
             string notes = row.TryGetProperty("notes", out var nt) && nt.ValueKind == JsonValueKind.String
-                ? (nt.GetString() is { Length: > 4096 } longNotes ? longNotes[..4096] : nt.GetString() ?? "") : "";
+                ? ModRepository.ClampNotes(nt.GetString() ?? "") : "";
             entries.Add(new(source, repo, owner, listing, releaseId, assetId, digest)
             {
                 PublishedUtc = publishedUtc,

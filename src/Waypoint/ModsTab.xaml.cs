@@ -179,7 +179,9 @@ public partial class ModsTab : UserControl
         bool browse = Pages.SelectedItem == BrowsePage;
         InstalledView.Visibility = browse ? Visibility.Collapsed : Visibility.Visible;
         BrowseView.Visibility = browse ? Visibility.Visible : Visibility.Collapsed;
-        if (browse && Source is { } source && !_browser.HasLoaded(source)) _ = ReadBrowseAsync(again: false);
+        if (browse && Source is { } source && !_browser.IsFresh(source) && _browser.Error(source) is null
+            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished))
+            _ = ReadBrowseAsync(again: false);
     }
 
     async void RefreshInstalled(object sender, RoutedEventArgs e)
@@ -563,7 +565,13 @@ public partial class ModsTab : UserControl
     {
         if (_browser is null || _filling || Source is not { } source) return;
         RemoveRepositoryItem.IsEnabled = !source.IsOfficial && !source.IsCommunityCatalogue;
-        if (!_browser.HasLoaded(source) && BrowseView.Visibility == Visibility.Visible) await ReadBrowseAsync(again: false);
+        if (!_browser.IsFresh(source) && _browser.Error(source) is null
+            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished)
+            && BrowseView.Visibility == Visibility.Visible)
+        {
+            if (_browser.HasLoaded(source)) ShowBrowse();
+            await ReadBrowseAsync(again: false);
+        }
         else ShowBrowse();
     }
 

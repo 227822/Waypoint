@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Runtime.InteropServices;
@@ -14,7 +15,8 @@ public sealed record GitHubRateLimitSnapshot(
     DateTimeOffset? ResetUtc,
     DateTimeOffset? BlockedUntilUtc,
     bool Authenticated,
-    DateTimeOffset UpdatedUtc)
+    DateTimeOffset UpdatedUtc,
+    bool Secondary = false)
 {
     public bool IsBlocked(DateTimeOffset now) => BlockedUntilUtc is { } until && until > now;
 }
@@ -82,6 +84,12 @@ public sealed class GitHubRateLimit
         return current is not null && current.IsBlocked(now ?? DateTimeOffset.UtcNow);
     }
 
+    public bool IsBlockedFor(bool authenticated, DateTimeOffset? now = null)
+    {
+        var current = Current;
+        return current is not null && current.Authenticated == authenticated && current.IsBlocked(now ?? DateTimeOffset.UtcNow);
+    }
+
     public DateTimeOffset? BlockedUntilUtc(DateTimeOffset? now = null)
     {
         var current = Current;
@@ -94,7 +102,7 @@ public sealed class GitHubRateLimit
         Changed?.Invoke();
     }
 
-    internal void Record(int? limit, int? remaining, DateTimeOffset? resetUtc, DateTimeOffset? blockedUntilUtc, bool authenticated, DateTimeOffset now)
+    internal void Record(int? limit, int? remaining, DateTimeOffset? resetUtc, DateTimeOffset? blockedUntilUtc, bool authenticated, DateTimeOffset now, bool secondary = false)
     {
         lock (_gate)
         {
@@ -105,7 +113,8 @@ public sealed class GitHubRateLimit
                 resetUtc ?? prev?.ResetUtc,
                 blockedUntilUtc,
                 authenticated,
-                now);
+                now,
+                secondary);
         }
         Changed?.Invoke();
     }
@@ -154,7 +163,7 @@ public sealed class GitHubRateLimit
                         secondary = body.Contains("secondary rate limit", StringComparison.OrdinalIgnoreCase);
                     }
                 }
-                catch (Exception e) when (e is IOException or HttpRequestException or OperationCanceledException) { }
+                catch (Exception e) when (!stop.IsCancellationRequested && e is IOException or HttpRequestException or OperationCanceledException) { }
             }
         }
 
@@ -163,14 +172,18 @@ public sealed class GitHubRateLimit
             var candidate = retryAfterUtc ?? resetUtc ?? now.AddSeconds(60);
             if (candidate < now.AddSeconds(5)) candidate = now.AddSeconds(60);
             if (candidate > now.AddHours(2)) candidate = now.AddHours(2);
-            Record(limit, remaining ?? 0, resetUtc ?? candidate, candidate, authenticated, now);
+            // Preserve previously observed remaining quota on secondary throttling when GitHub omits X-RateLimit-Remaining.
+            int? recordedRemaining = secondary ? remaining : remaining ?? 0;
+            Record(limit, recordedRemaining, resetUtc ?? candidate, candidate, authenticated, now, secondary);
             return new GitHubRateLimitException(candidate, authenticated, secondary, response.StatusCode);
         }
 
         if (limit is not null || remaining is not null || resetUtc is not null)
         {
-            DateTimeOffset? blocked = remaining == 0 && resetUtc is { } until && until > now ? until : null;
-            Record(limit, remaining, resetUtc, blocked, authenticated, now);
+            DateTimeOffset? blocked = remaining == 0 && resetUtc is { } until && until > now
+                ? (until > now.AddHours(2) ? now.AddHours(2) : until)
+                : null;
+            Record(limit, remaining, resetUtc, blocked, authenticated, now, secondary: false);
         }
         return null;
     }
@@ -275,6 +288,7 @@ public static class GitHubTokenStore
             throw new ArgumentException(L.Text("That does not look like a valid GitHub token. Paste only the token itself, with no spaces or line breaks."));
 
         string path = TokenPath;
+        if (!ModCatalog.Physical(path)) throw new IOException(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         byte[] bytes = Encoding.UTF8.GetBytes(cleaned);
         string payload;
@@ -320,7 +334,7 @@ public static class GitHubTokenStore
     public static void Clear()
     {
         string path = TokenPath;
-        try { if (File.Exists(path)) File.Delete(path); }
+        try { if (File.Exists(path) && ModCatalog.Physical(path)) File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         GitHubRateLimit.Shared.Reset();
     }
@@ -425,6 +439,7 @@ public sealed class GitHubApiCache
     static readonly JsonSerializerOptions JsonOptions = new() { WriteIndented = false };
 
     readonly Func<string> _directory;
+    readonly ConcurrentDictionary<string, object> _locks = new(StringComparer.Ordinal);
 
     public static GitHubApiCache Shared { get; } = new(() => Path.Combine(SettingsStore.DataDirectory, "github-cache"));
 
@@ -432,66 +447,83 @@ public sealed class GitHubApiCache
     public GitHubApiCache(Func<string> directory) => _directory = directory;
 
     public sealed record Entry(string Url, string? ETag, string? LastModified, DateTimeOffset FetchedUtc,
-        string? ContentType, string[]? Links, byte[] Body);
+        string? ContentType, string[]? Links, byte[] Body, string? BodySha256 = null);
 
     sealed record Meta(string Url, string? ETag, string? LastModified, DateTimeOffset FetchedUtc,
-        string? ContentType, string[]? Links);
+        string? ContentType, string[]? Links, string? BodySha256 = null);
 
     public Entry? TryRead(string url)
     {
-        var (metaPath, bodyPath) = Paths(url);
-        try
+        var (key, metaPath, bodyPath) = Paths(url);
+        lock (_locks.GetOrAdd(key, static _ => new object()))
         {
-            if (!File.Exists(metaPath) || !File.Exists(bodyPath)) return null;
-            if (!ModCatalog.Physical(metaPath) || !ModCatalog.Physical(bodyPath)) return null;
-            var bodyInfo = new FileInfo(bodyPath);
-            if (bodyInfo.Length > MaxCachedBytes || new FileInfo(metaPath).Length > 32768) return null;
-            var meta = JsonSerializer.Deserialize<Meta>(File.ReadAllText(metaPath, Encoding.UTF8));
-            if (meta is null || !string.Equals(meta.Url, url, StringComparison.Ordinal)) return null;
-            byte[] body = File.ReadAllBytes(bodyPath);
-            return new Entry(meta.Url, meta.ETag, meta.LastModified, meta.FetchedUtc, meta.ContentType, meta.Links, body);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
-        {
-            return null;
+            try
+            {
+                if (!File.Exists(metaPath) || !File.Exists(bodyPath)) return null;
+                if (!ModCatalog.Physical(metaPath) || !ModCatalog.Physical(bodyPath)) return null;
+                var bodyInfo = new FileInfo(bodyPath);
+                if (bodyInfo.Length > MaxCachedBytes || new FileInfo(metaPath).Length > 32768) return null;
+                var meta = JsonSerializer.Deserialize<Meta>(File.ReadAllText(metaPath, Encoding.UTF8));
+                if (meta is null || !string.Equals(meta.Url, url, StringComparison.Ordinal)) return null;
+                if (meta.BodySha256 is not { Length: 64 } expectedHash || !expectedHash.All(Uri.IsHexDigit)) return null;
+                byte[] body = File.ReadAllBytes(bodyPath);
+                string actualHash = Convert.ToHexStringLower(SHA256.HashData(body));
+                if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase)) return null;
+                return new Entry(meta.Url, meta.ETag, meta.LastModified, meta.FetchedUtc, meta.ContentType, meta.Links, body, actualHash);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+            {
+                return null;
+            }
         }
     }
 
-    public void Touch(string url, Entry existing, DateTimeOffset fetchedUtc, string? newEtag = null)
+    public void Touch(string url, Entry existing, DateTimeOffset fetchedUtc, string? newEtag = null, string? newLastModified = null)
     {
-        var (metaPath, _) = Paths(url);
-        try
+        var (key, metaPath, _) = Paths(url);
+        lock (_locks.GetOrAdd(key, static _ => new object()))
         {
-            var meta = new Meta(existing.Url, newEtag ?? existing.ETag, existing.LastModified, fetchedUtc, existing.ContentType, existing.Links);
-            WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
+            try
+            {
+                string bodySha256 = existing.BodySha256 ?? Convert.ToHexStringLower(SHA256.HashData(existing.Body));
+                var meta = new Meta(existing.Url, newEtag ?? existing.ETag, newLastModified ?? existing.LastModified,
+                    fetchedUtc, existing.ContentType, existing.Links, bodySha256);
+                WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     public void Write(string url, string? etag, string? lastModified, DateTimeOffset fetchedUtc,
         string? contentType, string[]? links, byte[] body)
     {
         if (body.Length > MaxCachedBytes) return;
-        var (metaPath, bodyPath) = Paths(url);
-        try
+        var (key, metaPath, bodyPath) = Paths(url);
+        lock (_locks.GetOrAdd(key, static _ => new object()))
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(metaPath)!);
-            WriteAtomic(bodyPath, body);
-            var meta = new Meta(url, etag, lastModified, fetchedUtc, contentType, links);
-            WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
+            try
+            {
+                if (!ModCatalog.Physical(metaPath) || !ModCatalog.Physical(bodyPath)) return;
+                Directory.CreateDirectory(Path.GetDirectoryName(metaPath)!);
+                string bodySha256 = Convert.ToHexStringLower(SHA256.HashData(body));
+                WriteAtomic(bodyPath, body);
+                var meta = new Meta(url, etag, lastModified, fetchedUtc, contentType, links, bodySha256);
+                WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    (string MetaPath, string BodyPath) Paths(string url)
+    (string Key, string MetaPath, string BodyPath) Paths(string url)
     {
         string key = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(url)));
         string dir = _directory();
-        return (Path.Combine(dir, key + ".meta.json"), Path.Combine(dir, key + ".body"));
+        return (key, Path.Combine(dir, key + ".meta.json"), Path.Combine(dir, key + ".body"));
     }
 
     static void WriteAtomic(string path, byte[] bytes)
     {
+        if (!ModCatalog.Physical(path)) return;
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         try
@@ -542,7 +574,8 @@ public sealed class GitHubHttpHandler : DelegatingHandler
     public static bool IsApiHost(Uri? uri) =>
         uri is not null
         && uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
-        && uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase);
+        && uri.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase)
+        && uri.IsDefaultPort;
 
     static bool IsRawSnapshotHost(Uri? uri) =>
         uri is not null
@@ -562,10 +595,12 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         string url = uri?.AbsoluteUri ?? "";
         var now = _clock();
 
-        GitHubApiCache.Entry? cached = cacheable ? _cache!.TryRead(url) : null;
-        if (!bypassCache && cached is not null && request.Options.TryGetValue(CacheMaxAgeKey, out var maxAge) && maxAge > TimeSpan.Zero && now - cached.FetchedUtc < maxAge)
+        GitHubApiCache.Entry? cached = cacheable && !bypassCache ? _cache!.TryRead(url) : null;
+        if (!bypassCache && cached is not null && request.Options.TryGetValue(CacheMaxAgeKey, out var maxAge) && maxAge > TimeSpan.Zero)
         {
-            return BuildCachedResponse(request, cached);
+            var age = now - cached.FetchedUtc;
+            if (age >= TimeSpan.Zero && age < maxAge)
+                return BuildCachedResponse(request, cached);
         }
 
         string? token = isApi ? _readToken() : null;
@@ -573,14 +608,14 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         if (isApi && !bypassRateLimit && _rateLimit.Current is { } current && current.Authenticated == authenticated && current.IsBlocked(now))
         {
             // Do not hammer api.github.com while the primary/secondary rate-limit window is still active.
-            throw new GitHubRateLimitException(current.BlockedUntilUtc, authenticated, secondary: current.Remaining is > 0);
+            throw new GitHubRateLimitException(current.BlockedUntilUtc, authenticated, secondary: current.Secondary);
         }
 
         if (authenticated && request.Headers.Authorization is null)
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         bool injectedConditional = false;
-        if (cacheable && cached is not null && request.Headers.IfNoneMatch.Count == 0 && request.Headers.IfModifiedSince is null)
+        if (!bypassCache && cacheable && cached is not null && request.Headers.IfNoneMatch.Count == 0 && request.Headers.IfModifiedSince is null)
         {
             if (cached.ETag is { Length: > 0 } etag && EntityTagHeaderValue.TryParse(etag, out var parsedEtag))
             {
@@ -615,9 +650,10 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         if (injectedConditional && response.StatusCode == HttpStatusCode.NotModified && cached is not null)
         {
             string? newEtag = response.Headers.ETag?.ToString();
-            _cache!.Touch(url, cached, now, newEtag);
+            string? newLastModified = response.Content.Headers.LastModified?.ToString("R");
+            _cache!.Touch(url, cached, now, newEtag, newLastModified);
             response.Dispose();
-            return BuildCachedResponse(request, cached);
+            return BuildCachedResponse(request, cached with { ETag = newEtag ?? cached.ETag, LastModified = newLastModified ?? cached.LastModified });
         }
 
         if (cacheable && response.StatusCode == HttpStatusCode.OK
@@ -636,10 +672,12 @@ public sealed class GitHubHttpHandler : DelegatingHandler
                     _cache!.Write(url, etag, lastModified, now, contentType, links, body);
                 }
                 // Replace content with a fresh ByteArrayContent so callers always read cleanly from offset 0.
+                var oldContent = response.Content;
                 var fresh = new ByteArrayContent(body);
-                if (response.Content.Headers.ContentType is { } ctHeader) fresh.Headers.ContentType = ctHeader;
-                if (response.Content.Headers.LastModified is { } lmHeader) fresh.Headers.LastModified = lmHeader;
+                if (oldContent.Headers.ContentType is { } ctHeader) fresh.Headers.ContentType = ctHeader;
+                if (oldContent.Headers.LastModified is { } lmHeader) fresh.Headers.LastModified = lmHeader;
                 response.Content = fresh;
+                oldContent.Dispose();
             }
         }
 
@@ -655,6 +693,8 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         };
         if (entry.ContentType is { Length: > 0 } ct && MediaTypeHeaderValue.TryParse(ct, out var parsed))
             message.Content.Headers.ContentType = parsed;
+        if (entry.LastModified is { Length: > 0 } lm && DateTimeOffset.TryParse(lm, out var parsedLm))
+            message.Content.Headers.LastModified = parsedLm;
         if (entry.ETag is { Length: > 0 } etag && EntityTagHeaderValue.TryParse(etag, out var parsedEtag))
             message.Headers.ETag = parsedEtag;
         if (entry.Links is { Length: > 0 } links)

@@ -428,6 +428,7 @@ sealed class ModBrowser(Shared shared)
     readonly ModViewCache _cache = ModViewCache.Shared;
     readonly Dictionary<string, ModRepositoryView> _views = new(StringComparer.Ordinal);
     readonly Dictionary<string, string> _errors = new(StringComparer.Ordinal);
+    readonly HashSet<string> _authErrorKeys = new(StringComparer.Ordinal);
     readonly Dictionary<string, string> _rateLimitNotices = new(StringComparer.Ordinal);
     readonly Dictionary<string, Task<ModRepositoryView?>> _reads = new(StringComparer.Ordinal);
 
@@ -467,15 +468,39 @@ sealed class ModBrowser(Shared shared)
     public bool CommunityNotPublished => _communityNotPublished && _community is null;
     public bool HasLoaded(ModSource source) => source.IsCommunityCatalogue ? _community is not null : View(source) is not null;
 
-    /// <summary>Clears transient rate-limit notices/errors after the user updates or clears their GitHub token.</summary>
+    static bool IsWithinWindow(DateTimeOffset timestamp, TimeSpan window)
+    {
+        var age = DateTimeOffset.Now - timestamp;
+        return age >= TimeSpan.Zero && age < window;
+    }
+
+    bool IsStillConfigured(ModSource source) =>
+        source.IsOfficial || source.IsCommunityCatalogue || Sources.Any(s => s.CacheKey == source.CacheKey);
+
+    /// <summary>True when <paramref name="source"/> is loaded and still within <see cref="CacheFreshWindow"/>
+    /// (or serving a cached direct-API snapshot while rate-limited).</summary>
+    public bool IsFresh(ModSource source)
+    {
+        if (source.IsCommunityCatalogue)
+            return _community is not null && IsWithinWindow(_communityRead, CacheFreshWindow);
+        if (View(source) is not { HistoryComplete: true } view) return false;
+        if (IsWithinWindow(view.Read, CacheFreshWindow)) return true;
+        return !view.FromStaticSnapshot && !source.IsOfficial
+            && GitHubRateLimit.Shared.IsBlockedFor(GitHubTokenStore.Read() is not null);
+    }
+
+    /// <summary>Clears transient rate-limit and auth errors/notices after the user updates or clears their GitHub token.</summary>
     public void OnGitHubAuthChanged()
     {
         _rateLimitNotices.Clear();
-        foreach (string key in _errors.Keys.ToArray())
-            if (_errors[key].Contains("rate limit", StringComparison.OrdinalIgnoreCase)
-                || _errors[key].Contains("401", StringComparison.OrdinalIgnoreCase)
-                || _errors[key].Contains("403", StringComparison.OrdinalIgnoreCase))
-                _errors.Remove(key);
+        foreach (string key in _authErrorKeys.ToArray())
+        {
+            _errors.Remove(key);
+            _authErrorKeys.Remove(key);
+        }
+        foreach (string key in _views.Keys.ToArray())
+            if (_views[key] is { HistoryComplete: false, RateLimitedUntil: not null })
+                _views.Remove(key);
     }
 
     /// <summary>Reads a repository's index and releases (or the Archives community catalogue); with <paramref name="again"/>
@@ -503,17 +528,21 @@ sealed class ModBrowser(Shared shared)
             _views[source.CacheKey] = known = disk;
         }
         if (!known.HistoryComplete) return null;
-        if (DateTimeOffset.Now - known.Read < CacheFreshWindow) return known;
+        if (IsWithinWindow(known.Read, CacheFreshWindow)) return known;
         // When rate-limited on direct GitHub API repos, serve the cached snapshot instead of burning failing requests.
-        if (!known.FromStaticSnapshot && !source.IsOfficial && GitHubRateLimit.Shared.IsBlocked())
+        if (!known.FromStaticSnapshot && !source.IsOfficial && GitHubRateLimit.Shared.IsBlockedFor(GitHubTokenStore.Read() is not null))
         {
             var current = GitHubRateLimit.Shared.Current;
             _rateLimitNotices[source.CacheKey] = GitHubRateLimitException.FormatMessage(
-                current?.BlockedUntilUtc, current?.Authenticated ?? false, secondary: current?.Remaining is > 0);
+                current?.BlockedUntilUtc, current?.Authenticated ?? false, secondary: current?.Secondary == true);
             return known;
         }
         return null;
     }
+
+    static bool IsAuthOrRateLimitFailure(Exception ex) =>
+        ex is GitHubRateLimitException
+        || ex is HttpRequestException { StatusCode: System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.TooManyRequests };
 
     async Task<ModRepositoryView?> ReadSourceAsync(ModSource source)
     {
@@ -523,17 +552,20 @@ sealed class ModBrowser(Shared shared)
         try
         {
             var view = await ModRepository.ReadAsync(_http, source, tryStaticReleaseIndex: true);
+            if (!IsStillConfigured(source)) return null;
             if (!view.HistoryComplete && view.RateLimitedUntil is not null
                 && _views.TryGetValue(source.CacheKey, out var existing) && existing.HistoryComplete)
             {
                 // Preserve the previously complete cached snapshot instead of downgrading it to Unavailable on a rate limit.
                 _errors.Remove(source.CacheKey);
+                _authErrorKeys.Remove(source.CacheKey);
                 _rateLimitNotices[source.CacheKey] = view.ReleasesError
-                    ?? GitHubRateLimitException.FormatMessage(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: false);
+                    ?? GitHubRateLimitException.FormatMessage(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: view.RateLimitSecondary);
                 return existing;
             }
             _views[source.CacheKey] = view;
             _errors.Remove(source.CacheKey);
+            _authErrorKeys.Remove(source.CacheKey);
             _rateLimitNotices.Remove(source.CacheKey);
             if (view.HistoryComplete && view.Publisher is not null) _cache.SaveView(source, view);
             _ = RefreshIconsAsync(view);
@@ -541,20 +573,26 @@ sealed class ModBrowser(Shared shared)
         }
         catch (GitHubRateLimitException rle)
         {
+            if (!IsStillConfigured(source)) return null;
             if (_views.TryGetValue(source.CacheKey, out var cached) && cached.HistoryComplete)
             {
                 _errors.Remove(source.CacheKey);
+                _authErrorKeys.Remove(source.CacheKey);
                 _rateLimitNotices[source.CacheKey] = rle.Message;
                 return cached;
             }
             _rateLimitNotices.Remove(source.CacheKey);
             _errors[source.CacheKey] = rle.Message;
+            _authErrorKeys.Add(source.CacheKey);
             return _views.GetValueOrDefault(source.CacheKey);
         }
         catch (Exception e) when (e is HttpRequestException or InvalidDataException or System.Text.Json.JsonException or IOException or InvalidOperationException or TaskCanceledException)
         {
+            if (!IsStillConfigured(source)) return null;
             _rateLimitNotices.Remove(source.CacheKey);
             _errors[source.CacheKey] = e.Message;
+            if (IsAuthOrRateLimitFailure(e)) _authErrorKeys.Add(source.CacheKey);
+            else _authErrorKeys.Remove(source.CacheKey);
             return _views.GetValueOrDefault(source.CacheKey);
         }
     }
@@ -567,7 +605,7 @@ sealed class ModBrowser(Shared shared)
             _community = disk.Catalogue;
             _communityRead = disk.FetchedUtc;
         }
-        if (!again && _community is not null && DateTimeOffset.Now - _communityRead < CacheFreshWindow)
+        if (!again && _community is not null && IsWithinWindow(_communityRead, CacheFreshWindow))
             return _community;
         var task = _communityReadTask = FetchCommunityAsync();
         try { return await task; }
@@ -1213,6 +1251,7 @@ sealed class ModBrowser(Shared shared)
         {
             _views.Remove(key);
             _errors.Remove(key);
+            _authErrorKeys.Remove(key);
             _rateLimitNotices.Remove(key);
         }
     }
@@ -1280,7 +1319,7 @@ sealed class ModBrowser(Shared shared)
         RequireConfigured(item);
         if (item.FromCommunityCatalogue)
         {
-            if (DateTimeOffset.Now - _communityRead >= VerifyFreshWindow)
+            if (!IsWithinWindow(_communityRead, VerifyFreshWindow))
                 await ReadCommunityAsync(again: true);
             RequireConfigured(item);
             var communityView = ViewFor(item) ?? throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
@@ -1294,7 +1333,7 @@ sealed class ModBrowser(Shared shared)
         // does not need to re-paginate every release in the repository on every sequential click.
         if (currentView is { HistoryComplete: true } fresh
             && (choose || CanShareVerification(item))
-            && DateTimeOffset.Now - fresh.Read < VerifyFreshWindow)
+            && IsWithinWindow(fresh.Read, VerifyFreshWindow))
         {
             CheckOffer(fresh, item, choose);
             return fresh;
@@ -1318,11 +1357,12 @@ sealed class ModBrowser(Shared shared)
             if (!view.HistoryComplete && view.RateLimitedUntil is not null && currentView is { HistoryComplete: true })
             {
                 _rateLimitNotices[key] = view.ReleasesError
-                    ?? GitHubRateLimitException.FormatMessage(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: false);
-                throw new GitHubRateLimitException(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: false);
+                    ?? GitHubRateLimitException.FormatMessage(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: view.RateLimitSecondary);
+                throw new GitHubRateLimitException(view.RateLimitedUntil, GitHubTokenStore.Read() is not null, secondary: view.RateLimitSecondary);
             }
             _views[key] = view;
             _errors.Remove(key);
+            _authErrorKeys.Remove(key);
             _rateLimitNotices.Remove(key);
             if (view.HistoryComplete && view.Publisher is not null) _cache.SaveView(item.Source, view);
             CheckOffer(view, item, choose);
@@ -1330,13 +1370,25 @@ sealed class ModBrowser(Shared shared)
         }
         catch (GitHubRateLimitException rle) when (!stop.IsCancellationRequested)
         {
-            if (currentView is { HistoryComplete: true }) _rateLimitNotices[key] = rle.Message;
-            else _errors[key] = rle.Message;
+            if (IsStillConfigured(item.Source))
+            {
+                if (currentView is { HistoryComplete: true }) _rateLimitNotices[key] = rle.Message;
+                else
+                {
+                    _errors[key] = rle.Message;
+                    _authErrorKeys.Add(key);
+                }
+            }
             throw;
         }
         catch (Exception e) when (!stop.IsCancellationRequested && e is (HttpRequestException or IOException or System.Text.Json.JsonException or TaskCanceledException))
         {
-            _errors[key] = e.Message;
+            if (IsStillConfigured(item.Source))
+            {
+                _errors[key] = e.Message;
+                if (IsAuthOrRateLimitFailure(e)) _authErrorKeys.Add(key);
+                else _authErrorKeys.Remove(key);
+            }
             throw;
         }
         finally { if (_verifying.GetValueOrDefault(key) == reading) _verifying.Remove(key); }
@@ -1370,12 +1422,17 @@ sealed class ModBrowser(Shared shared)
         }
         catch (GitHubRateLimitException rle) when (!stop.IsCancellationRequested)
         {
-            _rateLimitNotices[key] = rle.Message;
+            if (IsStillConfigured(item.Source)) _rateLimitNotices[key] = rle.Message;
             throw;
         }
         catch (Exception e) when (!stop.IsCancellationRequested && e is (HttpRequestException or IOException or System.Text.Json.JsonException or TaskCanceledException))
         {
-            _errors[key] = e.Message;
+            if (IsStillConfigured(item.Source))
+            {
+                _errors[key] = e.Message;
+                if (IsAuthOrRateLimitFailure(e)) _authErrorKeys.Add(key);
+                else _authErrorKeys.Remove(key);
+            }
             throw;
         }
     }
@@ -1917,7 +1974,7 @@ static class ModsText
 
     static string? ReleaseProblem(ModRepositoryView? view) =>
         view?.ReleasesError is { } releases ? L.Text("Source unavailable. Updates paused.") + " " + releases
-        : view is { HistoryComplete: false, RateLimitedUntil: { } until } ? GitHubRateLimitException.FormatMessage(until, GitHubTokenStore.Read() is not null, secondary: false)
+        : view is { HistoryComplete: false, RateLimitedUntil: { } until } ? GitHubRateLimitException.FormatMessage(until, GitHubTokenStore.Read() is not null, secondary: view.RateLimitSecondary)
         : view is { HistoryComplete: false } ? L.Text("Only part of the release history is available. Refresh to retry.")
         : null;
 

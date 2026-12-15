@@ -629,7 +629,7 @@ partial class SettingsTab : UserControl
 
     void ShowGitHubStatus()
     {
-        if (_shared is null) return;
+        if (_shared is null || _githubBusy) return;
         var (summary, brushKey) = GitHubTokenText.Describe(
             GitHubRateLimit.Shared.Current,
             GitHubTokenStore.HasSavedToken,

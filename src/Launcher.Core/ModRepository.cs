@@ -99,6 +99,8 @@ public sealed record ModRepositoryView(ModSource Source, IReadOnlyList<ModListin
     public IReadOnlyDictionary<string, string>? IconHashes { get; init; }
     /// <summary>Set when GitHub API rate-limiting interrupted release fetching.</summary>
     public DateTimeOffset? RateLimitedUntil { get; init; }
+    /// <summary>True when the interrupting rate limit was secondary throttling rather than primary quota exhaustion.</summary>
+    public bool RateLimitSecondary { get; init; }
     public IReadOnlyDictionary<string, ModRelease> Releases { get; } = History.Where(h => h.Value.Count > 0).ToDictionary(h => h.Key, h => h.Value[0], StringComparer.Ordinal);
     public bool HistoryComplete => ReleasesError is null && !PartialHistory;
 
@@ -269,7 +271,9 @@ public static class ModRepository
 
             string id = Text("id");
             string versionText = Text("version");
-            if (!ModOrigins.ValidSlot(id) || id != id.ToLowerInvariant() || ReleaseVersion.Parse(versionText) is not { } version) continue;
+            if (!ModOrigins.ValidSlot(id) || id != id.ToLowerInvariant()
+                || ReleaseVersion.Parse(versionText) is not { Prerelease.Length: 0 } version
+                || versionText != version.ToString()) continue;
             string expectedTag = $"{id}-v{version}";
             string expectedZip = $"{id}-{version}.zip";
             string tag = Text("tag");
@@ -285,8 +289,7 @@ public static class ModRepository
             string? hashUrl = hashAssetId > 0 ? zipUrl + ".sha256" : null;
             DateTimeOffset? published = row.TryGetProperty("publishedUtc", out var pubProp) && pubProp.ValueKind == JsonValueKind.String
                 && DateTimeOffset.TryParse(pubProp.GetString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when) ? when : null;
-            string notes = Text("notes");
-            if (notes.Length > 4096) notes = notes[..4096];
+            string notes = ClampNotes(Text("notes"));
             long? downloads = row.TryGetProperty("downloadCount", out var dcProp) && dcProp.ValueKind == JsonValueKind.Number
                 && dcProp.TryGetInt64(out long dc) && dc >= 0 ? dc : null;
 
@@ -313,6 +316,14 @@ public static class ModRepository
         }
 
         return new ModReleaseIndex(generated, publisher, GroupHistory(releases), iconHashes);
+    }
+
+    internal static string ClampNotes(string notes, int maxLength = 4096)
+    {
+        if (notes.Length <= maxLength) return notes;
+        int cut = maxLength;
+        if (cut > 0 && char.IsHighSurrogate(notes[cut - 1])) cut--;
+        return notes[..cut];
     }
 
     /// <summary>Fetches a single published release by tag (1 API call instead of paginating all releases). Null on 404.</summary>
@@ -487,6 +498,7 @@ public static class ModRepository
         var releases = new List<ModRelease>();
         string? releasesError = null;
         DateTimeOffset? rateLimitedUntil = null;
+        bool rateLimitSecondary = false;
         int page = 1;
         bool partial = false;
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stop);
@@ -516,6 +528,7 @@ public static class ModRepository
         catch (GitHubRateLimitException rle) when (!stop.IsCancellationRequested)
         {
             rateLimitedUntil = rle.ResetUtc;
+            rateLimitSecondary = rle.Secondary;
             if (page == 1) releasesError = rle.Message;
             else partial = true;
         }
@@ -528,6 +541,7 @@ public static class ModRepository
         {
             Publisher = publisher,
             RateLimitedUntil = rateLimitedUntil,
+            RateLimitSecondary = rateLimitSecondary,
         };
     }
 

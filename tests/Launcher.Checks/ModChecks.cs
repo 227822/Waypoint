@@ -162,6 +162,19 @@ static class ModChecks
         var loadedView = viewCache.TryLoadView(ModSource.Official);
         check(loadedView is { FromStaticSnapshot: true, Publisher.Official: true } && loadedView.TotalDownloads("zoom") == 42,
             "disk mod view cache round-trips verified repository snapshots");
+        string corruptView = Directory.GetFiles(Path.Combine(fixture, "mod-cache"), "repo-*.json").Single();
+        File.WriteAllText(corruptView, $$$"""{"schema":1,"cacheKey":"{{{ModSource.Official.CacheKey}}}","read":"2026-12-15T20:00:00Z","publisher":{"repositoryId":1449354012,"ownerId":349515513,"source":null},"mods":[null],"history":{"zoom":null}}""");
+        check(viewCache.TryLoadView(ModSource.Official) is null, "corrupt disk mod view cache recovers cleanly without throwing");
+
+        var apiCache = new GitHubApiCache(Path.Combine(fixture, "gh-cache"));
+        apiCache.Write("https://api.github.com/repos/a/b", "\"v1\"", null, DateTimeOffset.UtcNow, "application/json", null, System.Text.Encoding.UTF8.GetBytes("{}"));
+        check(apiCache.TryRead("https://api.github.com/repos/a/b") is not null, "GitHub API disk cache round-trips verified body");
+        File.WriteAllText(Directory.GetFiles(Path.Combine(fixture, "gh-cache"), "*.body").Single(), "TAMPERED");
+        check(apiCache.TryRead("https://api.github.com/repos/a/b") is null, "GitHub API disk cache rejects corrupted body via SHA-256");
+
+        string clampedNotes = ModRepository.ClampNotes(new string('x', 4095) + "\U0001F525" + "z");
+        check(clampedNotes.Length == 4095 && !char.IsHighSurrogate(clampedNotes[^1]), "release notes clamping preserves valid UTF-16 surrogate pairs");
+        check(!GitHubHttpHandler.IsApiHost(new Uri("https://api.github.com:8443/repos/a/b")), "non-default ports on api.github.com never receive GitHub PAT");
 
         string? prevTokenOverride = GitHubTokenStore.PathOverride;
         GitHubTokenStore.PathOverride = Path.Combine(fixture, "github-token.dat");
