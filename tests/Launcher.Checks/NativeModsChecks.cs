@@ -302,6 +302,15 @@ static class NativeModsChecks
             Directory.Delete(Path.GetDirectoryName(serverOnly)!, recursive: true);
         }
 
+        var work = Path.Combine(nmRoot, "split-transaction");
+        var captured = NativeModsClientStore.PrepareClientChanges(checkout, work, "garden", pkgDir, false);
+        string shadow = Path.Combine(work, "native");
+        check(captured.Ledger == "-" && !File.Exists(WaypointModInstaller.GetLedgerPath(checkout))
+            && File.Exists(Path.Combine(shadow, "Client", "Mods", "garden", "garden.Client.dll"))
+            && File.Exists(NativeModsClientStore.GetClientModStatePath(shadow))
+            && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden",
+            "Preparing a dual-side transaction stages the client, ledger and choices without touching the active install");
+
         // Deploy client half while mod is disabled -> preserves Mods/Binaries/garden and mod-state.txt choice
         var deployedOff = NativeModsClientStore.DeployClientHalf(pkgDir, checkout, enableOverride: null);
         string rowMapPath = Path.Combine(WaypointModInstaller.GetMergedCacheDirectory(checkout), "content-row-map.json");

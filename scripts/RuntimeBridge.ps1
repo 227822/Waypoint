@@ -21,7 +21,7 @@ param(
     [string]$ModStageds = '',
     [string]$ModTargets = '',
     [string]$ModStaged = '',
-    [ValidateSet('','Binaries','Source','Modules','Leagues')][string]$ModTarget = '',
+    [ValidateSet('','Origin','Binaries','Source','Modules','Leagues')][string]$ModTarget = '',
     [string]$ModExpectedHash = '',
     [ValidatePattern('^$|^[0-9a-fA-F]{64}(,[0-9a-fA-F]{64})*$')][string]$ClientExecutableHash = ''
 )
@@ -1214,18 +1214,28 @@ public static class NativeRuntime {
 }
 '@
     Import-RuntimeProfile
-    if ($Action -notin @('Inspect','QueryAccounts')) {
+    $modRecoveryProblem = $null
+    $recoverMods = Test-Path -LiteralPath (At 'Mods/.waypoint-pending')
+    if ($recoverMods -or $Action -notin @('Inspect','QueryAccounts')) {
         # One writer across all launcher instances/checkouts: upstream has fixed shared ports.
         $mutex = [Threading.Mutex]::new($false, 'Local\EmulatorWorkspaceLauncher.Runtime.v1')
         try { $hasLock = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $hasLock = $true }
         Require $hasLock 'Another launcher operation is in progress. Wait for it to finish.'
-        if ($Action -notin @('Register','ManageAccount')) {
+        if (Test-Path -LiteralPath (At 'Mods/.waypoint-pending')) {
+            try { Restore-PendingMods }
+            catch {
+                if ($Action -notin @('Inspect','QueryAccounts')) { throw }
+                $modRecoveryProblem = "Could not recover the pending mod operation. Check Mods/.waypoint-pending and the configured mods folder. $($_.Exception.Message)"
+            }
+        }
+        if ($Action -notin @('Register','ManageAccount','Inspect','QueryAccounts')) {
             Start-Transcript -LiteralPath (Join-Path (Split-Path $ResultPath) 'operation.log') -Force | Out-Null
             $transcribing = $true
         }
     }
     Set-Stage 'Checking setup' 'Checking prerequisites, process ownership and selected installation.'
     $snapshot = Get-Snapshot
+    if ($modRecoveryProblem) { $snapshot.Conflicts = @($snapshot.Conflicts) + $modRecoveryProblem }
     $selected = if ($Service -eq 'All') { $names } else { @($Service) }
     switch ($Action) {
         'CheckCapture' { $null = Check-CaptureDependencies }

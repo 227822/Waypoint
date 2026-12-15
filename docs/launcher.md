@@ -1160,7 +1160,7 @@ mod's leagues and world data, and which leagues list a mod, only when they start
 uninstalled or switched while they run, the notice says to restart them, until they stop. A switch holds the workspace lock and is refused while another operation holds it. A program that is no LocalExile
 server holding one of the servers' ports (Steam's helper on 8080, say) does not block mod changes, nor Modules, Leagues
 or Accounts: it blocks only a start, and the message names it. **Update** and
-**Update all** appear when a repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
+**Update all** appear when the confirmed repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
 Build all mods, Check live status (Python with Frida), Gateway log, the operation log, and the backup choice.
 
 The community catalogue v1 reader in Launcher.Core is offline only. Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
@@ -1174,6 +1174,20 @@ from its ⋮ menu by URL and get a trust warning) and its GitHub releases. **Ins
 installed as source (a source checkout only, after asking) and built when the player presses **Build** in My Mods,
 which needs the .NET 10 SDK. Downloads are staged in Waypoint's `mod-downloads` folder. Install and settings-save paths
 are checked using the platform's separators and path casing; sibling directories and parent traversal are refused.
+
+**Update sources.** My Mods shows the GitHub publisher, repository and branch separately from the credited
+author. Browse keeps different publishers separate even when they use the same mod ID. A repository URL takes stable releases
+first. An explicit branch URL (including /tree/main) selects its own source, including scripts.
+Refresh resolves GitHub renames by repository and owner ID. Removing a repository leaves installed files and
+settings alone. A missing, private or unverifiable repository pauses updates. Add it back and refresh to resume.
+
+For an existing mod with no verified source, open **Browse**, select the repository, search for the mod ID and
+click **Source…**. Check the owner, repository, branch and numeric IDs before choosing **Use this source**.
+This only selects future updates. It does not download, enable or replace the mod. Another publisher or branch
+cannot install into the same slot. Uninstall first to switch to an unrelated source or to replace it from a folder.
+A transfer, reused name or change to the installed release or asset requires review in Browse. The official
+shortcut accepts only the original LocalExile repository and owner. Dependencies remain informational.
+Update all, Versions and Reinstall use the same source checks. Disabled choices and data/mods settings survive updates.
 
 Each mod in **Browse** shows the total downloads of its release ZIPs from the selected repository. A mod's page also
 shows the repository total when opened from **My Mods** or **Browse**. Open **Versions** for a count beside each release.

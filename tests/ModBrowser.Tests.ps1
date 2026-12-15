@@ -16,6 +16,7 @@ foreach ($name in 'Require','Assert-Physical') {
     $function = $ast.Find({ param($node) $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -eq $name }, $true)
     . ([scriptblock]::Create($function.Extent.Text))
 }
+function Join-Relative([string]$path) { if ([IO.Path]::IsPathRooted($path)) { $path } else { At $path } }
 function At([string]$path) { Join-Path $script:root $path }
 function Get-WaypointData { Join-Path $fixture 'waypoint data' }
 function Get-SourceSelectionPath { Join-Path $fixture 'history/selection.json' }
@@ -77,12 +78,76 @@ try {
     Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'refused settings preserve the previous values'
     New-Item -ItemType Directory -Force (At 'Mods/Source/alpha') | Out-Null
     Set-Content -LiteralPath (At 'Mods/Source/alpha/owner.cs') 'owner source'
-    Operation 'InstallMod' 'alpha' (Stage 'alpha' '2') 'Binaries'
+    $update = Stage 'alpha' '2'
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a bare adapter call cannot overwrite an occupied slot'
+    function Prepare-Update($path, $choose = $false, $owner = 123) {
+        $record = Join-Path (Get-WaypointData) 'mod-origins/temp'
+        [IO.Directory]::CreateDirectory((Split-Path $record)) | Out-Null
+        $publisher = @{ RepositoryId=42; OwnerId=$owner; Source=@{ Owner='alice'; Name='mods'; Branch='main'; SourceOnly=$false } }
+        $version = ([IO.File]::ReadAllText((Join-Path $path 'mod.json')) | ConvertFrom-Json).version
+        $target = if ($choose) { 'Source' } else { 'Binaries' }
+        $origin = @{ Schema=1; Id='alpha'; Target=$target; Selected=$choose; Kind='manual'; Version=$version; Publisher=$publisher; Server=(Get-ModServerKey) }
+        [IO.File]::WriteAllText($record, ($origin | ConvertTo-Json -Depth 5))
+        $key = Get-ModFileHash $record
+        Move-Item -LiteralPath $record -Destination "$($record.Substring(0,$record.Length-4))$key.json" -Force
+        $plan = @{ Id='alpha'; Target=$target; Key=$key; Package=(Get-ModStamp $path); Binary=(Get-ModStamp (At 'Mods/Binaries/alpha')); Source=(Get-ModStamp (At 'Mods/Source/alpha')); Client=$null }
+        [IO.File]::WriteAllText((Join-Path (Split-Path $path) 'install.json'), ($plan | ConvertTo-Json))
+    }
+    Prepare-Update $update
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a plan alone cannot take over a legacy slot'
+    $selection = Stage 'alpha' '1'
+    Prepare-Update $selection $true
+    Operation 'InstallMod' 'alpha' $selection 'Origin'
+    Check ([IO.File]::ReadAllText((At 'Mods/Binaries/alpha/alpha.dll')) -eq 'inert fixture 1') 'choosing a source does not replace any package files'
+    Prepare-Update $update $false 456
+    Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'even a fresh plan cannot install from a competing publisher'
+    Prepare-Update $update
+    Operation 'InstallMod' 'alpha' $update 'Binaries'
     Check ((Get-Content -LiteralPath (At 'Mods/Binaries/alpha/mod.json') -Raw | ConvertFrom-Json).version -eq '2') 'update installs the new version'
     Check (-not (Test-Path -LiteralPath (At 'Mods/Source/alpha'))) 'binary update retires the source that could overwrite it'
     Check (@(Get-ChildItem -LiteralPath (At 'Mods/.replaced') -Recurse -Filter owner.cs).Count -eq 1) 'retired source remains recoverable'
     Check (@(Get-ChildItem -LiteralPath (At 'Mods/.replaced') -Recurse -Filter alpha.dll | Where-Object { [IO.File]::ReadAllText($_.FullName) -eq 'inert fixture 1' }).Count -eq 1) 'previous binary remains recoverable'
     Check ([IO.File]::ReadAllText((At 'Mods/Binaries/mod-state.txt')).Contains('alpha off')) 'update preserves disabled choices'
+    $marker = At 'Mods/Binaries/alpha/.waypoint-origin'
+    $saved = [IO.File]::ReadAllText($marker)
+    Check ($saved -cmatch '^[0-9a-f]{64}$') 'the package and origin marker are activated together'
+    $stale = Stage 'alpha' '3'
+    Prepare-Update $stale
+    [IO.File]::WriteAllText($marker, 'changed')
+    Refused { Operation 'InstallMod' 'alpha' $stale 'Binaries' } 'a queued update cannot replace a newly chosen publisher'
+    [IO.File]::WriteAllText($marker, $saved)
+
+    # Force an error after the directory swaps, while persisting managed build history.
+    $managed = (Get-SourceSelectionPath) + '.managed-mods.json'
+    $oldHistory = [IO.File]::ReadAllBytes($managed)
+    [IO.File]::WriteAllText($managed, '{')
+    Refused { Operation 'InstallMod' 'alpha' $stale 'Binaries' } 'a failed history write rolls the package back'
+    [IO.File]::WriteAllBytes($managed, $oldHistory)
+    Check (([IO.File]::ReadAllText($marker) -ceq $saved) -and [IO.File]::ReadAllText((At 'Mods/Binaries/alpha/alpha.dll')) -eq 'inert fixture 2') 'rollback restores both the old origin and files'
+    Check (-not (Test-Path -LiteralPath (At 'Mods/.waypoint-pending'))) 'successful rollback clears pending recovery'
+
+    # Restart after both renames, before the commit point. Also cover an interrupted first install.
+    $stamp = [guid]::NewGuid().ToString('N')
+    $pending = At 'Mods/.waypoint-pending'
+    $aside = At "Mods/.replaced/$stamp/Binaries/alpha"
+    $slots = @(@{ Kind='Binaries'; Id='alpha'; New=$true }, @{ Kind='Binaries'; Id='newmod'; New=$true })
+    $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=$slots }
+    [IO.File]::WriteAllText($pending, ($journal | ConvertTo-Json -Depth 5))
+    Move-ModSlot (At 'Mods/Binaries/alpha') $aside
+    Move-ModSlot (Stage 'alpha' '3') (At 'Mods/Binaries/alpha')
+    Move-ModSlot (Stage 'newmod' '1') (At 'Mods/Binaries/newmod')
+    Restore-PendingMods
+    Restore-PendingMods
+    Check (([IO.File]::ReadAllText($marker) -ceq $saved) -and -not (Test-Path (At 'Mods/Binaries/newmod'))) 'restart recovery restores the previous package and deactivates an interrupted new install'
+    Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'recovery leaves user settings intact'
+
+    $script:Action = 'RestoreModChoices'
+    function Get-SelectedBackup { return $fixture }
+    $metadata = @{ Mods=@{ Folder=(Get-ModFolder); Choices="alpha off" + [char]10 + "beta on" } }
+    [IO.File]::WriteAllText((Join-Path $fixture 'backup.json'), ($metadata | ConvertTo-Json))
+    Invoke-ModOperation $snapshot
+    Check ([IO.File]::ReadAllText($marker) -ceq $saved) 'restoring mod choices does not change package trust'
+
     $script:failBackup = $true
     $blocked = Stage 'alpha' '3'
     Refused { Operation 'InstallMod' 'alpha' $blocked 'Binaries' } 'backup failure blocks an update'
@@ -107,6 +172,14 @@ try {
     Check ((Test-Path -LiteralPath (At 'data/mods/alpha.json')) -and [IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'uninstall retains the player settings'
     Check ([IO.File]::ReadAllText((At 'Mods/Binaries/mod-state.txt')).Trim() -eq 'beta on') 'uninstall removes only its own choice'
     Check (@(Get-ChildItem -LiteralPath (At 'Mods/.replaced') -Recurse -Filter alpha.dll | Where-Object { [IO.File]::ReadAllText($_.FullName) -eq 'inert fixture 2' }).Count -eq 1) 'uninstalled binary remains recoverable'
+    Operation 'InstallMod' 'alpha' (Stage 'alpha' '4') 'Binaries'
+    Check (-not (Test-Path -LiteralPath $marker)) 'a reinstall does not inherit the uninstalled source'
+    Check ([IO.File]::ReadAllText((At 'data/mods/alpha.json')).Contains('ownerValue')) 'reinstall preserves settings'
+    $env:Game_MODS_FOLDER = Join-Path $fixture 'custom mods'
+    Operation 'InstallMod' 'custom' (Stage 'custom' '1') 'Binaries'
+    Operation 'UninstallMod' 'custom'
+    Check (@(Get-ChildItem -LiteralPath (Join-Path $env:Game_MODS_FOLDER '.replaced') -Recurse -Filter custom.dll).Count -eq 1) 'a custom binaries folder uses its own volume for recovery'
+    $env:Game_MODS_FOLDER = $null
     $script:ModIds = 'beta;gamma'
     $before = $script:backups
     Operation 'UninstallMod'

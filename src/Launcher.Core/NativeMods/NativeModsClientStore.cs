@@ -166,6 +166,44 @@ public static class NativeModsClientStore
         return serverFolder;
     }
 
+    public sealed record ClientSnapshot(string Ledger, string Enabled);
+
+    // Build the client payload and both metadata files off-line. ModBridge installs these
+    // together with the server directory, provided the shared ledger still matches.
+    public static ClientSnapshot PrepareClientChanges(string root, string work, string id, string? package, bool rawAccess)
+    {
+        if (ClientVersions.Layout(root) == ClientLayout.Link)
+            throw new IOException(L.Text("Cannot modify LECE in a linked Client folder."));
+        string shadow = Path.Combine(work, "native");
+        string client = WaypointModInstaller.GetClientModsRoot(shadow);
+        Directory.CreateDirectory(client);
+        string Copy(string path)
+        {
+            if (!File.Exists(path)) return "-";
+            if (!ModCatalog.Physical(path)) throw new IOException(path);
+            string dest = Path.Combine(client, Path.GetFileName(path));
+            File.Copy(path, dest);
+            using var stream = File.OpenRead(dest);
+            return Convert.ToHexStringLower(SHA256.HashData(stream));
+        }
+        var snapshot = new ClientSnapshot(Copy(WaypointModInstaller.GetLedgerPath(root)), Copy(GetClientModStatePath(root)));
+        if (package is null)
+        {
+            OnModUninstalled(shadow, id);
+            return snapshot;
+        }
+        var audit = new WaypointModInstaller().Install(package, shadow, new InstallOptions
+        {
+            AllowRawAccess = rawAccess, DeployServerFiles = false, UpdateModState = false, RebuildMergedCache = false,
+        });
+        if (!audit.Succeeded || audit.ModId != id)
+            throw new InvalidDataException(audit.FailureReason ?? L.Text("Client mod installation was blocked by validation."));
+        bool enabled = ModCatalog.ReadChoices(Path.Combine(root, "Mods", "Binaries"))
+            .GetValueOrDefault(id, DualModManifest.LoadFromFile(Path.Combine(package, "mod.json")).Enabled);
+        WriteClientModState(shadow, id, enabled);
+        return snapshot;
+    }
+
     /// <summary>
     /// Deploys the client payload of a validated dual-side mod into <c>Client/Mods/&lt;id&gt;/</c>, updates
     /// <c>Client/Mods/.nativemods-ledger.json</c> and <c>.client-mod-state.json</c>, and deterministically rebuilds
