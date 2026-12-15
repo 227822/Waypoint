@@ -27,6 +27,9 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>Servers ready</value>
   </data>
+  <data name="Text_008773e93e28" xml:space="preserve">
+    <value>{0} · rate limit reached (resets at {1:t})</value>
+  </data>
   <data name="Text_00d1a1e34df7" xml:space="preserve">
     <value>Back up and switch</value>
   </data>
@@ -410,6 +413,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_07e9e8fac2d4" xml:space="preserve">
     <value>Show for new characters</value>
   </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>Unset WAYPOINT_DATA before changing the data directory. Current data folder: {0}</value>
+  </data>
   <data name="Text_080f331c01a0" xml:space="preserve">
     <value>Finish the switch</value>
   </data>
@@ -514,6 +520,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0a2cdc03830c" xml:space="preserve">
     <value>Not enough free space: Path of Exile {0} needs {1:0.#} GB, and {2:0.#} GB is free.</value>
+  </data>
+  <data name="Text_0a4be07ebe48" xml:space="preserve">
+    <value>Could not reach GitHub.</value>
   </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>REQUIREMENT</value>
@@ -1319,6 +1328,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_18599085ee57" xml:space="preserve">
     <value>Some enabled LECE mods have no client half installed ({0}). Build or reinstall them in Mods so LECE can load them.</value>
   </data>
+  <data name="Text_188ef2092dc9" xml:space="preserve">
+    <value>Paste GitHub token (ghp_… or github_pat_…)</value>
+  </data>
   <data name="Text_18c4b2ee4ff8" xml:space="preserve">
     <value>Loopback HTTP port for external AI clients.</value>
   </data>
@@ -1794,6 +1806,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_21e08961f3e4" xml:space="preserve">
     <value>LECE is enabled in Import patch mode, but Game.patched.exe is not patched with .nmimp.</value>
   </data>
+  <data name="Text_21e58ed529d7" xml:space="preserve">
+    <value>Using WAYPOINT_GITHUB_TOKEN environment variable</value>
+  </data>
   <data name="Text_21ea97893c68" xml:space="preserve">
     <value>This checkout's Gateway has no item crafter yet: update LocalExile, then play or start the servers once to build it.</value>
   </data>
@@ -1880,6 +1895,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_2331c395597e" xml:space="preserve">
     <value>Could not verify services before exiting.</value>
+  </data>
+  <data name="Text_2352036acf65" xml:space="preserve">
+    <value>GitHub personal access token</value>
   </data>
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>A modifier is as likely as the most common unique that has it drops (NoMoreT0's weights included). Off: every one alike.</value>
@@ -2193,6 +2211,12 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_28c9a44bcbb7" xml:space="preserve">
     <value>Nothing changes. If this client shares its settings with your normal game, you set Networking Mode in the game yourself.</value>
+  </data>
+  <data name="Text_28dee6afb274" xml:space="preserve">
+    <value>Your saved GitHub token was rejected (401 Unauthorized). Check or clear it in Settings → Advanced → GitHub.</value>
+  </data>
+  <data name="Text_28df92403217" xml:space="preserve">
+    <value>Connected to GitHub: {0:N0} of {1:N0} requests remaining.</value>
   </data>
   <data name="Text_28f8132472d1" xml:space="preserve">
     <value>Restart the servers to apply the change to a league's mod.</value>
@@ -2602,6 +2626,9 @@ Change location above to choose somewhere else.</value>
   <data name="Text_2fd09340d317" xml:space="preserve">
     <value>Switch for every copy?</value>
   </data>
+  <data name="Text_2fd44bcbd37c" xml:space="preserve">
+    <value>Checking GitHub rate limit…</value>
+  </data>
   <data name="Text_2fe83d132e3d" xml:space="preserve">
     <value>Mod</value>
   </data>
@@ -2646,6 +2673,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_307136636b95" xml:space="preserve">
     <value>Update this copy to the newest LocalExile on the Versions section.</value>
+  </data>
+  <data name="Text_30a67667dc4b" xml:space="preserve">
+    <value>GitHub API rate limit reached. Try again later.</value>
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida was installed but could not be loaded. Check the installation output and try again.</value>
@@ -2752,6 +2782,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>The page is served on this loopback port. Set another one to run a second page beside this one.</value>
+  </data>
+  <data name="Text_32fb7334a2c6" xml:space="preserve">
+    <value>Personal access token saved</value>
   </data>
   <data name="Text_33078347b50b" xml:space="preserve">
     <value>MODIFIERS</value>
@@ -3025,6 +3058,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3892e10346fd" xml:space="preserve">
     <value>Bridge</value>
+  </data>
+  <data name="Text_389f530e9aa8" xml:space="preserve">
+    <value>{0} · {1:N0} of {2:N0} requests remaining</value>
   </data>
   <data name="Text_38c4e7d708a6" xml:space="preserve">
     <value>Crucible XP multiplier</value>
@@ -4395,6 +4431,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_530e77044dc1" xml:space="preserve">
     <value>Record eligibility for a future heirloom once, at the first retirement at or above this rank.</value>
   </data>
+  <data name="Text_532eaabd9574" xml:space="preserve">
+    <value>Test</value>
+  </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Escort gauntlet</value>
   </data>
@@ -4617,6 +4656,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_575cbeca56f3" xml:space="preserve">
     <value>Awakened Sextant</value>
   </data>
+  <data name="Text_5761377fe006" xml:space="preserve">
+    <value>Connected to GitHub.</value>
+  </data>
   <data name="Text_5774139d115b" xml:space="preserve">
     <value>Lieutenants</value>
   </data>
@@ -4676,6 +4718,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_594623afa2ef" xml:space="preserve">
     <value>Existing save database</value>
   </data>
+  <data name="Text_5949a079de40" xml:space="preserve">
+    <value>{0} mods · {1} installed · {2} updates</value>
+  </data>
   <data name="Text_594a5266bbe3" xml:space="preserve">
     <value>When true, Empty Orbs of Siphoning enter LocalExile's natural currency drop pool via DropDataProvider overlays (gated to clients with the siphon-orb LECE plugin).</value>
   </data>
@@ -4699,6 +4744,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_59afe47d9d37" xml:space="preserve">
     <value>Rewards</value>
+  </data>
+  <data name="Text_59bafbbfa7db" xml:space="preserve">
+    <value>Paste a GitHub personal access token first, or click Clear to remove the saved token.</value>
   </data>
   <data name="Text_59d29f5e9d96" xml:space="preserve">
     <value>Legacy of Phrecia's Idols: items with map modifiers that affect every map you open while they lie in the Idol inventory.</value>
@@ -4871,6 +4919,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>DETAIL</value>
   </data>
+  <data name="Text_5da764c793aa" xml:space="preserve">
+    <value>GitHub rejected this token (401 Unauthorized). Check that it was pasted completely and has not expired.</value>
+  </data>
   <data name="Text_5dca45bb8160" xml:space="preserve">
     <value>This filter is gone.</value>
   </data>
@@ -4969,6 +5020,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_5f7d44dba864" xml:space="preserve">
     <value>Your characters are still in {0}. Waypoint can bring them here when this release is the same as or newer than that copy.</value>
+  </data>
+  <data name="Text_5f841f4b53da" xml:space="preserve">
+    <value>GitHub temporarily throttled requests (retry after {0:t}). Wait a moment before trying again.</value>
   </data>
   <data name="Text_5f9f3af82191" xml:space="preserve">
     <value>Selected text</value>
@@ -5185,6 +5239,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   </data>
   <data name="Text_633ea86aba82" xml:space="preserve">
     <value>Plunder sunken treasures and harness the power of the Allflame. Solo Self-Found. A character killed moves to SSF Allflame.</value>
+  </data>
+  <data name="Text_6347b0ac1bea" xml:space="preserve">
+    <value>No token saved (60 API requests/hour per IP)</value>
   </data>
   <data name="Text_635484c1543e" xml:space="preserve">
     <value>Reload game-data overrides</value>
@@ -5920,6 +5977,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>Vendors</value>
   </data>
+  <data name="Text_721bb9d3495e" xml:space="preserve">
+    <value>Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods.</value>
+  </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>Not loaded (last checked)</value>
   </data>
@@ -6520,6 +6580,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7e7214cd5b49" xml:space="preserve">
     <value>installing …</value>
   </data>
+  <data name="Text_7e7696b8ad5d" xml:space="preserve">
+    <value>GitHub API rate limit reached (resets at {0:t}). Try again later.</value>
+  </data>
   <data name="Text_7e85a5d7e379" xml:space="preserve">
     <value>Auto Identify</value>
   </data>
@@ -6870,6 +6933,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_85844ae2a812" xml:space="preserve">
     <value>Orb of Awakening</value>
+  </data>
+  <data name="Text_8589a8bf137a" xml:space="preserve">
+    <value>Connected to GitHub: {0:N0} of {1:N0} requests remaining (resets at {2:t}).</value>
   </data>
   <data name="Text_8590a0fa1259" xml:space="preserve">
     <value>{0} client found (only read):</value>
@@ -8056,6 +8122,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9be4c2cc5bfe" xml:space="preserve">
     <value>Delete "{0}" from Waypoint? A copy already saved to the game stays there.</value>
   </data>
+  <data name="Text_9be6ebd773b7" xml:space="preserve">
+    <value>GitHub temporarily throttled requests. Wait a moment before trying again.</value>
+  </data>
   <data name="Text_9bf1a4ccdf90" xml:space="preserve">
     <value>Select an area.</value>
   </data>
@@ -8163,6 +8232,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>Settings saved. Each setting shows when it takes effect.</value>
+  </data>
+  <data name="Text_9dcc049bf6da" xml:space="preserve">
+    <value>Showing cached mods. {0}</value>
   </data>
   <data name="Text_9dd3dffd54c4" xml:space="preserve">
     <value>Choose a loot filter</value>
@@ -8289,6 +8361,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a0252691b5dc" xml:space="preserve">
     <value>Triangle</value>
+  </data>
+  <data name="Text_a03307303e43" xml:space="preserve">
+    <value>Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.</value>
   </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>Checks run locally. No account or game data is uploaded.</value>
@@ -8509,6 +8584,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>the downloaded {0} does not match its SHA-256; nothing was changed</value>
   </data>
+  <data name="Text_a4a0b28f3887" xml:space="preserve">
+    <value>The community catalogue has not been published yet.</value>
+  </data>
   <data name="Text_a4b0bb60c76a" xml:space="preserve">
     <value>The Steam download works on 64-bit Windows only for now.</value>
   </data>
@@ -8655,6 +8733,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a6a32dbc5618" xml:space="preserve">
     <value>Link</value>
+  </data>
+  <data name="Text_a6a957029fa2" xml:space="preserve">
+    <value>Community mods ({0})</value>
   </data>
   <data name="Text_a6b25addef69" xml:space="preserve">
     <value>Added to the gold award for each rank after the first. Past choices keep the value recorded when earned.</value>
@@ -9019,6 +9100,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_ae5ced38732e" xml:space="preserve">
     <value>Python is not on PATH. Install Python 3.9 or newer from python.org and tick 'Add python.exe to PATH'.</value>
   </data>
+  <data name="Text_ae5ff9aaed59" xml:space="preserve">
+    <value>Checking GitHub token…</value>
+  </data>
   <data name="Text_ae61e60c7180" xml:space="preserve">
     <value>Build mod</value>
   </data>
@@ -9143,6 +9227,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b070fdeaef64" xml:space="preserve">
     <value>The tested release. Its characters are its own.</value>
+  </data>
+  <data name="Text_b08a807d3640" xml:space="preserve">
+    <value>GitHub API rate limit reached. Try again later, or add a GitHub token in Settings → Advanced → GitHub to raise the limit.</value>
   </data>
   <data name="Text_b09919b9d100" xml:space="preserve">
     <value>QueryAccounts completed.</value>
@@ -9579,6 +9666,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b8fc6d11809c" xml:space="preserve">
     <value>No LECE release was found on GitHub ({0}).</value>
   </data>
+  <data name="Text_b90cef41dc45" xml:space="preserve">
+    <value>GitHub API rate limit reached (resets at {0:t}). Add a GitHub token in Settings → Advanced → GitHub to raise the limit.</value>
+  </data>
   <data name="Text_b9289f13fa7e" xml:space="preserve">
     <value>Account name (3–32 letters, digits, _ or -)</value>
   </data>
@@ -9684,6 +9774,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bb213b706609" xml:space="preserve">
     <value>No leagues currently use this module.</value>
   </data>
+  <data name="Text_bb2849d48097" xml:space="preserve">
+    <value>Uninstall {0}? Waypoint keeps your settings and archives removed files in {1}.</value>
+  </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>"{0}" is not a base type the editor knows; the filter sees it as written.</value>
   </data>
@@ -9704,6 +9797,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bb839f09f727" xml:space="preserve">
     <value>Deposit All</value>
+  </data>
+  <data name="Text_bb8ada2e051a" xml:space="preserve">
+    <value>{0} is not a valid version 1 release index</value>
   </data>
   <data name="Text_bb9d2b720432" xml:space="preserve">
     <value>Orb of Awakening: rarer uniques come up less</value>
@@ -9887,6 +9983,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bf0983d8b412" xml:space="preserve">
     <value>Tracked files unchanged</value>
+  </data>
+  <data name="Text_bf2bf204644e" xml:space="preserve">
+    <value>Optional personal access token (public read-only, no repository scopes needed) to raise GitHub's API limit from 60 to 5,000 requests per hour. Stored privately on this PC, never in any server folder.</value>
   </data>
   <data name="Text_bf364a87ff5b" xml:space="preserve">
     <value>Maximum mana gained each time the player chooses mana.</value>
@@ -11019,6 +11118,9 @@ Client: {2}</value>
   <data name="Text_d6c2db9f9f44" xml:space="preserve">
     <value>Building and appearance</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint cannot move linked files or folders.</value>
+  </data>
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0} is up to date. Restart servers (or Play) builds it.</value>
   </data>
@@ -11138,6 +11240,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>Try again</value>
+  </data>
+  <data name="Text_d8d18f1c15b6" xml:space="preserve">
+    <value>{0} · {1:N0} of {2:N0} requests remaining (resets at {3:t})</value>
   </data>
   <data name="Text_d8db81812799" xml:space="preserve">
     <value>Steam does not have that version for this LocalExile. This copy can only be deleted.</value>
@@ -11377,12 +11482,6 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dd3db6ac0dfb" xml:space="preserve">
     <value>Add entry</value>
-  </data>
-  <data name="Text_a03307303e43" xml:space="preserve">
-    <value>Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.</value>
-  </data>
-  <data name="Text_bb2849d48097" xml:space="preserve">
-    <value>Uninstall {0}? Waypoint keeps your settings and archives removed files in {1}.</value>
   </data>
   <data name="Text_dd481b1f4bc5" xml:space="preserve">
     <value>Allow world travel and quest actions</value>
@@ -12693,6 +12792,9 @@ Mods at backup: </value>
   <data name="Text_f6a8ae6db0ed" xml:space="preserve">
     <value>(no branch)</value>
   </data>
+  <data name="Text_f6b5a6d0f977" xml:space="preserve">
+    <value>That does not look like a valid GitHub token. Paste only the token itself, with no spaces or line breaks.</value>
+  </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>Send</value>
   </data>
@@ -12782,6 +12884,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f91058b1dfbd" xml:space="preserve">
     <value>Setup guide</value>
+  </data>
+  <data name="Text_f911e414cf6b" xml:space="preserve">
+    <value>GitHub</value>
   </data>
   <data name="Text_f91e879068bc" xml:space="preserve">
     <value>robocopy your game client to Client, then copy PathOfExile.exe (Steam: PathOfExileSteam.exe) to Game.exe</value>
@@ -13164,11 +13269,5 @@ This replaces the saved choices only. Mod DLLs and saves are not restored. The c
   </data>
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>{0} commit(s) ahead of LocalExile</value>
-  </data>
-  <data name="Text_d6cad96724fa" xml:space="preserve">
-    <value>Waypoint cannot move linked files or folders.</value>
-  </data>
-  <data name="Text_080600f319d5" xml:space="preserve">
-    <value>Unset WAYPOINT_DATA before changing the data directory. Current data folder: {0}</value>
   </data>
 </root>

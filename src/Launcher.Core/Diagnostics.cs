@@ -54,9 +54,10 @@ public static class DiagnosticReport
         text = Regex.Replace(text, @"(?<![\w.-])[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}(?![\w.-])", "<email>", Options);
         // Entire labelled values, including quoted strings, whitespace-bearing credentials and JSON values.
         text = Regex.Replace(text,
-            @"(?<key>[""']?\b(?:password|passwd|passworddigest|clientdigesthash|passwordhash|passwordsalt|token|ticket|secret|authorization|credential|credentials|key64|machineida|machineidb|account|accountname|username|runas\s*user|machine|character|charactername|name)[""']?\s*[:=]\s*)(?:""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[^,;\r\n}]+)",
+            @"(?<key>[""']?\b(?:password|passwd|passworddigest|clientdigesthash|passwordhash|passwordsalt|token|waypoint_github_token|ticket|secret|authorization|credential|credentials|key64|machineida|machineidb|account|accountname|username|runas\s*user|machine|character|charactername|name)[""']?\s*[:=]\s*)(?:""(?:\\.|[^""\\\r\n])*""|'(?:\\.|[^'\\\r\n])*'|[^,;\r\n}]+)",
             "${key}<redacted>", Options);
         text = Regex.Replace(text, @"\bBearer\s+[^\s,;""']+", "Bearer <redacted>", Options);
+        text = Regex.Replace(text, @"\b(?:gh[pousr]_[A-Za-z0-9_]{20,}|github_pat_[A-Za-z0-9_]{20,})\b", "<redacted-token>", RegexOptions.CultureInvariant);
         text = Regex.Replace(text, @"(?<![A-Za-z0-9])[A-Fa-f0-9]{32,}(?![A-Za-z0-9])", "<redacted-hex>", RegexOptions.CultureInvariant);
         foreach (string name in (privateNames ?? []).Concat(detectedNames).Append(Environment.UserName).Where(n => !string.IsNullOrWhiteSpace(n)).Distinct().OrderByDescending(n => n.Length))
             text = Regex.Replace(text, @"(?<![\w])" + Regex.Escape(name) + @"(?![\w])", "<name>", Options);

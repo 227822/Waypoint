@@ -1243,10 +1243,16 @@ public partial class ItemCrafterWindow : FormWindow
             return;
         }
         Status(L.Text("Installing Waypoint Tools …"));
-        var browser = new ModBrowser(_shared);
-        await browser.ReadAsync(ModSource.Official, again: true);
+        var browser = _shared.ModBrowser;
+        await browser.ReadAsync(ModSource.Official, again: false);
         var installed = _shared.Workspace.Latest is { } state ? ModCatalog.Read(state) : [];
-        if (browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id) is not { } item)
+        var item = browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id);
+        if (item is null && browser.Error(ModSource.Official) is null)
+        {
+            await browser.ReadAsync(ModSource.Official, again: true);
+            item = browser.Items(ModSource.Official, installed).FirstOrDefault(i => i.Listing.Id == WaypointToolsMod.Id);
+        }
+        if (item is null)
         {
             Status(browser.Error(ModSource.Official) is { } error
                 ? L.Text("The official mods could not be read: {0}", error)
@@ -1265,7 +1271,8 @@ public partial class ItemCrafterWindow : FormWindow
             return;
         }
         var result = await browser.InstallAsync(item);
-        Status(result is not { Ok: true } ? L.Text("Waypoint Tools was not installed: Logs has why.")
+        Status(result is null ? L.Text("A workspace operation is in progress.")
+            : !result.Ok ? L.Text("Waypoint Tools was not installed: Logs has why.")
             // A source project is built by live.ps1 before it starts the Gateway, or by Build in My Mods.
             : item.NeedsBuild ? L.Text("Waypoint Tools is installed from source: it is built when the servers start next, or with Build mod in Mods. Then enter an area with a character and give the item again.")
             : L.Text("Waypoint Tools is installed. A running game loads it within a second: enter an area with a character, then give the item again."), error: result is not { Ok: true });

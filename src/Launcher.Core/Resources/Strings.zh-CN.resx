@@ -27,6 +27,9 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>服务器已就绪</value>
   </data>
+  <data name="Text_008773e93e28" xml:space="preserve">
+    <value>{0} · 已达到速率限制（{1:t} 重置）</value>
+  </data>
   <data name="Text_00d1a1e34df7" xml:space="preserve">
     <value>备份并切换</value>
   </data>
@@ -410,6 +413,9 @@
   <data name="Text_07e9e8fac2d4" xml:space="preserve">
     <value>在新角色创建界面显示</value>
   </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>更改数据目录前请取消设置 WAYPOINT_DATA。当前数据文件夹：{0}</value>
+  </data>
   <data name="Text_080f331c01a0" xml:space="preserve">
     <value>完成切换</value>
   </data>
@@ -514,6 +520,9 @@
   </data>
   <data name="Text_0a2cdc03830c" xml:space="preserve">
     <value>磁盘空间不足：Path of Exile {0} 需要 {1:0.#} GB，当前可用 {2:0.#} GB。</value>
+  </data>
+  <data name="Text_0a4be07ebe48" xml:space="preserve">
+    <value>无法连接到 GitHub。</value>
   </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>需求</value>
@@ -1319,6 +1328,9 @@
   <data name="Text_18599085ee57" xml:space="preserve">
     <value>部分已启用的 LECE 模组尚未安装客户端部分（{0}）。请在“模组”中构建或重新安装它们，以便 LECE 加载。</value>
   </data>
+  <data name="Text_188ef2092dc9" xml:space="preserve">
+    <value>粘贴 GitHub 令牌（ghp_… 或 github_pat_…）</value>
+  </data>
   <data name="Text_18c4b2ee4ff8" xml:space="preserve">
     <value>供外部 AI 客户端连接的本机 HTTP 端口。</value>
   </data>
@@ -1794,6 +1806,9 @@
   <data name="Text_21e08961f3e4" xml:space="preserve">
     <value>LECE 已在导入表补丁模式下启用，但 Game.patched.exe 尚未使用 .nmimp 打补丁。</value>
   </data>
+  <data name="Text_21e58ed529d7" xml:space="preserve">
+    <value>正在使用 WAYPOINT_GITHUB_TOKEN 环境变量</value>
+  </data>
   <data name="Text_21ea97893c68" xml:space="preserve">
     <value>此源码副本的 Gateway 尚无物品制作器：请更新 LocalExile，然后开始游戏或启动一次服务器以完成构建。</value>
   </data>
@@ -1880,6 +1895,9 @@
   </data>
   <data name="Text_2331c395597e" xml:space="preserve">
     <value>退出前无法验证服务状态。</value>
+  </data>
+  <data name="Text_2352036acf65" xml:space="preserve">
+    <value>GitHub 个人访问令牌</value>
   </data>
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>词缀权重取拥有该词缀的最常见传奇物品的掉落权重，包含 NoMoreT0 的调整。关闭后所有词缀等概率。</value>
@@ -2193,6 +2211,12 @@
   </data>
   <data name="Text_28c9a44bcbb7" xml:space="preserve">
     <value>不做任何更改。如果此客户端与你平时玩的游戏共用设置，你需要自行在游戏中设置“连线模式”（Networking Mode）。</value>
+  </data>
+  <data name="Text_28dee6afb274" xml:space="preserve">
+    <value>已保存的 GitHub 令牌被拒绝（401 Unauthorized）。请在 设置 → 高级 → GitHub 中检查或清除。</value>
+  </data>
+  <data name="Text_28df92403217" xml:space="preserve">
+    <value>已连接到 GitHub：剩余 {0:N0} / {1:N0} 次请求。</value>
   </data>
   <data name="Text_28f8132472d1" xml:space="preserve">
     <value>请重启服务器，以应用对联盟模组的更改。</value>
@@ -2602,6 +2626,9 @@
   <data name="Text_2fd09340d317" xml:space="preserve">
     <value>要为所有副本切换吗？</value>
   </data>
+  <data name="Text_2fd44bcbd37c" xml:space="preserve">
+    <value>正在检查 GitHub 速率限制…</value>
+  </data>
   <data name="Text_2fe83d132e3d" xml:space="preserve">
     <value>模组</value>
   </data>
@@ -2646,6 +2673,9 @@
   </data>
   <data name="Text_307136636b95" xml:space="preserve">
     <value>请在“版本”部分把此副本更新到最新的 LocalExile。</value>
+  </data>
+  <data name="Text_30a67667dc4b" xml:space="preserve">
+    <value>已达到 GitHub API 速率限制。请稍后再试。</value>
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida 已安装，但无法加载。请检查安装输出并重试。</value>
@@ -2752,6 +2782,9 @@
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>网页使用此本机端口。要同时使用第二个网页，请为其设置另一个端口。</value>
+  </data>
+  <data name="Text_32fb7334a2c6" xml:space="preserve">
+    <value>已保存个人访问令牌</value>
   </data>
   <data name="Text_33078347b50b" xml:space="preserve">
     <value>词缀</value>
@@ -3025,6 +3058,9 @@
   </data>
   <data name="Text_3892e10346fd" xml:space="preserve">
     <value>桥梁</value>
+  </data>
+  <data name="Text_389f530e9aa8" xml:space="preserve">
+    <value>{0} · 剩余 {1:N0} / {2:N0} 次请求</value>
   </data>
   <data name="Text_38c4e7d708a6" xml:space="preserve">
     <value>熔火经验倍率</value>
@@ -4395,6 +4431,9 @@
   <data name="Text_530e77044dc1" xml:space="preserve">
     <value>在首次于此阶数或更高阶数隐退时，记录一次未来传家宝的获取资格。</value>
   </data>
+  <data name="Text_532eaabd9574" xml:space="preserve">
+    <value>测试</value>
+  </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>护送通道</value>
   </data>
@@ -4617,6 +4656,9 @@
   <data name="Text_575cbeca56f3" xml:space="preserve">
     <value>觉醒六分仪</value>
   </data>
+  <data name="Text_5761377fe006" xml:space="preserve">
+    <value>已连接到 GitHub。</value>
+  </data>
   <data name="Text_5774139d115b" xml:space="preserve">
     <value>副官</value>
   </data>
@@ -4676,6 +4718,9 @@
   <data name="Text_594623afa2ef" xml:space="preserve">
     <value>现有存档数据库</value>
   </data>
+  <data name="Text_5949a079de40" xml:space="preserve">
+    <value>{0} 个模组 · 已安装 {1} 个 · {2} 个更新</value>
+  </data>
   <data name="Text_594a5266bbe3" xml:space="preserve">
     <value>开启后，空虹吸石通过 DropDataProvider 扩展加入 LocalExile 的自然通货掉落池，仅适用于装有 siphon-orb LECE 插件的客户端。</value>
   </data>
@@ -4699,6 +4744,9 @@
   </data>
   <data name="Text_59afe47d9d37" xml:space="preserve">
     <value>奖励</value>
+  </data>
+  <data name="Text_59bafbbfa7db" xml:space="preserve">
+    <value>请先粘贴 GitHub 个人访问令牌，或点击“清除”以移除已保存的令牌。</value>
   </data>
   <data name="Text_59d29f5e9d96" xml:space="preserve">
     <value>弗雷西亚遗产的神像。放入神像栏后，其地图词缀会影响你开启的每张地图。</value>
@@ -4871,6 +4919,9 @@
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>详情</value>
   </data>
+  <data name="Text_5da764c793aa" xml:space="preserve">
+    <value>GitHub 拒绝了此令牌（401 Unauthorized）。请检查是否完整粘贴且未过期。</value>
+  </data>
   <data name="Text_5dca45bb8160" xml:space="preserve">
     <value>此过滤器已不存在。</value>
   </data>
@@ -4969,6 +5020,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_5f7d44dba864" xml:space="preserve">
     <value>你的角色仍在 {0} 中。当此发布版与那个副本相同或更新时，Waypoint 可以把它们带到这里。</value>
+  </data>
+  <data name="Text_5f841f4b53da" xml:space="preserve">
+    <value>GitHub 暂时限制了请求频率（请在 {0:t} 后重试）。请稍候再试。</value>
   </data>
   <data name="Text_5f9f3af82191" xml:space="preserve">
     <value>选中项文本</value>
@@ -5185,6 +5239,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_633ea86aba82" xml:space="preserve">
     <value>搜寻沉没的宝藏，掌控不灭之火的力量。采用独狼模式。角色死亡后会转移到独狼不灭之火联盟。</value>
+  </data>
+  <data name="Text_6347b0ac1bea" xml:space="preserve">
+    <value>未保存令牌（每个 IP 每小时 60 次 API 请求）</value>
   </data>
   <data name="Text_635484c1543e" xml:space="preserve">
     <value>重新加载游戏数据覆盖</value>
@@ -5920,6 +5977,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>商人</value>
   </data>
+  <data name="Text_721bb9d3495e" xml:space="preserve">
+    <value>社区目录中的包不能包含 LECE 客户端负载。请手动添加仓库以审核并安装双端模组。</value>
+  </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>未加载（上次检查时）</value>
   </data>
@@ -6520,6 +6580,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7e7214cd5b49" xml:space="preserve">
     <value>正在安装…</value>
   </data>
+  <data name="Text_7e7696b8ad5d" xml:space="preserve">
+    <value>已达到 GitHub API 速率限制（将在 {0:t} 重置）。请稍后再试。</value>
+  </data>
   <data name="Text_7e85a5d7e379" xml:space="preserve">
     <value>自动鉴定</value>
   </data>
@@ -6870,6 +6933,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_85844ae2a812" xml:space="preserve">
     <value>觉醒石</value>
+  </data>
+  <data name="Text_8589a8bf137a" xml:space="preserve">
+    <value>已连接到 GitHub：剩余 {0:N0} / {1:N0} 次请求（{2:t} 重置）。</value>
   </data>
   <data name="Text_8590a0fa1259" xml:space="preserve">
     <value>找到的 {0} 客户端（只读取）：</value>
@@ -8056,6 +8122,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9be4c2cc5bfe" xml:space="preserve">
     <value>从 Waypoint 中删除“{0}”？已保存到游戏的副本会保留。</value>
   </data>
+  <data name="Text_9be6ebd773b7" xml:space="preserve">
+    <value>GitHub 暂时限制了请求频率。请稍候再试。</value>
+  </data>
   <data name="Text_9bf1a4ccdf90" xml:space="preserve">
     <value>请选择区域。</value>
   </data>
@@ -8163,6 +8232,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>设置已保存。各项设置均标有生效时间。</value>
+  </data>
+  <data name="Text_9dcc049bf6da" xml:space="preserve">
+    <value>当前显示缓存的模组列表。{0}</value>
   </data>
   <data name="Text_9dd3dffd54c4" xml:space="preserve">
     <value>选择物品过滤器</value>
@@ -8289,6 +8361,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a0252691b5dc" xml:space="preserve">
     <value>三角形</value>
+  </data>
+  <data name="Text_a03307303e43" xml:space="preserve">
+    <value>确定要卸载 {0} 吗？服务器文件将移至 {1}。卸载时移除的客户端文件将移至 Mods/.replaced/。设置将保留。</value>
   </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>检查在本地运行。不会上传任何账号或游戏数据。</value>
@@ -8509,6 +8584,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>下载的 {0} 与其 SHA-256 不匹配；未做任何更改</value>
   </data>
+  <data name="Text_a4a0b28f3887" xml:space="preserve">
+    <value>社区目录尚未发布。</value>
+  </data>
   <data name="Text_a4b0bb60c76a" xml:space="preserve">
     <value>从 Steam 下载目前仅支持 64 位 Windows。</value>
   </data>
@@ -8655,6 +8733,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a6a32dbc5618" xml:space="preserve">
     <value>链接</value>
+  </data>
+  <data name="Text_a6a957029fa2" xml:space="preserve">
+    <value>社区模组（{0}）</value>
   </data>
   <data name="Text_a6b25addef69" xml:space="preserve">
     <value>第 1 阶之后每提升一阶额外增加的金币奖励。过去已选的记录保持获得时的数值。</value>
@@ -9019,6 +9100,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_ae5ced38732e" xml:space="preserve">
     <value>PATH 中没有 Python。请从 python.org 安装 Python 3.9 或更高版本，并勾选“Add python.exe to PATH”。</value>
   </data>
+  <data name="Text_ae5ff9aaed59" xml:space="preserve">
+    <value>正在检查 GitHub 令牌…</value>
+  </data>
   <data name="Text_ae61e60c7180" xml:space="preserve">
     <value>构建模组</value>
   </data>
@@ -9143,6 +9227,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b070fdeaef64" xml:space="preserve">
     <value>经过测试的发布版。它有自己的角色。</value>
+  </data>
+  <data name="Text_b08a807d3640" xml:space="preserve">
+    <value>已达到 GitHub API 速率限制。请稍后再试，或在 设置 → 高级 → GitHub 中添加 GitHub 令牌以提高限额。</value>
   </data>
   <data name="Text_b09919b9d100" xml:space="preserve">
     <value>账号已读取。</value>
@@ -9579,6 +9666,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b8fc6d11809c" xml:space="preserve">
     <value>在 GitHub 上未找到 LECE 发行版（{0}）。</value>
   </data>
+  <data name="Text_b90cef41dc45" xml:space="preserve">
+    <value>已达到 GitHub API 速率限制（将在 {0:t} 重置）。可在 设置 → 高级 → GitHub 中添加 GitHub 令牌以提高限额。</value>
+  </data>
   <data name="Text_b9289f13fa7e" xml:space="preserve">
     <value>账号名（3–32 个字母、数字、_ 或 -）</value>
   </data>
@@ -9684,6 +9774,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_bb213b706609" xml:space="preserve">
     <value>目前没有联盟使用此模块。</value>
   </data>
+  <data name="Text_bb2849d48097" xml:space="preserve">
+    <value>确定要卸载 {0} 吗？移除的文件将移至 {1}。设置将保留。</value>
+  </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>编辑器不认识基础类型 “{0}”；过滤器按原文处理。</value>
   </data>
@@ -9704,6 +9797,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bb839f09f727" xml:space="preserve">
     <value>一键存仓</value>
+  </data>
+  <data name="Text_bb8ada2e051a" xml:space="preserve">
+    <value>{0} 不是有效的版本 1 发布索引</value>
   </data>
   <data name="Text_bb9d2b720432" xml:space="preserve">
     <value>觉醒石降低稀有传奇物品词缀的出现几率</value>
@@ -9887,6 +9983,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bf0983d8b412" xml:space="preserve">
     <value>已跟踪文件无修改</value>
+  </data>
+  <data name="Text_bf2bf204644e" xml:space="preserve">
+    <value>可选的个人访问令牌（仅公开只读，无需仓库权限），可将 GitHub API 限额从每小时 60 次提升至 5,000 次。仅私密保存在此电脑上，绝不写入服务器文件夹。</value>
   </data>
   <data name="Text_bf364a87ff5b" xml:space="preserve">
     <value>玩家每次选择魔力时获得的最大魔力值。</value>
@@ -11019,6 +11118,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d6c2db9f9f44" xml:space="preserve">
     <value>建造与外观</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint 无法移动链接文件或文件夹。</value>
+  </data>
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0} 已是最新。“重启服务器”（或“开始游戏”）会构建它。</value>
   </data>
@@ -11138,6 +11240,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>重试</value>
+  </data>
+  <data name="Text_d8d18f1c15b6" xml:space="preserve">
+    <value>{0} · 剩余 {1:N0} / {2:N0} 次请求（{3:t} 重置）</value>
   </data>
   <data name="Text_d8db81812799" xml:space="preserve">
     <value>Steam 上没有适用于这个 LocalExile 的该版本。此副本只能删除。</value>
@@ -11377,12 +11482,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dd3db6ac0dfb" xml:space="preserve">
     <value>添加条目</value>
-  </data>
-  <data name="Text_a03307303e43" xml:space="preserve">
-    <value>确定要卸载 {0} 吗？服务器文件将移至 {1}。卸载时移除的客户端文件将移至 Mods/.replaced/。设置将保留。</value>
-  </data>
-  <data name="Text_bb2849d48097" xml:space="preserve">
-    <value>确定要卸载 {0} 吗？移除的文件将移至 {1}。设置将保留。</value>
   </data>
   <data name="Text_dd481b1f4bc5" xml:space="preserve">
     <value>允许世界旅行和任务操作</value>
@@ -12693,6 +12792,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f6a8ae6db0ed" xml:space="preserve">
     <value>（无分支）</value>
   </data>
+  <data name="Text_f6b5a6d0f977" xml:space="preserve">
+    <value>这看起来不是有效的 GitHub 令牌。请仅粘贴令牌本身，不要包含空格或换行符。</value>
+  </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>发送</value>
   </data>
@@ -12782,6 +12884,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f91058b1dfbd" xml:space="preserve">
     <value>安装向导</value>
+  </data>
+  <data name="Text_f911e414cf6b" xml:space="preserve">
+    <value>GitHub</value>
   </data>
   <data name="Text_f91e879068bc" xml:space="preserve">
     <value>用 robocopy 将你的游戏客户端复制到 Client，然后将 PathOfExile.exe（Steam 版为 PathOfExileSteam.exe）复制为 Game.exe</value>
@@ -13164,11 +13269,5 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>领先 LocalExile {0} 个提交</value>
-  </data>
-  <data name="Text_d6cad96724fa" xml:space="preserve">
-    <value>Waypoint 无法移动链接文件或文件夹。</value>
-  </data>
-  <data name="Text_080600f319d5" xml:space="preserve">
-    <value>更改数据目录前请取消设置 WAYPOINT_DATA。当前数据文件夹：{0}</value>
   </data>
 </root>

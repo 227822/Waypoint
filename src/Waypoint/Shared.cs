@@ -11,6 +11,9 @@ sealed class Shared : IDisposable
     public LogHub Logs { get; } = new();
     public ClientBridge Bridge { get; } = new();
     public Workspace Workspace { get; }
+    ModBrowser? _modBrowser;
+    /// <summary>Shared mod browser and cache so Mods and Tools (Waypoint Tools install) never re-fetch GitHub separately.</summary>
+    public ModBrowser ModBrowser => _modBrowser ??= new ModBrowser(this);
 
     int _running;
     /// <summary>A live.ps1 run or a git switch started or ended (true while it runs). Raised on the caller's thread.</summary>
@@ -177,6 +180,7 @@ sealed class Shared : IDisposable
     public void Dispose()
     {
         Settings.Save();
+        _modBrowser?.Dispose();
         Monitor.Dispose();
         Metrics.Dispose();
         Logs.Dispose();

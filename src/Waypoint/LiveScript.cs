@@ -81,6 +81,7 @@ static class Scripts
         foreach (string a in arguments) info.ArgumentList.Add(a);
         info.Environment["MSBUILDDISABLENODEREUSE"] = "1";
         info.Environment["DOTNET_CLI_USE_MSBUILD_SERVER"] = "0";
+        info.Environment.Remove(GitHubTokenStore.EnvironmentVariableName);
         if (environment is not null)
             foreach (var (key, value) in environment)
             {

@@ -1,4 +1,6 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -11,13 +13,60 @@ public sealed record CommunityMod(ModSource Source, long RepositoryId, long Owne
 {
     public string Tag => $"{Listing.Id}-v{Listing.Version}";
     public string ZipName => $"{Listing.Id}-{Listing.Version}.zip";
+    public string ZipUrl => $"https://github.com/{Source.Key}/releases/download/{Tag}/{ZipName}";
+    public string ReleasePage => $"https://github.com/{Source.Key}/releases/tag/{Tag}";
+    /// <summary>Optional informational metadata carried by newer v1 snapshots; ignored when absent.</summary>
+    public DateTimeOffset? PublishedUtc { get; init; }
+    public long ZipBytes { get; init; }
+    public long? DownloadCount { get; init; }
+    public string Notes { get; init; } = "";
+
+    public ModPublisher ToPublisher() => new(RepositoryId, OwnerId, Source);
+
+    public ModRelease ToRelease() => new(
+        Listing.Id,
+        ReleaseVersion.Parse(Listing.Version)!,
+        Tag,
+        ReleasePage,
+        ZipName,
+        ZipUrl,
+        ZipBytes,
+        Sha256,
+        HashUrl: null,
+        Published: PublishedUtc,
+        Notes: Notes,
+        DownloadCount: DownloadCount)
+    {
+        ReleaseId = ReleaseId,
+        AssetId = AssetId,
+    };
 }
 
-/// <summary>Offline reader for the v1 community snapshot. Reject the entire snapshot on any error
+/// <summary>Reader for the v1 community snapshot (LocalExile/Archives). Reject the entire snapshot on any error
 /// so a caller can keep its previous copy. The existing official repository index is separate.</summary>
 public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyList<CommunityMod> Mods)
 {
+    public const string DefaultUrl = "https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json";
+    public const long MaxSnapshotBytes = 10L * 1024 * 1024;
+
     static readonly JsonDocumentOptions Options = new() { AllowDuplicateProperties = false };
+
+    /// <summary>Fetches and validates the published v1 community snapshot from CDN (0 GitHub API calls).
+    /// Returns null on 404 (not published yet). Throws on network errors or malformed snapshots so callers keep their previous copy.</summary>
+    public static async Task<(CommunityCatalogue Catalogue, string RawJson)?> FetchAsync(
+        HttpClient client, string url = DefaultUrl, CancellationToken stop = default)
+    {
+        using var response = await client.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
+        if (response.StatusCode == HttpStatusCode.NotFound) return null;
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength > MaxSnapshotBytes)
+            throw new InvalidDataException("Community catalogue exceeds maximum allowed size.");
+        await response.Content.LoadIntoBufferAsync(MaxSnapshotBytes, stop).ConfigureAwait(false);
+        string json = await response.Content.ReadAsStringAsync(stop).ConfigureAwait(false);
+        if (System.Text.Encoding.UTF8.GetByteCount(json) > MaxSnapshotBytes)
+            throw new InvalidDataException("Community catalogue exceeds maximum allowed size.");
+        return (Parse(json), json);
+    }
 
     public static CommunityCatalogue Parse(string json)
     {
@@ -62,7 +111,8 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             string repository = Text(row, "repository"), id = Text(row, "id"), layout = Text(row, "layout");
             var source = ModSource.Parse(repository);
             long repo = Number(row, "repositoryId"), owner = Number(row, "ownerId");
-            if (source is null || source.Key != repository || source.IsOfficial || repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
+            if (source is null || source.Key != repository || source.IsOfficial || repo == ModPublisher.OfficialRepositoryId
+                || repository.EndsWith(".git", StringComparison.OrdinalIgnoreCase)
                 || id.EndsWith('.') || Regex.IsMatch(id, @"\A(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|\z)")
                 || id == "mod-state.txt" || id.Contains("..", StringComparison.Ordinal)
                 || !ModCatalog.ValidId(id) || id != id.ToLowerInvariant() || layout is not ("single" or "collection"))
@@ -103,7 +153,13 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
             var listing = new ModListing(id, Text(row, "name"), Text(row, "description"), Text(row, "author"),
                 release, kind, type == "project", layout == "single" ? "" : "mods/" + id,
                 depends, settings.GetBoolean(), clients) { Listed = leagues == "listed" };
-            entries.Add(new(source, repo, owner, listing, releaseId, assetId, digest));
+            entries.Add(new(source, repo, owner, listing, releaseId, assetId, digest)
+            {
+                PublishedUtc = OptionalTimestamp(row, "publishedUtc"),
+                ZipBytes = OptionalInteger(row, "zipBytes", 1, 64L * 1024 * 1024) ?? 0,
+                DownloadCount = OptionalInteger(row, "downloadCount", 0, long.MaxValue),
+                Notes = OptionalNotes(row, "notes"),
+            });
         }
         return new(generated, entries);
     }
@@ -124,6 +180,34 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
     static long Number(JsonElement row, string field) =>
         row.TryGetProperty(field, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out long n) && n > 0
             ? n : throw new JsonException($"Expected a positive integer for {field}.");
+
+    static DateTimeOffset? OptionalTimestamp(JsonElement row, string field)
+    {
+        if (!row.TryGetProperty(field, out var value)) return null;
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException($"Invalid {field}.");
+        string text = value.GetString()!;
+        if (text.Length != 20 || !DateTimeOffset.TryParseExact(text, "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var parsed))
+            throw new JsonException($"Invalid {field}.");
+        return parsed;
+    }
+
+    static long? OptionalInteger(JsonElement row, string field, long min, long max)
+    {
+        if (!row.TryGetProperty(field, out var value)) return null;
+        if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt64(out long n) || n < min || n > max)
+            throw new JsonException($"Invalid {field}.");
+        return n;
+    }
+
+    static string OptionalNotes(JsonElement row, string field)
+    {
+        if (!row.TryGetProperty(field, out var value)) return "";
+        if (value.ValueKind != JsonValueKind.String) throw new JsonException($"Invalid {field}.");
+        string text = value.GetString()!;
+        if (text.EnumerateRunes().Count() > 4096) throw new JsonException($"Invalid {field}.");
+        return text;
+    }
 
     static string Text(JsonElement row, string field)
     {

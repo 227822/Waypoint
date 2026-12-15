@@ -73,13 +73,18 @@ static class Updates
         sha256File.Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { Length: 64 } hex
             ? hex.ToLowerInvariant() : null;
 
-    internal static HttpClient Client()
-    {
-        var client = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-        client.DefaultRequestHeaders.UserAgent.ParseAdd($"Waypoint/{Current}");
-        client.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
-        return client;
-    }
+    internal static HttpClient Client() => Client(useCache: false);
+
+    internal static HttpClient Client(bool useCache) =>
+        GitHubHttp.CreateClient($"Waypoint/{Current}", TimeSpan.FromSeconds(30), cache: useCache ? GitHubApiCache.Shared : null);
+
+    /// <summary>True only for an official GitHub release download URL belonging to Waypoint itself.</summary>
+    internal static bool IsTrustedDownloadUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+        && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && uri.IsDefaultPort
+        && uri.AbsolutePath.StartsWith($"/{Repository}/releases/download/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The latest release when it is newer than this build; null when there is none, or nothing newer.</summary>
     public static async Task<Release?> CheckAsync()
@@ -101,15 +106,15 @@ static class Updates
 #else
         string exe = RunningExe ?? throw new InvalidOperationException(L.Text("only the published AppImage updates itself; download it from the release page"));
 #endif
-        if (release.ExeUrl is null || release.HashUrl is null)
+        if (!IsTrustedDownloadUrl(release.ExeUrl) || !IsTrustedDownloadUrl(release.HashUrl))
             throw new InvalidOperationException(L.Text("release {0} has no {1} with its .sha256", release.Tag, AssetName));
         using var client = Client();
         progress.Report(L.Text("checking {0} …", release.Tag));
-        string expected = HashOf(await GitHubDownload.GetStringAsync(client, release.HashUrl))
+        string expected = HashOf(await GitHubDownload.GetStringAsync(client, release.HashUrl!))
             ?? throw new InvalidOperationException(L.Text("the release's .sha256 holds no SHA-256"));
         string download = exe + ".new";
         progress.Report(L.Text("downloading {0} …", release.Tag));
-        using (var response = await GitHubDownload.GetAsync(client, release.ExeUrl))
+        using (var response = await GitHubDownload.GetAsync(client, release.ExeUrl!))
         {
             response.EnsureSuccessStatusCode();
             await using var file = File.Create(download);
@@ -159,5 +164,44 @@ static class Updates
         try { if (File.Exists(exe + ".new") && DateTime.UtcNow - File.GetLastWriteTimeUtc(exe + ".new") > TimeSpan.FromHours(1)) File.Delete(exe + ".new"); }
 #endif
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}
+
+/// <summary>Shared Settings presentation for GitHub PAT configuration and observed REST API quota.</summary>
+static class GitHubTokenText
+{
+    public static (string Summary, string BrushKey) Describe(GitHubRateLimitSnapshot? snapshot, bool hasSaved, bool hasEnv)
+    {
+        string source = hasSaved ? L.Text("Personal access token saved")
+            : hasEnv ? L.Text("Using WAYPOINT_GITHUB_TOKEN environment variable")
+            : L.Text("No token saved (60 API requests/hour per IP)");
+
+        if (snapshot is not null)
+        {
+            if (snapshot.IsBlocked(DateTimeOffset.UtcNow) && snapshot.BlockedUntilUtc is { } until)
+                return (L.Text("{0} · rate limit reached (resets at {1:t})", source, until.ToLocalTime()), "Shell.Error");
+            if (snapshot is { Remaining: { } rem, Limit: { } lim })
+            {
+                string quota = snapshot.ResetUtc is { } reset
+                    ? L.Text("{0} · {1:N0} of {2:N0} requests remaining (resets at {3:t})", source, rem, lim, reset.ToLocalTime())
+                    : L.Text("{0} · {1:N0} of {2:N0} requests remaining", source, rem, lim);
+                string brush = rem == 0 ? "Shell.Error" : rem <= Math.Max(5, lim / 10) ? "Shell.Warning" : "Shell.Good";
+                return (quota, brush);
+            }
+        }
+        return (source, hasSaved || hasEnv ? "Shell.Good" : "Shell.TextSecondary");
+    }
+
+    public static string DescribeCheck(GitHubRateLimitCheck result)
+    {
+        if (!result.Ok)
+            return result.Error ?? L.Text("Could not reach GitHub.");
+        if (result.Snapshot is { Remaining: { } rem, Limit: { } lim } snap)
+        {
+            return snap.ResetUtc is { } reset
+                ? L.Text("Connected to GitHub: {0:N0} of {1:N0} requests remaining (resets at {2:t}).", rem, lim, reset.ToLocalTime())
+                : L.Text("Connected to GitHub: {0:N0} of {1:N0} requests remaining.", rem, lim);
+        }
+        return L.Text("Connected to GitHub.");
     }
 }

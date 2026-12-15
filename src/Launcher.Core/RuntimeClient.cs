@@ -103,6 +103,7 @@ public sealed class RuntimeClient
         foreach (string key in start.Environment.Keys.Where(k => k.StartsWith("Game_", StringComparison.OrdinalIgnoreCase)).ToArray())
             start.Environment.Remove(key);
         foreach (string key in start.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray()) start.Environment.Remove(key);
+        start.Environment.Remove(GitHubTokenStore.EnvironmentVariableName);
         // The adapter keeps its files where Waypoint does.
         start.Environment["WAYPOINT_DATA"] = SettingsStore.DataDirectory;
         start.Environment["WAYPOINT_BACKUPS"] = SettingsStore.BackupsDirectory;

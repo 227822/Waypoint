@@ -27,6 +27,9 @@
   <data name="Text_005cb5071483" xml:space="preserve">
     <value>Серверы готовы</value>
   </data>
+  <data name="Text_008773e93e28" xml:space="preserve">
+    <value>{0} · лимит запросов исчерпан (сброс в {1:t})</value>
+  </data>
   <data name="Text_00d1a1e34df7" xml:space="preserve">
     <value>Создать копию и переключить</value>
   </data>
@@ -410,6 +413,9 @@
   <data name="Text_07e9e8fac2d4" xml:space="preserve">
     <value>Показать при создании персонажей</value>
   </data>
+  <data name="Text_080600f319d5" xml:space="preserve">
+    <value>Перед изменением каталога данных удалите переменную WAYPOINT_DATA. Текущая папка данных: {0}</value>
+  </data>
   <data name="Text_080f331c01a0" xml:space="preserve">
     <value>Завершить переключение</value>
   </data>
@@ -514,6 +520,9 @@
   </data>
   <data name="Text_0a2cdc03830c" xml:space="preserve">
     <value>Недостаточно места на диске: для Path of Exile {0} нужно {1:0.#} ГБ, свободно {2:0.#} ГБ.</value>
+  </data>
+  <data name="Text_0a4be07ebe48" xml:space="preserve">
+    <value>Не удалось связаться с GitHub.</value>
   </data>
   <data name="Text_0a63ffdd26c0" xml:space="preserve">
     <value>ТРЕБОВАНИЕ</value>
@@ -1319,6 +1328,9 @@
   <data name="Text_18599085ee57" xml:space="preserve">
     <value>У некоторых включённых модов LECE не установлена клиентская часть ({0}). Соберите или переустановите их в разделе «Моды», чтобы LECE смог их загрузить.</value>
   </data>
+  <data name="Text_188ef2092dc9" xml:space="preserve">
+    <value>Вставьте токен GitHub (ghp_… или github_pat_…)</value>
+  </data>
   <data name="Text_18c4b2ee4ff8" xml:space="preserve">
     <value>Локальный порт HTTP для внешних клиентов ИИ.</value>
   </data>
@@ -1794,6 +1806,9 @@
   <data name="Text_21e08961f3e4" xml:space="preserve">
     <value>LECE включён в режиме патча импорта, но Game.patched.exe не пропатчен секцией .nmimp.</value>
   </data>
+  <data name="Text_21e58ed529d7" xml:space="preserve">
+    <value>Используется переменная среды WAYPOINT_GITHUB_TOKEN</value>
+  </data>
   <data name="Text_21ea97893c68" xml:space="preserve">
     <value>В Gateway этого чекаута пока нет конструктора предметов: обновите LocalExile, затем начните игру или запустите серверы, чтобы собрать его.</value>
   </data>
@@ -1880,6 +1895,9 @@
   </data>
   <data name="Text_2331c395597e" xml:space="preserve">
     <value>Не удалось проверить службы перед выходом.</value>
+  </data>
+  <data name="Text_2352036acf65" xml:space="preserve">
+    <value>Персональный токен доступа GitHub</value>
   </data>
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>Вес свойства равен весу самого частого уникального предмета с ним с учётом NoMoreT0. Если выключено, все свойства равновероятны.</value>
@@ -2193,6 +2211,12 @@
   </data>
   <data name="Text_28c9a44bcbb7" xml:space="preserve">
     <value>Ничего не меняется. Если этот клиент использует настройки вашей обычной игры, вы выбираете «Режим работы сети» (Networking Mode) в игре сами.</value>
+  </data>
+  <data name="Text_28dee6afb274" xml:space="preserve">
+    <value>Сохранённый токен GitHub отклонён (401 Unauthorized). Проверьте или очистите его в разделе Настройки → Расширенный → GitHub.</value>
+  </data>
+  <data name="Text_28df92403217" xml:space="preserve">
+    <value>Подключено к GitHub: осталось {0:N0} из {1:N0} запросов.</value>
   </data>
   <data name="Text_28f8132472d1" xml:space="preserve">
     <value>Перезапустите серверы, чтобы применить изменение мода лиги.</value>
@@ -2602,6 +2626,9 @@
   <data name="Text_2fd09340d317" xml:space="preserve">
     <value>Переключить для всех копий?</value>
   </data>
+  <data name="Text_2fd44bcbd37c" xml:space="preserve">
+    <value>Проверка лимита запросов GitHub…</value>
+  </data>
   <data name="Text_2fe83d132e3d" xml:space="preserve">
     <value>Мод</value>
   </data>
@@ -2646,6 +2673,9 @@
   </data>
   <data name="Text_307136636b95" xml:space="preserve">
     <value>Обновите эту копию до новейшего LocalExile в разделе «Версии».</value>
+  </data>
+  <data name="Text_30a67667dc4b" xml:space="preserve">
+    <value>Достигнут лимит запросов GitHub API. Попробуйте позже.</value>
   </data>
   <data name="Text_30b596760dc1" xml:space="preserve">
     <value>Frida установлена, но не загружается. Проверьте вывод установки и попробуйте снова.</value>
@@ -2752,6 +2782,9 @@
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>На этом локальном порту работает страница. Для второй страницы задайте другой порт.</value>
+  </data>
+  <data name="Text_32fb7334a2c6" xml:space="preserve">
+    <value>Персональный токен доступа сохранён</value>
   </data>
   <data name="Text_33078347b50b" xml:space="preserve">
     <value>СВОЙСТВА</value>
@@ -3025,6 +3058,9 @@
   </data>
   <data name="Text_3892e10346fd" xml:space="preserve">
     <value>Мост</value>
+  </data>
+  <data name="Text_389f530e9aa8" xml:space="preserve">
+    <value>{0} · осталось {1:N0} из {2:N0} запросов</value>
   </data>
   <data name="Text_38c4e7d708a6" xml:space="preserve">
     <value>Множитель опыта Горнила</value>
@@ -4395,6 +4431,9 @@
   <data name="Text_530e77044dc1" xml:space="preserve">
     <value>Однократно записывает право на будущую реликвию при первом уходе на покой на этом или более высоком ранге.</value>
   </data>
+  <data name="Text_532eaabd9574" xml:space="preserve">
+    <value>Проверить</value>
+  </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Сопровождение</value>
   </data>
@@ -4617,6 +4656,9 @@
   <data name="Text_575cbeca56f3" xml:space="preserve">
     <value>Пробуждённый секстант</value>
   </data>
+  <data name="Text_5761377fe006" xml:space="preserve">
+    <value>Подключено к GitHub.</value>
+  </data>
   <data name="Text_5774139d115b" xml:space="preserve">
     <value>Лейтенанты</value>
   </data>
@@ -4676,6 +4718,9 @@
   <data name="Text_594623afa2ef" xml:space="preserve">
     <value>База сохранений</value>
   </data>
+  <data name="Text_5949a079de40" xml:space="preserve">
+    <value>Модов: {0} · установлено: {1} · обновлений: {2}</value>
+  </data>
   <data name="Text_594a5266bbe3" xml:space="preserve">
     <value>При включении пустые сферы поглощения добавляются в обычную добычу валюты LocalExile через дополнения DropDataProvider только для клиентов с плагином LECE siphon-orb.</value>
   </data>
@@ -4699,6 +4744,9 @@
   </data>
   <data name="Text_59afe47d9d37" xml:space="preserve">
     <value>Награды</value>
+  </data>
+  <data name="Text_59bafbbfa7db" xml:space="preserve">
+    <value>Сначала вставьте персональный токен доступа GitHub или нажмите «Очистить», чтобы удалить сохранённый токен.</value>
   </data>
   <data name="Text_59d29f5e9d96" xml:space="preserve">
     <value>Идолы из Наследия Фреции. Пока они лежат в инвентаре идолов, их свойства действуют на каждую открываемую карту.</value>
@@ -4871,6 +4919,9 @@
   <data name="Text_5d9389cbbeb3" xml:space="preserve">
     <value>ПОДРОБНОСТИ</value>
   </data>
+  <data name="Text_5da764c793aa" xml:space="preserve">
+    <value>GitHub отклонил этот токен (401 Unauthorized). Проверьте, что он вставлен полностью и не истёк.</value>
+  </data>
   <data name="Text_5dca45bb8160" xml:space="preserve">
     <value>Этого фильтра больше нет.</value>
   </data>
@@ -4969,6 +5020,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_5f7d44dba864" xml:space="preserve">
     <value>Ваши персонажи всё ещё в {0}. Waypoint может перенести их сюда, если этот релиз такой же, как та копия, или новее.</value>
+  </data>
+  <data name="Text_5f841f4b53da" xml:space="preserve">
+    <value>GitHub временно ограничил запросы (повторите после {0:t}). Подождите немного и попробуйте снова.</value>
   </data>
   <data name="Text_5f9f3af82191" xml:space="preserve">
     <value>Текст выделения</value>
@@ -5185,6 +5239,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_633ea86aba82" xml:space="preserve">
     <value>Ищите затонувшие сокровища и обуздайте силу Всепламени. Одиночная игра без торговли. После смерти персонаж переносится в лигу «Всепламень (SSF)».</value>
+  </data>
+  <data name="Text_6347b0ac1bea" xml:space="preserve">
+    <value>Токен не сохранён (60 запросов API в час на IP)</value>
   </data>
   <data name="Text_635484c1543e" xml:space="preserve">
     <value>Обновить игровые данные</value>
@@ -5920,6 +5977,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>Торговцы</value>
   </data>
+  <data name="Text_721bb9d3495e" xml:space="preserve">
+    <value>Пакеты из каталога сообщества не могут содержать клиентские файлы LECE. Добавьте репозиторий вручную, чтобы проверить и установить двусторонние моды.</value>
+  </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>Не загружен (при последней проверке)</value>
   </data>
@@ -6520,6 +6580,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7e7214cd5b49" xml:space="preserve">
     <value>установка …</value>
   </data>
+  <data name="Text_7e7696b8ad5d" xml:space="preserve">
+    <value>Достигнут лимит запросов GitHub API (сброс в {0:t}). Попробуйте позже.</value>
+  </data>
   <data name="Text_7e85a5d7e379" xml:space="preserve">
     <value>Автоматическое опознание</value>
   </data>
@@ -6870,6 +6933,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_85844ae2a812" xml:space="preserve">
     <value>Сфера пробуждения</value>
+  </data>
+  <data name="Text_8589a8bf137a" xml:space="preserve">
+    <value>Подключено к GitHub: осталось {0:N0} из {1:N0} запросов (сброс в {2:t}).</value>
   </data>
   <data name="Text_8590a0fa1259" xml:space="preserve">
     <value>Найден клиент {0} (только чтение):</value>
@@ -8056,6 +8122,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9be4c2cc5bfe" xml:space="preserve">
     <value>Удалить «{0}» из Waypoint? Копия, уже сохранённая в игру, останется.</value>
   </data>
+  <data name="Text_9be6ebd773b7" xml:space="preserve">
+    <value>GitHub временно ограничил запросы. Подождите немного и попробуйте снова.</value>
+  </data>
   <data name="Text_9bf1a4ccdf90" xml:space="preserve">
     <value>Выберите область.</value>
   </data>
@@ -8163,6 +8232,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9dc3902589e5" xml:space="preserve">
     <value>Настройки сохранены. У каждой настройки указано, когда она применяется.</value>
+  </data>
+  <data name="Text_9dcc049bf6da" xml:space="preserve">
+    <value>Показан кэшированный список модов. {0}</value>
   </data>
   <data name="Text_9dd3dffd54c4" xml:space="preserve">
     <value>Выберите фильтр предметов</value>
@@ -8289,6 +8361,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a0252691b5dc" xml:space="preserve">
     <value>Треугольник</value>
+  </data>
+  <data name="Text_a03307303e43" xml:space="preserve">
+    <value>Удалить {0}? Файлы сервера переместятся в {1}. Удаляемые файлы клиента переместятся в Mods/.replaced/. Настройки сохранятся.</value>
   </data>
   <data name="Text_a03efc4496c5" xml:space="preserve">
     <value>Проверки выполняются локально. Данные игры и учётных записей не отправляются.</value>
@@ -8509,6 +8584,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>загруженный {0} не совпадает со своим SHA-256; ничего не изменено</value>
   </data>
+  <data name="Text_a4a0b28f3887" xml:space="preserve">
+    <value>Каталог сообщества ещё не опубликован.</value>
+  </data>
   <data name="Text_a4b0bb60c76a" xml:space="preserve">
     <value>Загрузка из Steam пока работает только в 64-разрядной Windows.</value>
   </data>
@@ -8655,6 +8733,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a6a32dbc5618" xml:space="preserve">
     <value>Ссылка</value>
+  </data>
+  <data name="Text_a6a957029fa2" xml:space="preserve">
+    <value>Моды сообщества ({0})</value>
   </data>
   <data name="Text_a6b25addef69" xml:space="preserve">
     <value>Добавляется к награде золотом за каждый ранг после первого. Прошлые выборы сохраняют значение, записанное при их получении.</value>
@@ -9019,6 +9100,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_ae5ced38732e" xml:space="preserve">
     <value>Python нет в PATH. Установите Python 3.9 или новее с python.org, отметив «Add python.exe to PATH».</value>
   </data>
+  <data name="Text_ae5ff9aaed59" xml:space="preserve">
+    <value>Проверка токена GitHub…</value>
+  </data>
   <data name="Text_ae61e60c7180" xml:space="preserve">
     <value>Собрать мод</value>
   </data>
@@ -9143,6 +9227,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b070fdeaef64" xml:space="preserve">
     <value>Проверенный релиз. Персонажи у него свои.</value>
+  </data>
+  <data name="Text_b08a807d3640" xml:space="preserve">
+    <value>Достигнут лимит запросов GitHub API. Попробуйте позже или добавьте токен GitHub в разделе Настройки → Расширенный → GitHub, чтобы увеличить лимит.</value>
   </data>
   <data name="Text_b09919b9d100" xml:space="preserve">
     <value>Аккаунты прочитаны.</value>
@@ -9579,6 +9666,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b8fc6d11809c" xml:space="preserve">
     <value>На GitHub не найден релиз LECE ({0}).</value>
   </data>
+  <data name="Text_b90cef41dc45" xml:space="preserve">
+    <value>Достигнут лимит запросов GitHub API (сброс в {0:t}). Добавьте токен GitHub в разделе Настройки → Расширенный → GitHub, чтобы увеличить лимит.</value>
+  </data>
   <data name="Text_b9289f13fa7e" xml:space="preserve">
     <value>Имя (3–32 латинские буквы, цифры, _ или -)</value>
   </data>
@@ -9684,6 +9774,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bb213b706609" xml:space="preserve">
     <value>Сейчас ни одна лига не использует этот модуль.</value>
   </data>
+  <data name="Text_bb2849d48097" xml:space="preserve">
+    <value>Удалить {0}? Удаляемые файлы переместятся в {1}. Настройки сохранятся.</value>
+  </data>
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>«{0}» — неизвестный редактору базовый тип; фильтр видит его как написано.</value>
   </data>
@@ -9704,6 +9797,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_bb839f09f727" xml:space="preserve">
     <value>Сложить всё в тайник</value>
+  </data>
+  <data name="Text_bb8ada2e051a" xml:space="preserve">
+    <value>{0} не является корректным индексом релизов версии 1</value>
   </data>
   <data name="Text_bb9d2b720432" xml:space="preserve">
     <value>Реже выбирать свойства редких уникальных предметов сферой пробуждения</value>
@@ -9887,6 +9983,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_bf0983d8b412" xml:space="preserve">
     <value>Отслеживаемые файлы не изменены</value>
+  </data>
+  <data name="Text_bf2bf204644e" xml:space="preserve">
+    <value>Необязательный персональный токен доступа (только чтение публичных данных, разрешения на репозитории не требуются) для увеличения лимита GitHub API с 60 до 5 000 запросов в час. Хранится локально на этом ПК и никогда не попадает в папку сервера.</value>
   </data>
   <data name="Text_bf364a87ff5b" xml:space="preserve">
     <value>Максимум маны, получаемый каждый раз при выборе маны.</value>
@@ -11019,6 +11118,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d6c2db9f9f44" xml:space="preserve">
     <value>Строительство и внешний вид</value>
   </data>
+  <data name="Text_d6cad96724fa" xml:space="preserve">
+    <value>Waypoint не может перемещать связанные файлы или папки.</value>
+  </data>
   <data name="Text_d6d6be81ee89" xml:space="preserve">
     <value>{0}: обновлено. «Перезапустить серверы» (или «Играть») соберёт новую версию.</value>
   </data>
@@ -11138,6 +11240,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d8b8392e2c54" xml:space="preserve">
     <value>Повторить</value>
+  </data>
+  <data name="Text_d8d18f1c15b6" xml:space="preserve">
+    <value>{0} · осталось {1:N0} из {2:N0} запросов (сброс в {3:t})</value>
   </data>
   <data name="Text_d8db81812799" xml:space="preserve">
     <value>В Steam нет этой версии для этого LocalExile. Эту копию можно только удалить.</value>
@@ -11377,12 +11482,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_dd3db6ac0dfb" xml:space="preserve">
     <value>Добавить запись</value>
-  </data>
-  <data name="Text_a03307303e43" xml:space="preserve">
-    <value>Удалить {0}? Файлы сервера переместятся в {1}. Удаляемые файлы клиента переместятся в Mods/.replaced/. Настройки сохранятся.</value>
-  </data>
-  <data name="Text_bb2849d48097" xml:space="preserve">
-    <value>Удалить {0}? Удаляемые файлы переместятся в {1}. Настройки сохранятся.</value>
   </data>
   <data name="Text_dd481b1f4bc5" xml:space="preserve">
     <value>Разрешить перемещение по миру и действия с заданиями</value>
@@ -12693,6 +12792,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f6a8ae6db0ed" xml:space="preserve">
     <value>(нет ветки)</value>
   </data>
+  <data name="Text_f6b5a6d0f977" xml:space="preserve">
+    <value>Это не похоже на корректный токен GitHub. Вставьте только сам токен без пробелов и переносов строк.</value>
+  </data>
   <data name="Text_f6f4688ff23d" xml:space="preserve">
     <value>Отправить</value>
   </data>
@@ -12782,6 +12884,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f91058b1dfbd" xml:space="preserve">
     <value>Мастер настройки</value>
+  </data>
+  <data name="Text_f911e414cf6b" xml:space="preserve">
+    <value>GitHub</value>
   </data>
   <data name="Text_f91e879068bc" xml:space="preserve">
     <value>скопируйте клиент игры в Client через robocopy, затем скопируйте PathOfExile.exe (в Steam: PathOfExileSteam.exe) в Game.exe</value>
@@ -13164,11 +13269,5 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ffd7f7c8013d" xml:space="preserve">
     <value>опережает LocalExile на {0} коммит(ов)</value>
-  </data>
-  <data name="Text_d6cad96724fa" xml:space="preserve">
-    <value>Waypoint не может перемещать связанные файлы или папки.</value>
-  </data>
-  <data name="Text_080600f319d5" xml:space="preserve">
-    <value>Перед изменением каталога данных удалите переменную WAYPOINT_DATA. Текущая папка данных: {0}</value>
   </data>
 </root>

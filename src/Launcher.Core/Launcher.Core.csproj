@@ -11,6 +11,8 @@
     <EmbeddedResource Include="NativeMods/Schemas/poe-3.29-dat-schema.json" LogicalName="LocalExile.Client.AssetPipeline.Schemas.poe-3.29-dat-schema.json" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Waypoint.Tests" />
+    <InternalsVisibleTo Include="Launcher.Checks" />
     <PackageReference Include="Markdig" Version="0.40.0" />
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
     <PackageReference Include="OozSharp" Version="3.1.0" />

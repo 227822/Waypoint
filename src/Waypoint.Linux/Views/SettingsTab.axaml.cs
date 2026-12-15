@@ -48,8 +48,11 @@ partial class SettingsTab : UserControl
                 Dispatcher.UIThread.Post(() => _ = RefreshNativeModsAsync());
         };
         NativeModsLaunch.StateChanged += () => Dispatcher.UIThread.Post(() => { Show(); _ = RefreshNativeModsAsync(); });
+        GitHubRateLimit.Shared.Changed += () => Dispatcher.UIThread.Post(() => { if (IsVisible) ShowGitHubStatus(); });
+        ViewTools.WhenShown(this, ShowGitHubStatus);
         Show();
         ShowPaths();
+        ShowGitHubStatus();
         _ = RefreshNativeModsAsync();
     }
 
@@ -91,6 +94,7 @@ partial class SettingsTab : UserControl
         NativeModsProxyMode.IsChecked = !useImport;
         NativeModsImportMode.IsChecked = useImport;
         NativeModsImportMode.IsEnabled = !Repo.IsInstall;
+        ShowGitHubStatus();
         _loading = false;
     }
 
@@ -618,5 +622,114 @@ partial class SettingsTab : UserControl
             Show();
             await RefreshNativeModsAsync();
         }
+    }
+
+    // ---- GitHub personal access token ----
+
+    bool _githubBusy;
+
+    void ShowGitHubStatus()
+    {
+        if (_shared is null || _githubBusy) return;
+        bool hasSaved = GitHubTokenStore.HasSavedToken;
+        bool hasEnv = !hasSaved && GitHubTokenStore.ReadEnvironment() is { Length: > 0 };
+        var (summary, brushKey) = GitHubTokenText.Describe(GitHubRateLimit.Shared.Current, hasSaved, hasEnv);
+        GitHubStatus.Text = summary;
+        GitHubStatus.Foreground = App.Brush(brushKey);
+        SetGitHubButtonsEnabled(!_githubBusy, hasSaved || GitHubTokenStore.HasTokenFile);
+    }
+
+    void SetGitHubButtonsEnabled(bool enabled, bool? hasTokenFile = null)
+    {
+        GitHubTokenBox.IsEnabled = enabled;
+        GitHubSaveButton.IsEnabled = enabled;
+        GitHubTestButton.IsEnabled = enabled;
+        GitHubClearButton.IsEnabled = enabled && (hasTokenFile ?? GitHubTokenStore.HasTokenFile);
+    }
+
+    async void SaveGitHubToken(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _githubBusy) return;
+        string raw = (GitHubTokenBox.Text ?? "").Trim();
+        if (raw.Length == 0)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Info, L.Text("GitHub"),
+                L.Text("Paste a GitHub personal access token first, or click Clear to remove the saved token."));
+            return;
+        }
+        string? cleaned = GitHubTokenStore.Sanitize(raw);
+        if (cleaned is null)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"),
+                L.Text("That does not look like a valid GitHub token. Paste only the token itself, with no spaces or line breaks."));
+            return;
+        }
+        _githubBusy = true;
+        SetGitHubButtonsEnabled(false, hasTokenFile: false);
+        GitHubStatus.Text = L.Text("Checking GitHub token…");
+        GitHubStatus.Foreground = App.Brush("Shell.TextSecondary");
+        try
+        {
+            // Verify before persisting so an invalid or unverifiable token never replaces a working saved credential.
+            var check = await GitHubHttp.TestTokenAsync($"Waypoint/{Updates.Current}", cleaned, updateSharedTracker: false);
+            if (!check.Ok)
+            {
+                Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"), GitHubTokenText.DescribeCheck(check));
+                return;
+            }
+            GitHubTokenStore.Save(cleaned);
+            GitHubTokenBox.Text = "";
+            if (check.Snapshot is { } snap) GitHubRateLimit.Shared.Apply(snap, GitHubRateLimit.Shared.Generation);
+            _shared.ModBrowser.OnGitHubAuthChanged();
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException or System.Security.Cryptography.CryptographicException)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"), ex.Message);
+        }
+        finally
+        {
+            _githubBusy = false;
+            ShowGitHubStatus();
+        }
+    }
+
+    async void TestGitHubToken(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _githubBusy) return;
+        string typed = (GitHubTokenBox.Text ?? "").Trim();
+        bool usingTyped = typed.Length > 0;
+        _githubBusy = true;
+        SetGitHubButtonsEnabled(false, hasTokenFile: false);
+        GitHubStatus.Text = L.Text("Checking GitHub rate limit…");
+        GitHubStatus.Foreground = App.Brush("Shell.TextSecondary");
+        try
+        {
+            var check = await GitHubHttp.TestTokenAsync($"Waypoint/{Updates.Current}",
+                usingTyped ? typed : GitHubTokenStore.Read(),
+                updateSharedTracker: !usingTyped);
+            Dialog.Tell(ViewTools.Owner(this), check.Ok ? DialogKind.Info : DialogKind.Warning,
+                L.Text("GitHub"), GitHubTokenText.DescribeCheck(check));
+        }
+        finally
+        {
+            _githubBusy = false;
+            ShowGitHubStatus();
+        }
+    }
+
+    void ClearGitHubToken(object? sender, RoutedEventArgs e)
+    {
+        if (_shared is null || _githubBusy) return;
+        try
+        {
+            GitHubTokenStore.Clear();
+            GitHubTokenBox.Text = "";
+            _shared.ModBrowser.OnGitHubAuthChanged();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Dialog.Tell(ViewTools.Owner(this), DialogKind.Warning, L.Text("GitHub"), ex.Message);
+        }
+        ShowGitHubStatus();
     }
 }

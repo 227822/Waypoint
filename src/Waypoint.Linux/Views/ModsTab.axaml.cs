@@ -33,6 +33,7 @@ partial class ModsTab : UserControl
     ModEntry? _pageEntry;
     string _pageReadme = "";
     int _pageGeneration;
+    int _browseGeneration;
     ModSettingsForm? _form;
     SettingsEditor? _settingsEditor;
     ModJob? _pageJob;
@@ -52,7 +53,7 @@ partial class ModsTab : UserControl
     public void Attach(Shared shared)
     {
         _shared = shared;
-        _browser = new ModBrowser(shared);
+        _browser = shared.ModBrowser;
         OutputView.Attach(shared);
         // A release cannot build, and live status needs the client bridge it does not have.
         if (Repo.IsInstall) BuildAllItem.IsVisible = CheckModsItem.IsVisible = false;
@@ -60,6 +61,7 @@ partial class ModsTab : UserControl
         _browser.JobsChanged += () => Dispatcher.UIThread.Post(Render);
         _browser.IconsChanged += () => Dispatcher.UIThread.Post(Render);
         NativeModsLaunch.StateChanged += () => Dispatcher.UIThread.Post(Render);
+        GitHubRateLimit.Shared.Changed += () => Dispatcher.UIThread.Post(() => { if (IsVisible) Render(); });
         shared.LiveRunning += running => Dispatcher.UIThread.Post(() =>
         {
             _busy = running;
@@ -74,7 +76,8 @@ partial class ModsTab : UserControl
         {
             await shared.Workspace.RefreshAsync();
             await ModBrowser.RefreshClientVersionAsync();
-            await _browser.ReadAllAsync(again: false);
+            var entries = State is null ? [] : ModCatalog.Read(State);
+            await _browser.ReadAllAsync(again: false, entries);
             FillSources();
             Render();
         });
@@ -177,14 +180,16 @@ partial class ModsTab : UserControl
         bool browse = Pages.SelectedItem == BrowsePage;
         InstalledView.IsVisible = !browse;
         BrowseView.IsVisible = browse;
-        if (browse && Source is { } source && _browser.View(source) is null) _ = ReadBrowseAsync(again: false);
+        if (browse && Source is { } source && !_browser.IsFresh(source) && _browser.Error(source) is null
+            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished))
+            _ = ReadBrowseAsync(again: false);
     }
 
     async void RefreshInstalled(object? sender, RoutedEventArgs e)
     {
         await _shared.Workspace.RefreshAsync();
         await ModBrowser.RefreshClientVersionAsync();
-        await _browser.ReadAllAsync(again: true);
+        await _browser.ReadAllAsync(again: true, _entries);
         FillSources();
         Render();
     }
@@ -542,26 +547,39 @@ partial class ModsTab : UserControl
         foreach (var source in _browser.Listings) SourcePicker.Items.Add(new ComboBoxItem { Content = ModsText.SourceName(source), Tag = source });
         SourcePicker.SelectedItem = SourcePicker.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is ModSource s && _browser.ListingKey(s) == key) ?? SourcePicker.Items[0];
         _filling = false;
-        RemoveRepositoryItem.IsEnabled = Source is { IsOfficial: false };
+        RemoveRepositoryItem.IsEnabled = Source is { IsOfficial: false, IsCommunityCatalogue: false };
     }
 
     async void SourceChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_browser is null || _filling || Source is not { } source) return;
-        RemoveRepositoryItem.IsEnabled = !source.IsOfficial;
-        if (_browser.View(source) is null && BrowseView.IsVisible) await ReadBrowseAsync(again: false);
-        else ShowBrowse();
+        RemoveRepositoryItem.IsEnabled = !source.IsOfficial && !source.IsCommunityCatalogue;
+        if (!_browser.IsFresh(source) && _browser.Error(source) is null
+            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished)
+            && BrowseView.IsVisible)
+        {
+            if (_browser.HasLoaded(source)) ShowBrowse();
+            await ReadBrowseAsync(again: false, source);
+        }
+        else
+        {
+            _browseGeneration++;
+            RefreshButton.IsEnabled = true;
+            ShowBrowse();
+        }
     }
 
-    async Task ReadBrowseAsync(bool again)
+    async Task ReadBrowseAsync(bool again, ModSource? target = null)
     {
-        if (Source is not { } source) return;
+        var source = target ?? Source;
+        if (source is null) return;
+        int generation = ++_browseGeneration;
         RefreshButton.IsEnabled = false;
         BrowseStatus.Text = L.Text("Reading {0} …", source.Selection);
         BrowseStatus.IsVisible = true;
         try { await _browser.ReadAsync(source, again); }
-        finally { RefreshButton.IsEnabled = true; }
-        Render();
+        finally { if (generation == _browseGeneration) RefreshButton.IsEnabled = true; }
+        if (generation == _browseGeneration) Render();
     }
 
     void ShowBrowse()
@@ -572,12 +590,15 @@ partial class ModsTab : UserControl
         var shown = ModSorting.Sort(_items.Where(i => i.SearchText.Contains(text, StringComparison.OrdinalIgnoreCase)), _browseSort, _browseDescending).ToList();
         ShowHeadings();
         BrowseList.ItemsSource = shown;
-        BrowseCount.Text = _browser.View(source) is null ? "" : L.Text("{0} mods", _items.Count);
+        BrowseCount.Text = !_browser.HasLoaded(source) ? "" : L.Text("{0} mods", _items.Count);
         string? problem = ModsText.BrowseProblem(_browser, source) ?? UnavailableReason();
         BrowseStatus.Text = problem ?? "";
         BrowseStatus.IsVisible = problem is not null;
         BrowseEmpty.IsVisible = shown.Count == 0;
-        BrowseEmpty.Text = text.Length > 0 ? L.Text("No mods match your search.") : _browser.View(source) is null ? L.Text("Refresh reads the repository's mods.") : L.Text("This repository lists no mods.");
+        BrowseEmpty.Text = text.Length > 0 ? L.Text("No mods match your search.")
+            : source.IsCommunityCatalogue && _browser.CommunityNotPublished ? L.Text("The community catalogue has not been published yet.")
+            : !_browser.HasLoaded(source) ? L.Text("Refresh reads the repository's mods.")
+            : L.Text("This repository lists no mods.");
     }
 
     void BrowseSearchChanged(object? sender, TextChangedEventArgs e)
@@ -629,7 +650,7 @@ partial class ModsTab : UserControl
 
     void RemoveRepository(object? sender, RoutedEventArgs e)
     {
-        if (Source is not { IsOfficial: false } source) return;
+        if (Source is not { IsOfficial: false, IsCommunityCatalogue: false } source) return;
         if (!Dialog.Ask(Owner, DialogKind.Question, L.Text("Remove repository"), L.Text("Remove {0} from Browse? Mods installed from it stay installed.", source.Selection), L.Text("Remove"), L.Text("Cancel"))) return;
         _browser.Remove(source);
         FillSources();
@@ -689,7 +710,8 @@ partial class ModsTab : UserControl
         var entry = _entries.FirstOrDefault(e => e.Id == id);
         bool browse = Pages.SelectedItem == BrowsePage && _pageItem is not null;
         var item = !browse ? _offers.GetValueOrDefault(id)
-            : _browser.Items(_pageItem!.Source, _entries).FirstOrDefault(i => i.Listing.Id == id) ?? _pageItem with { Installed = entry, Trust = ModTrust.Unavailable };
+            : _browser.Items(_pageItem!.BrowseSource, _entries).FirstOrDefault(i => i.Listing.Id == id && (_pageItem.Publisher is null || i.Publisher == _pageItem.Publisher))
+                ?? _pageItem with { Installed = entry, Trust = ModTrust.Unavailable };
         if (browse) entry = item?.MatchingInstallation;
         bool sourceChanged = item?.Publisher != _pageItem?.Publisher || item?.Source != _pageItem?.Source;
         if (sourceChanged)
@@ -718,7 +740,7 @@ partial class ModsTab : UserControl
         ShowPageJob(_browser.Job(item?.Listing.Id ?? entry!.Id));
         PageAction.IsEnabled = item?.CanAct == true && _pageJob is null && CanUse;
         ToolTip.SetTip(PageAction, PageAction.IsEnabled ? null : UnavailableReason());
-        var history = item is null ? [] : _browser.View(item.Source)?.History.GetValueOrDefault(item.Listing.Id) ?? [];
+        var history = item is null ? [] : _browser.HistoryFor(item);
         VersionList.ItemsSource = history.Select(r => new VersionRow(item!, r)).ToList();
         ModVersionsPage.IsVisible = history.Count > 0;
         SettingsEditor.Show(ModSettingsPage, entry is not null);

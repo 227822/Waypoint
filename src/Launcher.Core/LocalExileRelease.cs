@@ -130,6 +130,7 @@ public static class LocalExileReleases
 
     static LocalExileRelease? ParseRelease(JsonElement root)
     {
+        if (root.TryGetProperty("draft", out var draft) && draft.ValueKind == JsonValueKind.True) return null;
         string tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
         if (ReleaseVersion.Parse(tag) is not { } version) return null;
         JsonElement[] assets = root.TryGetProperty("assets", out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().ToArray() : [];
@@ -141,7 +142,7 @@ public static class LocalExileReleases
         return new(version, tag, root.TryGetProperty("html_url", out var page) ? page.GetString() ?? "" : "", zipName, Url(zip), Url(hash),
             zip.ValueKind == JsonValueKind.Object && zip.TryGetProperty("size", out var size) && size.TryGetInt64(out long bytes) ? bytes : 0,
             root.TryGetProperty("body", out var body) ? body.GetString() ?? "" : "",
-            root.TryGetProperty("published_at", out var published) && published.TryGetDateTimeOffset(out var at) ? at : null);
+            root.TryGetProperty("published_at", out var published) && published.ValueKind == JsonValueKind.String && published.TryGetDateTimeOffset(out var at) ? at : null);
     }
 
     /// <summary>One release by its tag (v0.1.0-beta); null when there is none.</summary>
