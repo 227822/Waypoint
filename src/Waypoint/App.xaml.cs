@@ -26,8 +26,10 @@ public partial class App : Application
         base.OnStartup(e);
         // The first start's questions are windows too; closing one must not end the application.
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        // Before anything is started: a PowerShell 7 shell's module path would break the scripts Windows PowerShell runs.
+        // Before anything is started: a PowerShell 7 shell's module path would break the scripts Windows PowerShell runs,
+        // and any WAYPOINT_GITHUB_TOKEN env var is captured once so child processes never inherit it.
         Platform.UseWindowsPowerShellModules();
+        GitHubTokenStore.CaptureEnvironmentToken();
         // Where Waypoint keeps its files is settled before any of them is read or written: until then, the system's language
         // and theme.
         bool ask = PathChoices.NeedsFirstStartQuestion || DataLocation.Current.Unusable is not null;

@@ -48,6 +48,7 @@ public static partial class GitHubDownload
         string? asset = null;
         using (var release = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{owner}/{repo}/releases/tags/{Uri.EscapeDataString(tag)}"))
         {
+            release.Options.Set(GitHubHttpHandler.BypassCacheKey, true);
             release.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
             using var answer = await client.SendAsync(release, stop);
             answer.EnsureSuccessStatusCode();

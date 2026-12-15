@@ -16,7 +16,7 @@ static class PullRequests
     public static async Task<List<PullRequest>> OpenAsync(string repository, bool refresh)
     {
         if (!refresh && _cache is { } c && c.Repository == repository && DateTime.UtcNow - c.At < TimeSpan.FromMinutes(1)) return c.List;
-        using var client = Updates.Client();
+        using var client = Updates.Client(useCache: true);
         string json = await client.GetStringAsync($"https://api.github.com/repos/{repository}/pulls?state=open&per_page=100");
         var list = Parse(json, repository);
         _cache = (repository, DateTime.UtcNow, list);

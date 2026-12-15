@@ -27,6 +27,7 @@ sealed class App : Avalonia.Application
 
     public void Prepare()
     {
+        GitHubTokenStore.CaptureEnvironmentToken();
         Settings = Settings.Load();
         _saved = Settings.ServerPath;
         DepotTool.Bundled ??= () => typeof(App).Assembly.GetManifestResourceStream("Bundled/DepotDownloader.zip");

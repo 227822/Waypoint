@@ -73,8 +73,18 @@ static class Updates
         sha256File.Split((char[])[' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() is { Length: 64 } hex
             ? hex.ToLowerInvariant() : null;
 
-    internal static HttpClient Client() =>
-        GitHubHttp.CreateClient($"Waypoint/{Current}", TimeSpan.FromSeconds(30));
+    internal static HttpClient Client() => Client(useCache: false);
+
+    internal static HttpClient Client(bool useCache) =>
+        GitHubHttp.CreateClient($"Waypoint/{Current}", TimeSpan.FromSeconds(30), cache: useCache ? GitHubApiCache.Shared : null);
+
+    /// <summary>True only for an official GitHub release download URL belonging to Waypoint itself.</summary>
+    internal static bool IsTrustedDownloadUrl(string? url) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri)
+        && uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
+        && uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && uri.IsDefaultPort
+        && uri.AbsolutePath.StartsWith($"/{Repository}/releases/download/", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The latest release when it is newer than this build; null when there is none, or nothing newer.</summary>
     public static async Task<Release?> CheckAsync()
@@ -96,15 +106,15 @@ static class Updates
 #else
         string exe = RunningExe ?? throw new InvalidOperationException(L.Text("only the published AppImage updates itself; download it from the release page"));
 #endif
-        if (release.ExeUrl is null || release.HashUrl is null)
+        if (!IsTrustedDownloadUrl(release.ExeUrl) || !IsTrustedDownloadUrl(release.HashUrl))
             throw new InvalidOperationException(L.Text("release {0} has no {1} with its .sha256", release.Tag, AssetName));
         using var client = Client();
         progress.Report(L.Text("checking {0} …", release.Tag));
-        string expected = HashOf(await GitHubDownload.GetStringAsync(client, release.HashUrl))
+        string expected = HashOf(await GitHubDownload.GetStringAsync(client, release.HashUrl!))
             ?? throw new InvalidOperationException(L.Text("the release's .sha256 holds no SHA-256"));
         string download = exe + ".new";
         progress.Report(L.Text("downloading {0} …", release.Tag));
-        using (var response = await GitHubDownload.GetAsync(client, release.ExeUrl))
+        using (var response = await GitHubDownload.GetAsync(client, release.ExeUrl!))
         {
             response.EnsureSuccessStatusCode();
             await using var file = File.Create(download);

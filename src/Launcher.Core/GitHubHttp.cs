@@ -70,8 +70,14 @@ public sealed class GitHubRateLimit
 
     readonly object _gate = new();
     GitHubRateLimitSnapshot? _current;
+    long _generation;
 
     public event Action? Changed;
+
+    public long Generation
+    {
+        get { lock (_gate) return _generation; }
+    }
 
     public GitHubRateLimitSnapshot? Current
     {
@@ -98,29 +104,53 @@ public sealed class GitHubRateLimit
 
     public void Reset()
     {
-        lock (_gate) _current = null;
+        lock (_gate)
+        {
+            _generation++;
+            _current = null;
+        }
         Changed?.Invoke();
     }
 
-    internal void Record(int? limit, int? remaining, DateTimeOffset? resetUtc, DateTimeOffset? blockedUntilUtc, bool authenticated, DateTimeOffset now, bool secondary = false)
+    public void Apply(GitHubRateLimitSnapshot? snapshot, long? expectedGeneration = null)
+    {
+        if (snapshot is null) return;
+        lock (_gate)
+        {
+            if (expectedGeneration is { } gen && gen != _generation) return;
+            _current = snapshot;
+        }
+        Changed?.Invoke();
+    }
+
+    internal void Record(int? limit, int? remaining, DateTimeOffset? resetUtc, DateTimeOffset? blockedUntilUtc, bool authenticated, DateTimeOffset now, bool secondary = false, long? generation = null)
     {
         lock (_gate)
         {
-            var prev = _current;
+            if (generation is { } gen && gen != _generation) return;
+            var prev = _current is { } existing && existing.Authenticated == authenticated ? existing : null;
+            DateTimeOffset? effectiveBlocked = blockedUntilUtc;
+            bool effectiveSecondary = secondary;
+            // Preserve an unexpired secondary throttle cooldown across ordinary quota responses or /rate_limit checks.
+            if (effectiveBlocked is null && prev is { Secondary: true } && prev.IsBlocked(now))
+            {
+                effectiveBlocked = prev.BlockedUntilUtc;
+                effectiveSecondary = true;
+            }
             _current = new GitHubRateLimitSnapshot(
                 limit ?? prev?.Limit,
                 remaining ?? prev?.Remaining,
                 resetUtc ?? prev?.ResetUtc,
-                blockedUntilUtc,
+                effectiveBlocked,
                 authenticated,
                 now,
-                secondary);
+                effectiveSecondary);
         }
         Changed?.Invoke();
     }
 
     /// <summary>Inspects a response from <c>api.github.com</c>. Returns a <see cref="GitHubRateLimitException"/> when rate-limited.</summary>
-    public async Task<GitHubRateLimitException?> ObserveAsync(HttpResponseMessage response, bool authenticated, CancellationToken stop = default, DateTimeOffset? nowOverride = null)
+    public async Task<GitHubRateLimitException?> ObserveAsync(HttpResponseMessage response, bool authenticated, CancellationToken stop = default, DateTimeOffset? nowOverride = null, long? generation = null)
     {
         var now = nowOverride ?? DateTimeOffset.UtcNow;
         int? limit = ReadInt(response, "X-RateLimit-Limit");
@@ -169,12 +199,16 @@ public sealed class GitHubRateLimit
 
         if (rateLimited)
         {
-            var candidate = retryAfterUtc ?? resetUtc ?? now.AddSeconds(60);
+            // Secondary throttling uses Retry-After or a short backoff — never the primary hourly X-RateLimit-Reset.
+            var candidate = secondary
+                ? (retryAfterUtc ?? now.AddSeconds(60))
+                : (retryAfterUtc ?? resetUtc ?? now.AddSeconds(60));
             if (candidate < now.AddSeconds(5)) candidate = now.AddSeconds(60);
             if (candidate > now.AddHours(2)) candidate = now.AddHours(2);
-            // Preserve previously observed remaining quota on secondary throttling when GitHub omits X-RateLimit-Remaining.
+            // Preserve previously observed remaining quota and primary reset on secondary throttling when omitted.
             int? recordedRemaining = secondary ? remaining : remaining ?? 0;
-            Record(limit, recordedRemaining, resetUtc ?? candidate, candidate, authenticated, now, secondary);
+            DateTimeOffset? recordedReset = secondary ? resetUtc : (resetUtc ?? candidate);
+            Record(limit, recordedRemaining, recordedReset, candidate, authenticated, now, secondary, generation);
             return new GitHubRateLimitException(candidate, authenticated, secondary, response.StatusCode);
         }
 
@@ -183,7 +217,7 @@ public sealed class GitHubRateLimit
             DateTimeOffset? blocked = remaining == 0 && resetUtc is { } until && until > now
                 ? (until > now.AddHours(2) ? now.AddHours(2) : until)
                 : null;
-            Record(limit, remaining, resetUtc, blocked, authenticated, now, secondary: false);
+            Record(limit, remaining, resetUtc, blocked, authenticated, now, secondary: false, generation);
         }
         return null;
     }
@@ -192,7 +226,10 @@ public sealed class GitHubRateLimit
         response.Headers.TryGetValues(header, out var values) && int.TryParse(values.FirstOrDefault(), out int n) && n >= 0 ? n : null;
 
     static DateTimeOffset? ReadUnixSeconds(HttpResponseMessage response, string header) =>
-        response.Headers.TryGetValues(header, out var values) && long.TryParse(values.FirstOrDefault(), out long seconds) && seconds > 0
+        response.Headers.TryGetValues(header, out var values)
+        && long.TryParse(values.FirstOrDefault(), out long seconds)
+        && seconds > 0
+        && seconds <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
             ? DateTimeOffset.FromUnixTimeSeconds(seconds) : null;
 
     static DateTimeOffset? ReadRetryAfter(HttpResponseMessage response, DateTimeOffset now)
@@ -211,39 +248,73 @@ public sealed class GitHubRateLimit
 /// </summary>
 public static class GitHubTokenStore
 {
+    public const string EnvironmentVariableName = "WAYPOINT_GITHUB_TOKEN";
     const string FileName = "github-token.dat";
+    const string PrivateFolderName = "Waypoint-Private";
     const string DpapiPrefix = "DPAPI1:";
     const string PlainPrefix = "PLAIN1:";
     static readonly byte[] Entropy = Encoding.UTF8.GetBytes("Waypoint.GitHubToken.v1");
+    static readonly object EnvGate = new();
+    static bool _envCaptured;
+    static string? _capturedEnvToken;
 
     /// <summary>Optional test override for the token file path.</summary>
     internal static string? PathOverride { get; set; }
 
-    public static string TokenPath
+    /// <summary>Machine-local per-user credential path, independent of portable or custom Waypoint data directories.</summary>
+    public static string TokenPath => PathOverride is { Length: > 0 } custom
+        ? custom
+        : Path.Combine(Platform.LocalData, PrivateFolderName, FileName);
+
+    /// <summary>Captures <c>WAYPOINT_GITHUB_TOKEN</c> once at startup and removes it from the process environment so child
+    /// processes (checkout scripts, adapter, server, third-party mod builds) never inherit it.</summary>
+    public static void CaptureEnvironmentToken()
     {
-        get
+        lock (EnvGate)
         {
-            if (PathOverride is { Length: > 0 } custom) return custom;
-            string? envHome = Environment.GetEnvironmentVariable("WAYPOINT_HOME");
-            string home = envHome is { Length: > 0 } && Folders.Unusable(envHome) is null
-                ? envHome : DataLocation.Current.Home;
-            return Path.Combine(home, FileName);
+            if (_envCaptured) return;
+            _capturedEnvToken = Sanitize(Environment.GetEnvironmentVariable(EnvironmentVariableName));
+            _envCaptured = true;
+            Environment.SetEnvironmentVariable(EnvironmentVariableName, null);
+        }
+    }
+
+    internal static void ResetEnvironmentCaptureForTests()
+    {
+        lock (EnvGate)
+        {
+            _envCaptured = false;
+            _capturedEnvToken = null;
         }
     }
 
     /// <summary>Returns the saved token, or the <c>WAYPOINT_GITHUB_TOKEN</c> environment variable when none is saved; null when unconfigured.</summary>
     public static string? Read() => ReadSaved() ?? ReadEnvironment();
 
-    /// <summary>True when a token is saved on disk (as opposed to coming only from the environment).</summary>
+    /// <summary>True when a readable token is saved on disk (as opposed to coming only from the environment).</summary>
     public static bool HasSavedToken => ReadSaved() is { Length: > 0 };
+
+    /// <summary>True when a physical token file exists on disk, even if it cannot be decrypted or decoded, so Clear can remove it.</summary>
+    public static bool HasTokenFile
+    {
+        get
+        {
+            string path = TokenPath;
+            try { return File.Exists(path) && ModCatalog.Physical(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        }
+    }
 
     /// <summary>True when <c>WAYPOINT_GITHUB_TOKEN</c> supplies the active token.</summary>
     public static bool UsingEnvironmentToken => !HasSavedToken && ReadEnvironment() is { Length: > 0 };
 
     public static string? ReadEnvironment()
     {
-        string? raw = Environment.GetEnvironmentVariable("WAYPOINT_GITHUB_TOKEN");
-        return Sanitize(raw);
+        lock (EnvGate)
+        {
+            if (_envCaptured) return _capturedEnvToken;
+        }
+        return Sanitize(Environment.GetEnvironmentVariable(EnvironmentVariableName));
     }
 
     public static string? ReadSaved()
@@ -252,6 +323,13 @@ public static class GitHubTokenStore
         try
         {
             if (!File.Exists(path) || !ModCatalog.Physical(path) || new FileInfo(path).Length > 16384) return null;
+            if (!OperatingSystem.IsWindows())
+            {
+                var mode = File.GetUnixFileMode(path);
+                if ((mode & (UnixFileMode.GroupRead | UnixFileMode.GroupWrite | UnixFileMode.GroupExecute
+                    | UnixFileMode.OtherRead | UnixFileMode.OtherWrite | UnixFileMode.OtherExecute)) != 0)
+                    return null;
+            }
             string content = File.ReadAllText(path, Encoding.UTF8).Trim();
             if (content.StartsWith(DpapiPrefix, StringComparison.Ordinal))
             {
@@ -263,6 +341,8 @@ public static class GitHubTokenStore
             }
             if (content.StartsWith(PlainPrefix, StringComparison.Ordinal))
             {
+                // Windows requires DPAPI-encrypted tokens; never accept plaintext-encoded token files on Windows.
+                if (OperatingSystem.IsWindows()) return null;
                 byte[] plain = Convert.FromBase64String(content[PlainPrefix.Length..]);
                 try { return Sanitize(Encoding.UTF8.GetString(plain)); }
                 finally { CryptographicOperations.ZeroMemory(plain); }
@@ -289,7 +369,11 @@ public static class GitHubTokenStore
 
         string path = TokenPath;
         if (!ModCatalog.Physical(path)) throw new IOException(path);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string dir = Path.GetDirectoryName(path)!;
+        if (OperatingSystem.IsWindows())
+            Directory.CreateDirectory(dir);
+        else if (!Directory.Exists(dir))
+            Directory.CreateDirectory(dir, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         byte[] bytes = Encoding.UTF8.GetBytes(cleaned);
         string payload;
         try
@@ -334,12 +418,15 @@ public static class GitHubTokenStore
     public static void Clear()
     {
         string path = TokenPath;
-        try { if (File.Exists(path) && ModCatalog.Physical(path)) File.Delete(path); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        if (File.Exists(path))
+        {
+            if (!ModCatalog.Physical(path)) throw new IOException(path);
+            File.Delete(path);
+        }
         GitHubRateLimit.Shared.Reset();
     }
 
-    internal static string? Sanitize(string? raw)
+    public static string? Sanitize(string? raw)
     {
         if (string.IsNullOrWhiteSpace(raw)) return null;
         string trimmed = raw.Trim();
@@ -447,10 +534,10 @@ public sealed class GitHubApiCache
     public GitHubApiCache(Func<string> directory) => _directory = directory;
 
     public sealed record Entry(string Url, string? ETag, string? LastModified, DateTimeOffset FetchedUtc,
-        string? ContentType, string[]? Links, byte[] Body, string? BodySha256 = null);
+        string? ContentType, string[]? Links, byte[] Body, string? BodySha256 = null, bool Authenticated = false);
 
     sealed record Meta(string Url, string? ETag, string? LastModified, DateTimeOffset FetchedUtc,
-        string? ContentType, string[]? Links, string? BodySha256 = null);
+        string? ContentType, string[]? Links, string? BodySha256 = null, bool Authenticated = false);
 
     public Entry? TryRead(string url)
     {
@@ -469,7 +556,7 @@ public sealed class GitHubApiCache
                 byte[] body = File.ReadAllBytes(bodyPath);
                 string actualHash = Convert.ToHexStringLower(SHA256.HashData(body));
                 if (!actualHash.Equals(expectedHash, StringComparison.OrdinalIgnoreCase)) return null;
-                return new Entry(meta.Url, meta.ETag, meta.LastModified, meta.FetchedUtc, meta.ContentType, meta.Links, body, actualHash);
+                return new Entry(meta.Url, meta.ETag, meta.LastModified, meta.FetchedUtc, meta.ContentType, meta.Links, body, actualHash, meta.Authenticated);
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
             {
@@ -478,7 +565,7 @@ public sealed class GitHubApiCache
         }
     }
 
-    public void Touch(string url, Entry existing, DateTimeOffset fetchedUtc, string? newEtag = null, string? newLastModified = null)
+    public void Touch(string url, Entry existing, DateTimeOffset fetchedUtc, string? newEtag = null, string? newLastModified = null, string[]? newLinks = null, bool? authenticated = null)
     {
         var (key, metaPath, _) = Paths(url);
         lock (_locks.GetOrAdd(key, static _ => new object()))
@@ -487,7 +574,7 @@ public sealed class GitHubApiCache
             {
                 string bodySha256 = existing.BodySha256 ?? Convert.ToHexStringLower(SHA256.HashData(existing.Body));
                 var meta = new Meta(existing.Url, newEtag ?? existing.ETag, newLastModified ?? existing.LastModified,
-                    fetchedUtc, existing.ContentType, existing.Links, bodySha256);
+                    fetchedUtc, existing.ContentType, newLinks ?? existing.Links, bodySha256, authenticated ?? existing.Authenticated);
                 WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -495,7 +582,7 @@ public sealed class GitHubApiCache
     }
 
     public void Write(string url, string? etag, string? lastModified, DateTimeOffset fetchedUtc,
-        string? contentType, string[]? links, byte[] body)
+        string? contentType, string[]? links, byte[] body, bool authenticated = false)
     {
         if (body.Length > MaxCachedBytes) return;
         var (key, metaPath, bodyPath) = Paths(url);
@@ -507,7 +594,7 @@ public sealed class GitHubApiCache
                 Directory.CreateDirectory(Path.GetDirectoryName(metaPath)!);
                 string bodySha256 = Convert.ToHexStringLower(SHA256.HashData(body));
                 WriteAtomic(bodyPath, body);
-                var meta = new Meta(url, etag, lastModified, fetchedUtc, contentType, links, bodySha256);
+                var meta = new Meta(url, etag, lastModified, fetchedUtc, contentType, links, bodySha256, authenticated);
                 WriteAtomic(metaPath, JsonSerializer.SerializeToUtf8Bytes(meta, JsonOptions));
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -567,7 +654,7 @@ public sealed class GitHubHttpHandler : DelegatingHandler
     {
         _readToken = readToken ?? GitHubTokenStore.Read;
         _rateLimit = rateLimit ?? GitHubRateLimit.Shared;
-        _cache = cache ?? GitHubApiCache.Shared;
+        _cache = cache;
         _clock = clock ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -581,6 +668,7 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         uri is not null
         && uri.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase)
         && uri.Host.Equals("raw.githubusercontent.com", StringComparison.OrdinalIgnoreCase)
+        && uri.IsDefaultPort
         && (uri.AbsolutePath.EndsWith(".json", StringComparison.OrdinalIgnoreCase));
 
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -591,20 +679,24 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         bool bypassCache = isRateLimitEndpoint || (request.Options.TryGetValue(BypassCacheKey, out bool bc) && bc);
         bool bypassRateLimit = isRateLimitEndpoint || (request.Options.TryGetValue(BypassRateLimitKey, out bool br) && br);
         bool isOctetStream = request.Headers.Accept.Any(a => string.Equals(a.MediaType, "application/octet-stream", StringComparison.OrdinalIgnoreCase));
-        bool cacheable = _cache is not null && request.Method == HttpMethod.Get && !isOctetStream && !isRateLimitEndpoint && (isApi || IsRawSnapshotHost(uri));
+        bool cacheable = _cache is not null && !bypassCache && request.Method == HttpMethod.Get && !isOctetStream && !isRateLimitEndpoint && (isApi || IsRawSnapshotHost(uri));
         string url = uri?.AbsoluteUri ?? "";
         var now = _clock();
 
-        GitHubApiCache.Entry? cached = cacheable && !bypassCache ? _cache!.TryRead(url) : null;
-        if (!bypassCache && cached is not null && request.Options.TryGetValue(CacheMaxAgeKey, out var maxAge) && maxAge > TimeSpan.Zero)
+        string? token = isApi ? _readToken() : null;
+        bool authenticated = !string.IsNullOrEmpty(token);
+        long rateLimitGeneration = _rateLimit.Generation;
+
+        GitHubApiCache.Entry? cached = cacheable ? _cache!.TryRead(url) : null;
+        if (cached is not null
+            && (!isApi || cached.Authenticated == authenticated)
+            && request.Options.TryGetValue(CacheMaxAgeKey, out var maxAge) && maxAge > TimeSpan.Zero)
         {
             var age = now - cached.FetchedUtc;
             if (age >= TimeSpan.Zero && age < maxAge)
                 return BuildCachedResponse(request, cached);
         }
 
-        string? token = isApi ? _readToken() : null;
-        bool authenticated = !string.IsNullOrEmpty(token);
         if (isApi && !bypassRateLimit && _rateLimit.Current is { } current && current.Authenticated == authenticated && current.IsBlocked(now))
         {
             // Do not hammer api.github.com while the primary/secondary rate-limit window is still active.
@@ -615,7 +707,7 @@ public sealed class GitHubHttpHandler : DelegatingHandler
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         bool injectedConditional = false;
-        if (!bypassCache && cacheable && cached is not null && request.Headers.IfNoneMatch.Count == 0 && request.Headers.IfModifiedSince is null)
+        if (cacheable && cached is not null && request.Headers.IfNoneMatch.Count == 0 && request.Headers.IfModifiedSince is null)
         {
             if (cached.ETag is { Length: > 0 } etag && EntityTagHeaderValue.TryParse(etag, out var parsedEtag))
             {
@@ -630,6 +722,7 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         }
 
         var response = await base.SendAsync(request, cancellationToken).ConfigureAwait(false);
+        var observedAt = _clock();
 
         if (isApi)
         {
@@ -640,7 +733,7 @@ public sealed class GitHubHttpHandler : DelegatingHandler
                     L.Text("Your saved GitHub token was rejected (401 Unauthorized). Check or clear it in Settings → Advanced → GitHub."),
                     null, HttpStatusCode.Unauthorized);
             }
-            if (await _rateLimit.ObserveAsync(response, authenticated, cancellationToken, now).ConfigureAwait(false) is { } limitError)
+            if (await _rateLimit.ObserveAsync(response, authenticated, cancellationToken, observedAt, rateLimitGeneration).ConfigureAwait(false) is { } limitError)
             {
                 response.Dispose();
                 throw limitError;
@@ -651,25 +744,42 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         {
             string? newEtag = response.Headers.ETag?.ToString();
             string? newLastModified = response.Content.Headers.LastModified?.ToString("R");
-            _cache!.Touch(url, cached, now, newEtag, newLastModified);
+            string[]? newLinks = response.Headers.TryGetValues("Link", out var linkValues) ? linkValues.ToArray() : null;
+            _cache!.Touch(url, cached, observedAt, newEtag, newLastModified, newLinks, authenticated);
             response.Dispose();
-            return BuildCachedResponse(request, cached with { ETag = newEtag ?? cached.ETag, LastModified = newLastModified ?? cached.LastModified });
+            return BuildCachedResponse(request, cached with
+            {
+                ETag = newEtag ?? cached.ETag,
+                LastModified = newLastModified ?? cached.LastModified,
+                Links = newLinks ?? cached.Links,
+                Authenticated = authenticated,
+            });
         }
 
         if (cacheable && response.StatusCode == HttpStatusCode.OK
+            && response.Headers.CacheControl?.NoStore != true
             && response.Content.Headers.ContentLength is null or <= MaxCacheableResponseBytes)
         {
             string? etag = response.Headers.ETag?.ToString();
             string? lastModified = response.Content.Headers.LastModified?.ToString("R");
             if (etag is not null || lastModified is not null || IsRawSnapshotHost(uri))
             {
-                await response.Content.LoadIntoBufferAsync(MaxCacheableResponseBytes, cancellationToken).ConfigureAwait(false);
-                byte[] body = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
-                if (body.Length <= MaxCacheableResponseBytes)
+                byte[] body;
+                try
+                {
+                    await response.Content.LoadIntoBufferAsync(MaxCacheableResponseBytes, cancellationToken).ConfigureAwait(false);
+                    body = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
+                }
+                catch
+                {
+                    response.Dispose();
+                    throw;
+                }
+                if (body.Length <= MaxCacheableResponseBytes && (!authenticated || !IsPrivateRepoMetadata(body)))
                 {
                     string[]? links = response.Headers.TryGetValues("Link", out var linkValues) ? linkValues.ToArray() : null;
                     string? contentType = response.Content.Headers.ContentType?.ToString();
-                    _cache!.Write(url, etag, lastModified, now, contentType, links, body);
+                    _cache!.Write(url, etag, lastModified, observedAt, contentType, links, body, authenticated);
                 }
                 // Replace content with a fresh ByteArrayContent so callers always read cleanly from offset 0.
                 var oldContent = response.Content;
@@ -682,6 +792,18 @@ public sealed class GitHubHttpHandler : DelegatingHandler
         }
 
         return response;
+    }
+
+    static bool IsPrivateRepoMetadata(byte[] body)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(body);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("private", out var hidden)
+                && hidden.ValueKind == JsonValueKind.True;
+        }
+        catch (JsonException) { return false; }
     }
 
     static HttpResponseMessage BuildCachedResponse(HttpRequestMessage request, GitHubApiCache.Entry entry)
@@ -734,6 +856,7 @@ public static class GitHubHttp
     public static async Task<GitHubRateLimitCheck> CheckRateLimitAsync(HttpClient client, bool authenticated, GitHubRateLimit? tracker = null, CancellationToken stop = default)
     {
         tracker ??= GitHubRateLimit.Shared;
+        long generation = tracker.Generation;
         try
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, RateLimitUrl);
@@ -750,11 +873,14 @@ public static class GitHubHttp
             {
                 int? limit = core.TryGetProperty("limit", out var l) && l.TryGetInt32(out int lv) ? lv : null;
                 int? remaining = core.TryGetProperty("remaining", out var r) && r.TryGetInt32(out int rv) ? rv : null;
-                DateTimeOffset? reset = core.TryGetProperty("reset", out var rs) && rs.TryGetInt64(out long rsv) && rsv > 0
+                DateTimeOffset? reset = core.TryGetProperty("reset", out var rs)
+                    && rs.TryGetInt64(out long rsv) && rsv > 0 && rsv <= DateTimeOffset.MaxValue.ToUnixTimeSeconds()
                     ? DateTimeOffset.FromUnixTimeSeconds(rsv) : null;
                 var now = DateTimeOffset.UtcNow;
-                DateTimeOffset? blocked = remaining == 0 && reset is { } until && until > now ? until : null;
-                tracker.Record(limit, remaining, reset, blocked, authenticated, now);
+                DateTimeOffset? blocked = remaining == 0 && reset is { } until && until > now
+                    ? (until > now.AddHours(2) ? now.AddHours(2) : until)
+                    : null;
+                tracker.Record(limit, remaining, reset, blocked, authenticated, now, secondary: false, generation);
                 return new GitHubRateLimitCheck(true, false, tracker.Current);
             }
             return new GitHubRateLimitCheck(true, false, tracker.Current);

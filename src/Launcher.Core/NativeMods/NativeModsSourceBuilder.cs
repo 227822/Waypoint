@@ -423,6 +423,7 @@ public static class NativeModsSourceBuilder
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        psi.Environment.Remove(GitHubTokenStore.EnvironmentVariableName);
         foreach (string arg in arguments)
             psi.ArgumentList.Add(arg);
 
