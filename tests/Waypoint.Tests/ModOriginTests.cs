@@ -25,6 +25,19 @@ public sealed class ModOriginTests : IDisposable
     ModEntry Entry => new(Listing.Id, "1.0.0", "script", ["other"], true, "Dependency blocked", "", Folder, "", "fingerprint");
     RuntimeSnapshot Snapshot => new(_root, "", "", "", "", "", [], [], [], ModEnvironment: new(true, Binaries, true));
 
+    [Fact]
+    public void UninstallNamesTheActiveServerArchiveAndSeparateClientArchive()
+    {
+        string custom = Path.Combine(_root, "custom mods");
+        var state = Snapshot with { ModEnvironment = new(true, custom, true) };
+        string question = ModsText.UninstallQuestion(Entry, state);
+        Assert.Contains(Path.Combine(custom, ".replaced"), question);
+        Assert.Contains("Mods/.replaced/", question);
+        string standard = ModsText.UninstallQuestion(Entry, Snapshot);
+        Assert.Contains("Mods/.replaced/", standard);
+        Assert.DoesNotContain(Path.Combine(Binaries, ".replaced"), standard);
+    }
+
     public ModOriginTests()
     {
         SettingsStore.DataDirectory = Data;

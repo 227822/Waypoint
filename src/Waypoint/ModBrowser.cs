@@ -619,7 +619,7 @@ sealed class ModBrowser(Shared shared)
         NoteRestart(mod.RestartToApply);
     });
 
-    /// <summary>Uninstalls a mod: the adapter's UninstallMod moves its folders to Mods/.replaced/, and updates LECE ledger/.merged-cache.</summary>
+    /// <summary>Uninstalls a mod: the adapter's UninstallMod archives its folders, and updates LECE ledger/.merged-cache.</summary>
     public async Task<BridgeResult?> UninstallAsync(ModEntry mod)
     {
         RequireModernMods();
@@ -1466,8 +1466,12 @@ static class ModsText
         L.Text("Made for LocalExile {0}; this checkout runs {1}.", ClientCompatibility.Text(versions), Repo.ClientVersion?.ToString() ?? "?");
 
     /// <summary>The question before an uninstall.</summary>
-    public static string UninstallQuestion(ModEntry mod) =>
-        L.Text("Are you sure you want to uninstall {0}? Its files move to Mods/.replaced/, where you can get them back; its settings stay.", mod.DisplayTitle);
+    public static string UninstallQuestion(ModEntry mod, RuntimeSnapshot? state)
+    {
+        string archive = state?.ModEnvironment is { Folder.Length: > 0 } env && !ModOrigins.UsesDefaultBinaries(state.Root, env.Folder)
+            ? Path.Combine(env.Folder, ".replaced") : "Mods/.replaced/";
+        return L.Text("Uninstall {0}? Waypoint keeps your settings and archives removed server files in {1} and removed client files in Mods/.replaced/.", mod.DisplayTitle, archive);
+    }
 
     /// <summary>The letter on a mod's tile.</summary>
     public static string Initial(string title) => title.FirstOrDefault(char.IsLetterOrDigit) is var c and not default(char) ? char.ToUpperInvariant(c).ToString() : "?";

@@ -337,6 +337,7 @@ function Commit-ModChanges($changes, $ids) {
             [IO.File]::WriteAllText($marker, $change.Marker, [Text.Encoding]::ASCII)
         }
     }
+    $archives = @($changes | ForEach-Object { Get-ModArchive $stamp $_.Kind } | Select-Object -Unique)
     $journal = @{ Stamp=$stamp; Folder=(Get-ModFolder); Slots=@($changes | Select-Object Kind,Id,New) }
     $temp = Join-Path $rootArchive 'pending.json'
     [IO.File]::WriteAllText($temp, ($journal | ConvertTo-Json -Depth 5))
@@ -349,7 +350,7 @@ function Commit-ModChanges($changes, $ids) {
             if (Test-Path -LiteralPath $live) { Move-ModSlot $live (Join-Path $slotArchive $rel) }
             if ($change.New) { Move-ModSlot (Join-Path $slotArchive ".next/$rel") $live }
         }
-        if (-not $script:isRelease -and $ids.Count) {
+        if (-not $script:isRelease -and $ids.Count -and (Same-Path (Get-ModFolder) (At 'Mods/Binaries'))) {
             Write-ManagedMods @(Read-ManagedMods | Where-Object { $_.Id -cnotin $ids })
         }
         [IO.File]::Delete($file)
@@ -359,7 +360,7 @@ function Commit-ModChanges($changes, $ids) {
         catch { throw "$($commitError.Exception.Message) Recovery also failed: $($_.Exception.Message)" }
         throw $commitError
     }
-    Write-Host "Mod changes committed. Previous files are kept at $rootArchive."
+    Write-Host "Mod changes committed. Previous files are kept at $($archives -join ', ')."
 }
 function Get-ModServerKey {
     $path = [IO.Path]::GetFullPath($script:root).TrimEnd([IO.Path]::DirectorySeparatorChar)
@@ -584,9 +585,10 @@ function Save-ModSettings($snapshot) {
     Write-Host "Saved the settings of $ModId; a running Gateway reloads the mod."
 }
 function Uninstall-Mod($snapshot) {
-    # Like a replaced copy, an uninstalled mod moves to Mods/.replaced/; a running Gateway unloads a folder that disappears.
+    # A running Gateway unloads a folder that disappears.
     # -ModIds (';'-separated) uninstalls several with one backup; every one is checked before any moves.
     $ids = @(if ($ModIds) { $ModIds -split ';' | Where-Object { $_ } } else { $ModId })
+    Require ($ids.Count -gt 0) 'Select a mod with a supported ID.'
     $mods = @(foreach ($id in $ids) {
         Assert-ModId $id
         $binary = Join-Path (Get-ModFolder) $id
@@ -600,7 +602,7 @@ function Uninstall-Mod($snapshot) {
         [pscustomobject]@{ Id = $id; Binary = $binary; Source = $source; Client = $client; HasSource = $hasSource; HasClient = $hasClient }
     })
     Backup-Saves $snapshot
-    Set-Stage $(if ($mods.Count -eq 1) { 'Uninstalling mod' } else { 'Uninstalling mods' }) (($ids -join ', ') + ' to Mods/.replaced')
+    Set-Stage $(if ($mods.Count -eq 1) { 'Uninstalling mod' } else { 'Uninstalling mods' }) ($ids -join ', ')
     $changes = @(foreach ($mod in $mods) {
         if ($mod.HasSource) { New-ModChange 'Source' $mod.Id }
         if ($mod.HasClient) { New-ModChange 'Client' $mod.Id }

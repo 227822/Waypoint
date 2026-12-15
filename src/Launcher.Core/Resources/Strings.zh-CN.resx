@@ -10583,8 +10583,8 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_dd3db6ac0dfb" xml:space="preserve">
     <value>添加条目</value>
   </data>
-  <data name="Text_dd41095c1e2a" xml:space="preserve">
-    <value>确定要卸载 {0} 吗？其文件会移到 Mods/.replaced/，可以从那里恢复；其设置会保留。</value>
+  <data name="Text_a03307303e43" xml:space="preserve">
+    <value>确定要卸载 {0} 吗？服务器文件将移至 {1}。卸载时移除的客户端文件将移至 Mods/.replaced/。设置将保留。</value>
   </data>
   <data name="Text_dd543c81626e" xml:space="preserve">
     <value>Frida 是可选组件；Linux 暂不支持其游戏控制功能。</value>
