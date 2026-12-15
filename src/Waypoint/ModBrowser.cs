@@ -443,6 +443,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
     string? _communityError;
     bool _communityNotPublished;
     Task<CommunityCatalogue?>? _communityReadTask;
+    bool _communityReadUncached;
 
     public void Dispose()
     {
@@ -612,7 +613,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
 
     public async Task<CommunityCatalogue?> ReadCommunityAsync(bool again, bool uncached = false)
     {
-        if (!uncached && _communityReadTask is { } active) return await active;
+        if (_communityReadTask is { } active && (!uncached || _communityReadUncached)) return await active;
         if (!uncached && _community is null && _cache.TryLoadCommunity() is { } disk)
         {
             _community = disk.Catalogue;
@@ -623,8 +624,16 @@ sealed class ModBrowser(Shared shared) : IDisposable
             return _community;
         var task = FetchCommunityAsync(uncached ? _verifyHttp : _http, liveVerified: uncached);
         _communityReadTask = task;
+        _communityReadUncached = uncached;
         try { return await task; }
-        finally { if (_communityReadTask == task) _communityReadTask = null; }
+        finally
+        {
+            if (_communityReadTask == task)
+            {
+                _communityReadTask = null;
+                _communityReadUncached = false;
+            }
+        }
     }
 
     async Task<CommunityCatalogue?> FetchCommunityAsync(HttpClient client, bool liveVerified)
@@ -1529,7 +1538,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
         {
             if (_community is null || _communityError is not null || _communityNotPublished || ViewFor(item) is not { } communityView || item.Publisher != communityView.Publisher)
                 throw new InvalidOperationException(L.Text("Source unavailable. Updates paused."));
-            if (ConfiguredTrustProblem(item.Installed, item.Publisher.RepositoryId, item.Listing.Id) is not null)
+            if (ConfiguredTrustProblem(item.Installed, communityView.Publisher!.RepositoryId, item.Listing.Id) is not null)
                 throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
             return;
         }
