@@ -122,7 +122,7 @@ function Get-ModEnvironment($services) {
     return $result
 }
 function Assert-ModId([string]$id) {
-    Require ($id -cmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' -and -not $id.EndsWith('.') -and $id -ine 'mod-state.txt') 'Select a mod with a supported ID.'
+    Require ($id -cmatch '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' -and -not $id.EndsWith('.') -and $id -ine 'mod-state.txt' -and $id -inotmatch '^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|$)') 'Select a mod with a supported ID.'
 }
 function Get-ModBinaryFolder([string]$id) {
     Assert-ModId $id
@@ -444,7 +444,7 @@ function Test-SourceSlotOccupied([string]$id) {
 function Get-InstallChanges($mod) {
     $id = $mod.Id
     $work = Split-Path $mod.Staged
-    $plan = Join-Path $work 'install.json'
+    $plan = Join-Path $work '.waypoint-install.json'
     $defaultBinaries = Same-Path (Get-ModFolder) (At 'Mods/Binaries')
     $checkSource = $defaultBinaries -or $mod.Target -eq 'Source'
     $binary = Get-ModStamp (Get-ModSlot 'Binaries' $id)
@@ -490,7 +490,7 @@ function Get-InstallChanges($mod) {
     Require (-not (Test-Path -LiteralPath (Join-Path $mod.Staged '.waypoint-origin'))) 'A package cannot supply its own origin.'
     if ($client) {
         Require ((Test-Path -LiteralPath (Get-ModSlot 'Client' $id)) -eq $client.Present) 'The installed client mod changed. Refresh and try again.'
-        $clientWork = Join-Path $work 'native/Client/Mods'
+        $clientWork = Join-Path $work '.waypoint-native/Client/Mods'
         foreach ($kind in 'Ledger','Enabled') {
             $path = Get-ModSlot $kind $id
             $hash = if (Test-Path -LiteralPath $path) { Get-ModFileHash $path } else { '-' }

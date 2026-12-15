@@ -98,7 +98,7 @@ try {
         $key = Get-ModFileHash $record
         Move-Item -LiteralPath $record -Destination "$($record.Substring(0,$record.Length-4))$key.json" -Force
         $plan = @{ Id='alpha'; Target=$target; Key=$key; Package=(Get-ModStamp $path); Assembly='alpha.dll'; Fingerprint=(Get-ModPayloadHash (At 'Mods/Binaries/alpha') 'alpha.dll'); Binary=(Get-ModStamp (At 'Mods/Binaries/alpha')); Source=(Get-ModStamp (At 'Mods/Source/alpha')); Client=$null }
-        [IO.File]::WriteAllText((Join-Path (Split-Path $path) 'install.json'), ($plan | ConvertTo-Json))
+        [IO.File]::WriteAllText((Join-Path (Split-Path $path) '.waypoint-install.json'), ($plan | ConvertTo-Json))
     }
     Prepare-Update $update
     Refused { Operation 'InstallMod' 'alpha' $update 'Binaries' } 'a plan alone cannot take over a legacy slot'
@@ -226,6 +226,8 @@ try {
     [IO.File]::WriteAllText((At 'Mods/Source/AltSlotProject/mod.json'), '{"id":"altslot","version":"1"}')
     Refused { Operation 'InstallMod' 'altslot' (Stage 'altslot' '1') 'Binaries' } 'fresh install cannot bypass a source project under another directory name'
     Remove-Item -LiteralPath (At 'Mods/Source/AltSlotProject') -Recurse -Force
+    Refused { Assert-ModId 'con' } 'Windows reserved device names are rejected as mod IDs'
+    Refused { Assert-ModId 'NUL.mod' } 'Windows reserved device names with extensions are rejected as mod IDs'
     $script:ModIds = 'beta;gamma'
     $before = $script:backups
     Operation 'UninstallMod'

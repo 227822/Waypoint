@@ -1228,7 +1228,7 @@ sealed class ModBrowser(Shared shared)
             await Task.Run(() =>
             {
                 var client = native ? NativeModsClientStore.PrepareClientChanges(state.Root, Path.GetDirectoryName(staged.Folder)!,
-                    staged.Id, payload, raw) : null;
+                    staged.Id, payload, raw, state.ModEnvironment!.Folder) : null;
                 ModOrigins.Stage(SettingsStore.DataDirectory, state.Root, state.ModEnvironment!.Folder, staged.Folder, origin, item?.Installed, client: client);
             }, stop);
             stop.ThrowIfCancellationRequested();
@@ -1240,6 +1240,7 @@ sealed class ModBrowser(Shared shared)
                 {
                     try
                     {
+                        CheckoutIgnores.Ensure(state.Root);
                         var cache = await Task.Run(() => NativeModsClientStore.RebuildMergedCacheForEnabledMods(state.Root));
                         if (cache.Diagnostic is { Length: > 0 } diagnostic) shared.Logs.Write(diagnostic, Severity.Warning);
                     }

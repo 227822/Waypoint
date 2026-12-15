@@ -399,4 +399,22 @@ public sealed class ModOriginTests : IDisposable
         await Assert.ThrowsAsync<InvalidDataException>(() =>
             ModRepository.DownloadSourceAsync(client, new("alice", "mods", "mismatch"), Listing, null, default));
     }
+
+    [Fact]
+    public void Valid_mod_ids_never_collide_with_staging_files_and_reserved_device_names_are_rejected()
+    {
+        foreach (string bad in new[] { "con", "PRN", "aux", "nul", "com1", "lpt9.mod", "mod-state.txt", "trailing." })
+            Assert.False(ModOrigins.ValidSlot(bad));
+        foreach (string ok in new[] { "install.json", "native" })
+        {
+            Assert.True(ModOrigins.ValidSlot(ok));
+            string work = Path.Combine(_root, "stage-" + ok);
+            string staged = Directory.CreateDirectory(Path.Combine(work, ok)).FullName;
+            File.WriteAllText(Path.Combine(staged, "mod.json"), $$"""{"id":"{{ok}}","version":"1.0.0"}""");
+            var origin = new ModOrigin(1, ModOrigins.ServerKey(_root), ok, "1.0.0", "Binaries", "folder", null, null);
+            ModOrigins.Stage(Data, _root, Binaries, staged, origin, null);
+            Assert.True(File.Exists(Path.Combine(work, ModOrigins.InstallPlan)));
+            Assert.True(Directory.Exists(staged));
+        }
+    }
 }

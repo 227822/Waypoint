@@ -304,12 +304,24 @@ static class NativeModsChecks
 
         var work = Path.Combine(nmRoot, "split-transaction");
         var captured = NativeModsClientStore.PrepareClientChanges(checkout, work, "garden", pkgDir, false);
-        string shadow = Path.Combine(work, "native");
+        string shadow = Path.Combine(work, NativeModsClientStore.NativeStageFolder);
         check(captured.Ledger == "-" && !File.Exists(WaypointModInstaller.GetLedgerPath(checkout))
             && File.Exists(Path.Combine(shadow, "Client", "Mods", "garden", "garden.Client.dll"))
             && File.Exists(NativeModsClientStore.GetClientModStatePath(shadow))
             && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden",
             "Preparing a dual-side transaction stages the client, ledger and choices without touching the active install");
+
+        // Custom Game_MODS_FOLDER disabled choice survives dual-side staging even when manifest defaults enabled:true.
+        string customMods = Path.Combine(nmRoot, "custom-mods-folder");
+        Directory.CreateDirectory(customMods);
+        File.WriteAllText(Path.Combine(customMods, "mod-state.txt"), "garden off\n");
+        string customWork = Path.Combine(nmRoot, "custom-choice-transaction");
+        Directory.CreateDirectory(Path.Combine(customWork, "native"));
+        _ = NativeModsClientStore.PrepareClientChanges(checkout, customWork, "garden", pkgDir, false, customMods);
+        string customShadow = Path.Combine(customWork, NativeModsClientStore.NativeStageFolder);
+        check(!NativeModsClientStore.ReadClientModStates(customShadow)["garden"]
+            && Directory.GetFileSystemEntries(Path.Combine(customWork, "native")).Length == 0,
+            "Custom mod folder disabled choices are preserved and a 'native' server folder stays separate from client staging");
 
         // Simulate interruption between removal of the client directory and the ledger refresh.
         string orphan = Path.Combine(nmRoot, "interrupted-uninstall");
@@ -321,8 +333,8 @@ static class NativeModsChecks
         string stage = Directory.CreateDirectory(Path.Combine(replacement, "garden")).FullName;
         var origin = new ModOrigin(1, ModOrigins.ServerKey(orphan), "garden", "1.0.0", "Binaries", "folder", null, null);
         ModOrigins.Stage(Path.Combine(nmRoot, "profile"), orphan, Path.Combine(orphan, "Mods", "Binaries"), stage, origin, null, client: stale);
-        check(!stale.Present && File.Exists(Path.Combine(replacement, "install.json")) &&
-            WaypointModInstaller.ReadLedger(Path.Combine(replacement, "native")).Mods.Count == 0 &&
+        check(!stale.Present && File.Exists(Path.Combine(replacement, ModOrigins.InstallPlan)) &&
+            WaypointModInstaller.ReadLedger(Path.Combine(replacement, NativeModsClientStore.NativeStageFolder)).Mods.Count == 0 &&
             WaypointModInstaller.ReadLedger(orphan).Mods.Count == 1,
             "An interrupted uninstall leaves no occupied client directory and retires the stale ledger at reinstall");
 

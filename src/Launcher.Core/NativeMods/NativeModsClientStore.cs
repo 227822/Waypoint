@@ -168,13 +168,15 @@ public static class NativeModsClientStore
 
     public sealed record ClientSnapshot(string Ledger, string Enabled, bool Present);
 
+    public const string NativeStageFolder = ".waypoint-native";
+
     // Build the client payload and both metadata files off-line. ModBridge installs these
     // together with the server directory, provided the shared ledger still matches.
-    public static ClientSnapshot PrepareClientChanges(string root, string work, string id, string? package, bool rawAccess)
+    public static ClientSnapshot PrepareClientChanges(string root, string work, string id, string? package, bool rawAccess, string? modFolder = null)
     {
         if (ClientVersions.Layout(root) == ClientLayout.Link)
             throw new IOException(L.Text("Cannot modify LECE in a linked Client folder."));
-        string shadow = Path.Combine(work, "native");
+        string shadow = Path.Combine(work, NativeStageFolder);
         string client = WaypointModInstaller.GetClientModsRoot(shadow);
         Directory.CreateDirectory(client);
         string Copy(string path)
@@ -199,7 +201,7 @@ public static class NativeModsClientStore
         });
         if (!audit.Succeeded || audit.ModId != id)
             throw new InvalidDataException(audit.FailureReason ?? L.Text("Client mod installation was blocked by validation."));
-        bool enabled = ModCatalog.ReadChoices(Path.Combine(root, "Mods", "Binaries"))
+        bool enabled = ModCatalog.ReadChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"))
             .GetValueOrDefault(id, DualModManifest.LoadFromFile(Path.Combine(package, "mod.json")).Enabled);
         WriteClientModState(shadow, id, enabled);
         return snapshot;

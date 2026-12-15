@@ -311,7 +311,7 @@ A selected source records a player decision and the current release evidence for
 to the original download. Missing, foreign or invalid records confer no trust. A folder install starts unbound.
 Source receipts live with the project. Build is a separate operation and does not grant or change trust.
 
-Core writes an inert receipt and a sibling install.json outside the package. InstallMod verifies the receipt and
+Core writes an inert receipt and a sibling .waypoint-install.json outside the package. InstallMod verifies the receipt and
 rechecks both slot stamps and the installed DLL or script fingerprint under the mutation mutex. A stale client
 ledger entry alone does not block a reinstall. Its removal or replacement is staged alongside the new package.
 Bare staging cannot replace an occupied slot. Target Origin

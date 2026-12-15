@@ -33,11 +33,14 @@ public enum ModTrust { Ready, Choose, PublisherChanged, ReleaseChanged, Conflict
 public static class ModOrigins
 {
     public const string Marker = ".waypoint-origin";
+    public const string InstallPlan = ".waypoint-install.json";
     static readonly JsonSerializerOptions Json = new() { AllowDuplicateProperties = false, IgnoreReadOnlyProperties = true };
+    static readonly System.Text.RegularExpressions.Regex ReservedDevice = new(@"\A(con|prn|aux|nul|com[1-9]|lpt[1-9])(\.|\z)",
+        System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant);
     static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes));
     static bool Digest(string? text) => text is { Length: 64 } && text.All(Uri.IsHexDigit);
     public static bool ValidSlot(string id) => ModCatalog.ValidId(id) && !id.EndsWith('.') &&
-        !id.Equals("mod-state.txt", StringComparison.OrdinalIgnoreCase);
+        !id.Equals("mod-state.txt", StringComparison.OrdinalIgnoreCase) && !ReservedDevice.IsMatch(id);
 
     public static string ServerKey(string root)
     {
@@ -243,6 +246,6 @@ public static class ModOrigins
         var plan = new { next.Id, next.Target, Binary = b, Source = s, Package = choose ? null : Stamp(staged),
             Assembly = installed?.AssemblyFile, Fingerprint = installed?.Fingerprint,
             Key = Prepare(data, next), Client = client };
-        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(staged)!, "install.json"), JsonSerializer.SerializeToUtf8Bytes(plan));
+        File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(staged)!, InstallPlan), JsonSerializer.SerializeToUtf8Bytes(plan));
     }
 }
