@@ -4,9 +4,122 @@ using Waypoint;
 
 namespace Waypoint.Tests;
 
+[Collection("ClientUpdateTests")]
 public class NativeModsTests : IDisposable
 {
     readonly string _root = Path.Combine(Path.GetTempPath(), "waypoint-nativemods-tests-" + Guid.NewGuid().ToString("N"));
+
+    [Fact]
+    public async Task Server_only_install_toggle_and_launch_need_no_extender()
+    {
+        string pkg = Directory.CreateDirectory(Path.Combine(_root, "package")).FullName;
+        File.WriteAllText(Path.Combine(pkg, "mod.json"), """{"id":"server","version":"1.0.0"}""");
+        File.WriteAllText(Path.Combine(pkg, "server.dll"), "fixture");
+        var audit = new WaypointModInstaller().Install(pkg, _root);
+        Assert.True(audit.Succeeded);
+        Assert.False(audit.HasNativeClient);
+        Assert.DoesNotContain(audit.Validation.Diagnostics, d => d.Code.StartsWith("LECE", StringComparison.Ordinal));
+
+        string folder = WaypointModInstaller.GetServerBinariesRoot(_root);
+        foreach (bool enabled in new[] { false, true })
+        {
+            ModCatalog.WriteChoice(folder, "server", enabled);
+            Assert.Equal(enabled, ModCatalog.ReadChoices(folder)["server"]);
+            Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+            var plan = await NativeModsLaunch.PrepareAsync(_root, new Settings(), isReleaseInstall: false);
+            Assert.True(plan.Ok);
+            Assert.Null(plan.Warning);
+            Assert.Null(plan.Environment["LECE_HOST_DIR"]);
+        }
+        Assert.False(Directory.Exists(WaypointExtenderManager.GetClientDir(_root)));
+    }
+
+    [Fact]
+    public async Task Legacy_runtime_warns_at_preflight_and_drops_stale_data()
+    {
+        var previous = ClientLocator.BuildOverride;
+        ClientLocator.BuildOverride = _ => "3.29.3d";
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "Client"));
+            var patcher = new ClientPatcherBridge(allowSynthetic: true);
+            var install = await NativeModsExtender.InstallAsync(_root,
+                NativeModsReleases.StageLocalDirectory(CreateSyntheticLeceDist("1.3.0")),
+                ExtenderInstallMode.ProxyVersionDll, true, false, patcher);
+            Assert.True(install.Succeeded);
+            string pkg = LeceBridgeTests.Package(_root);
+            Assert.True(new WaypointModInstaller().Install(pkg, _root).Succeeded);
+            string cache = Directory.CreateDirectory(WaypointModInstaller.GetMergedCacheDirectory(_root)).FullName;
+            File.WriteAllText(Path.Combine(cache, "content-row-map.json"), "stale");
+            var settings = new Settings();
+            settings.SetNativeMods(new NativeModsPreference(true, nameof(ExtenderInstallMode.ProxyVersionDll)), _root);
+            var plan = await NativeModsLaunch.PrepareAsync(_root, settings, false, null, patcher, null, null);
+            Assert.True(plan.Ok);
+            Assert.Contains(L.Text("Update LECE in Settings to validate client mods and build their game data."), plan.Warning, StringComparison.Ordinal);
+            Assert.False(Directory.Exists(cache));
+        }
+        finally
+        {
+            ClientLocator.BuildOverride = previous;
+        }
+    }
+
+    [Fact]
+    public async Task Preflight_rebuilds_when_stock_files_client_build_or_bridge_change_even_if_LECE_reports_current()
+    {
+        var previous = ClientLocator.BuildOverride;
+        string build = "3.29.3d";
+        ClientLocator.BuildOverride = _ => build;
+        try
+        {
+            string client = WaypointExtenderManager.GetClientDir(_root);
+            string data = Directory.CreateDirectory(Path.Combine(client, "Data")).FullName;
+            string table = Path.Combine(data, "Example.datc64");
+            File.WriteAllText(table, "stock");
+            var patcher = new ClientPatcherBridge(allowSynthetic: true);
+            var install = await NativeModsExtender.InstallAsync(_root,
+                NativeModsReleases.StageLocalDirectory(CreateSyntheticLeceDist("1.3.0")),
+                ExtenderInstallMode.ProxyVersionDll, true, false, patcher);
+            Assert.True(install.Succeeded);
+            string bridge = LeceCacheBridge.Install(_root);
+            Assert.True(new WaypointModInstaller().Install(LeceBridgeTests.Package(_root), _root).Succeeded);
+            var settings = new Settings();
+            settings.SetNativeMods(new NativeModsPreference(true, nameof(ExtenderInstallMode.ProxyVersionDll)), _root);
+            Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+
+            async Task ExpectRebuild()
+            {
+                Assert.True(new LeceBridgeInvoker(_root, ["example"]).CheckCache().IsCurrent);
+                Assert.False(NativeModsClientStore.IsMergedCacheCurrent(_root));
+                File.Delete(Path.Combine(_root, "requests.jsonl"));
+                var plan = await NativeModsLaunch.PrepareAsync(_root, settings, false, null, patcher, null, null);
+                Assert.True(plan.Ok);
+                Assert.Null(plan.Warning);
+                Assert.Single(File.ReadLines(Path.Combine(_root, "requests.jsonl")),
+                    line => System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(line).GetProperty("action").GetString() == "rebuild-cache");
+                Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+            }
+
+            File.SetLastWriteTimeUtc(table, File.GetLastWriteTimeUtc(table).AddMinutes(-1));
+            await ExpectRebuild();
+            File.AppendAllText(table, " changed");
+            await ExpectRebuild();
+            File.SetLastWriteTimeUtc(bridge, File.GetLastWriteTimeUtc(bridge).AddMinutes(-1));
+            await ExpectRebuild();
+            LeceCacheBridge.Install(_root);
+            await ExpectRebuild();
+            File.WriteAllText(Path.Combine(Path.GetDirectoryName(bridge)!, "LocalExile.Client.AssetPipeline.dll"), "v2");
+            await ExpectRebuild();
+            build = "3.29.3c";
+            await ExpectRebuild();
+            Directory.CreateDirectory(Path.Combine(client, "Bundles2"));
+            File.WriteAllText(Path.Combine(client, "Bundles2", "_.index.bin"), "index");
+            await ExpectRebuild();
+            File.WriteAllText(Path.Combine(client, "Content.ggpk"), "archive");
+            await ExpectRebuild();
+        }
+        finally { ClientLocator.BuildOverride = previous; }
+    }
 
     [Fact]
     public void NativeMods_opt_in_defaults_to_off_and_proxy_mode()
@@ -354,8 +467,9 @@ public class NativeModsTests : IDisposable
                 listReleases: null, downloadAndStage: null);
             Assert.True(plan.Ok);
             Assert.NotNull(plan.Warning);
-            Assert.Contains("Loot Tools", plan.Warning!, StringComparison.Ordinal);
-            Assert.Contains(logs, l => l.Contains("missing LECE client half", StringComparison.OrdinalIgnoreCase));
+            Assert.Contains(L.Text("Some enabled LECE mods have no client half installed ({0}). Build or reinstall them in Mods so LECE can load them.", "Loot Tools"),
+                plan.Warning!, StringComparison.Ordinal);
+            Assert.Contains(logs, l => l.Contains("Loot Tools", StringComparison.Ordinal));
 
             // Deploy Client/Mods/loottools with mod.json + loottools.Client.dll -> warning clears.
             string clientModDir = Path.Combine(clientDir, "Mods", "loottools");

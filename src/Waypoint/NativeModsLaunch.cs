@@ -168,9 +168,12 @@ static class NativeModsLaunch
                 }
                 if (rebuilt.Rebuilt)
                     log?.Invoke($"[nativemods] rebuilt Client/Mods/.merged-cache ({rebuilt.MergedTables.Count} tables, digest {rebuilt.Digest}).");
-                // The client starts with stock tables (a mismatched cache was removed), so the mods' rows are missing: say so, launch anyway.
+                // A partial build can be current but still carry warnings about skipped overlays.
                 if (!NativeModsClientStore.IsMergedCacheCurrent(root, modFolder))
-                    warnings.Add(L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}", rebuilt.Diagnostic ?? "?"));
+                    warnings.Add(L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}",
+                        rebuilt.Diagnostic ?? L.Text("LECE could not build the enabled mods' game data.")));
+                else if (rebuilt.Diagnostic is { Length: > 0 } warningText)
+                    warnings.Add(warningText);
             }
 
             string? warning = warnings.Count == 0 ? null : string.Join("\n", warnings);

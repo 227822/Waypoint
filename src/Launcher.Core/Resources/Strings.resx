@@ -102,9 +102,6 @@
   <data name="Text_01c618fd5db4" xml:space="preserve">
     <value>A selected module is missing.</value>
   </data>
-  <data name="Text_01c89edb955c" xml:space="preserve">
-    <value>No stock Client/Bundles2 or Client/Data tables found to build Client/Mods/.merged-cache/.</value>
-  </data>
   <data name="Text_01d0aece657c" xml:space="preserve">
     <value>Voided characters.</value>
   </data>
@@ -1345,6 +1342,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_18fdd549b2ed" xml:space="preserve">
     <value>New</value>
+  </data>
+  <data name="Text_18fe87b941b4" xml:space="preserve">
+    <value>LECE could not find the stock game files. Check Client/Content.ggpk, Client/Bundles2/_.index.bin or Client/Data/*.datc64.</value>
   </data>
   <data name="Text_1900b478a586" xml:space="preserve">
     <value>Capture</value>
@@ -4218,9 +4218,6 @@ This checkout has modified tracked files.</value>
   <data name="Text_4ec6dbda5bb3" xml:space="preserve">
     <value>LocalExile was updated.</value>
   </data>
-  <data name="Text_4ed167c6db1b" xml:space="preserve">
-    <value>Standalone Content.ggpk client detected: automatic .merged-cache rebuild requires Steam Bundles2/ or extracted Client/Data/*.datc64 tables.</value>
-  </data>
   <data name="Text_4ed2e771f1b1" xml:space="preserve">
     <value>Starting area capture</value>
   </data>
@@ -6055,9 +6052,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_736ecab62973" xml:space="preserve">
     <value>Gold key</value>
   </data>
-  <data name="Text_737e5bdfa710" xml:space="preserve">
-    <value>Installed mods declare datPatches, but automatic .merged-cache building requires Steam Bundles2/ or extracted Client/Data/*.datc64 tables.</value>
-  </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>Account changes are read-only while any LocalExile login, Gateway or account-service process is running. Stop those services and close the game, then refresh. Nothing was changed.</value>
   </data>
@@ -6240,6 +6234,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7743ce348d92" xml:space="preserve">
     <value>draft</value>
+  </data>
+  <data name="Text_774faa5436a0" xml:space="preserve">
+    <value>LECE could not build the enabled mods' game data.</value>
   </data>
   <data name="Text_7751955d5420" xml:space="preserve">
     <value>Forbidden Orb of Siphoning monster rarities</value>
@@ -6766,6 +6763,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8280fb0ff956" xml:space="preserve">
     <value>Install / Update</value>
   </data>
+  <data name="Text_8282133b4614" xml:space="preserve">
+    <value>This mod conflicts with another installed mod.</value>
+  </data>
   <data name="Text_82855c11ae69" xml:space="preserve">
     <value>Sand</value>
   </data>
@@ -6876,6 +6876,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8451b0247817" xml:space="preserve">
     <value>You need a Path of Exile client that LocalExile runs: your own standalone or Steam install, or one downloaded from Steam after this guide.</value>
+  </data>
+  <data name="Text_846296ea44a1" xml:space="preserve">
+    <value>Install LECE in Settings to validate client mods and build their game data.</value>
   </data>
   <data name="Text_84652e44df2e" xml:space="preserve">
     <value>Drop preview</value>
@@ -11630,6 +11633,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e020e3c67bd0" xml:space="preserve">
     <value>Release</value>
   </data>
+  <data name="Text_e021c1d1d429" xml:space="preserve">
+    <value>LECE could not process the client mods. {0}</value>
+  </data>
   <data name="Text_e0235d76ddbf" xml:space="preserve">
     <value>Proxy (version.dll)</value>
   </data>
@@ -11882,6 +11888,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e48be159b57c" xml:space="preserve">
     <value>Item Quantity</value>
+  </data>
+  <data name="Text_e49c4c20e0ff" xml:space="preserve">
+    <value>Update LECE in Settings to validate client mods and build their game data.</value>
   </data>
   <data name="Text_e4a1e89ee1db" xml:space="preserve">
     <value>Previous day</value>

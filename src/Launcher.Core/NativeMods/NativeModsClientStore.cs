@@ -2,8 +2,6 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using LocalExile.Client.AssetPipeline.Dat64;
-using LocalExile.Client.AssetPipeline.Text;
 using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.NativeMods;
@@ -114,16 +112,18 @@ public static class NativeModsClientStore
         }
     }
 
-    /// <summary>Runs full manifest, payload, <c>.ui</c> linter, <c>.datpatch.json</c>, closed-table, and cross-mod conflict auditing without modifying disk.</summary>
+    /// <summary>Checks package safety locally and asks the installed LECE to validate client data.</summary>
     public static InstallAuditReport AuditPackage(
         string packageDir,
         string root,
         bool allowRawAccess = false,
-        bool allowConflicts = false)
+        bool allowConflicts = false,
+        string? modFolder = null)
     {
         var installer = new WaypointModInstaller();
         return installer.AuditPackage(packageDir, root, new InstallOptions
         {
+            ModFolder = modFolder,
             AllowRawAccess = allowRawAccess,
             AllowConflicts = allowConflicts,
             RebuildMergedCache = false,
@@ -174,7 +174,7 @@ public static class NativeModsClientStore
     // together with the server directory, provided the shared ledger still matches.
     public static ClientSnapshot PrepareClientChanges(string root, string work, string id, string? package, bool rawAccess, string? modFolder = null)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link)
+        if (LeceBridgeInvoker.IsLinkedClient(root))
             throw new IOException(L.Text("Cannot modify LECE in a linked Client folder."));
         string shadow = Path.Combine(work, NativeStageFolder);
         string client = WaypointModInstaller.GetClientModsRoot(shadow);
@@ -192,12 +192,13 @@ public static class NativeModsClientStore
             Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), id)));
         if (package is null)
         {
-            OnModUninstalled(shadow, id);
+            // The adapter swaps these files with the server mod. Only the live checkout has a host and payloads.
+            RemoveDeployment(shadow, id);
             return snapshot;
         }
         var audit = new WaypointModInstaller().Install(package, shadow, new InstallOptions
         {
-            InstalledPatchRoot = root,
+            InstalledPatchRoot = root, ModFolder = modFolder,
             AllowRawAccess = rawAccess, DeployServerFiles = false, UpdateModState = false, RebuildMergedCache = false,
         });
         if (!audit.Succeeded || audit.ModId != id)
@@ -211,7 +212,7 @@ public static class NativeModsClientStore
     /// <summary>
     /// Deploys the client payload of a validated dual-side mod into <c>Client/Mods/&lt;id&gt;/</c>, updates
     /// <c>Client/Mods/.nativemods-ledger.json</c> and <c>.client-mod-state.json</c>, and deterministically rebuilds
-    /// <c>Client/Mods/.merged-cache/</c> for all currently enabled <c>datPatches</c> mods.
+    /// <c>Client/Mods/.merged-cache/</c> through LECE for the active mod folder.
     /// </summary>
     public static ClientModDeployResult DeployClientHalf(
         string packageDir,
@@ -219,9 +220,9 @@ public static class NativeModsClientStore
         bool? enableOverride = null,
         bool allowRawAccess = false,
         bool allowConflicts = false,
-        IDat64Source? dat64Source = null)
+        string? modFolder = null)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link)
+        if (LeceBridgeInvoker.IsLinkedClient(root))
             return new(false, L.Text("Cannot modify LECE in a linked Client folder."), null, null);
 
         CheckoutIgnores.Ensure(root);
@@ -230,6 +231,7 @@ public static class NativeModsClientStore
         // Install client files + ledger only; ModBridge.ps1 owns Mods/Binaries/<id>/ and mod-state.txt.
         var audit = installer.Install(packageDir, root, new InstallOptions
         {
+            ModFolder = modFolder,
             AllowRawAccess = allowRawAccess,
             AllowConflicts = allowConflicts,
             EnableOnInstall = enableOverride,
@@ -241,7 +243,7 @@ public static class NativeModsClientStore
         if (!audit.Succeeded)
             return new(false, audit.FailureReason ?? L.Text("Client mod installation was blocked by validation."), audit, null);
 
-        var choices = ModCatalog.ReadChoices(Path.Combine(root, "Mods", "Binaries"));
+        var choices = ModCatalog.ReadChoices(modFolder ?? WaypointModInstaller.GetServerBinariesRoot(root));
         var deployedRecord = WaypointModInstaller.ReadLedger(root).Mods
             .FirstOrDefault(m => m.Id.Equals(audit.ModId, StringComparison.OrdinalIgnoreCase));
         bool defaultEnabled = deployedRecord?.Manifest.Enabled ?? true;
@@ -252,15 +254,15 @@ public static class NativeModsClientStore
         if (audit.DatPatches is { Count: > 0 }
             || (deployedRecord is not null && HasMergedCacheContent(deployedRecord))
             || Directory.Exists(WaypointModInstaller.GetMergedCacheDirectory(root)))
-            cache = RebuildMergedCacheForEnabledMods(root, dat64Source);
+            cache = RebuildMergedCacheForEnabledMods(root, modFolder);
 
         return new(true, L.Text("Deployed LECE client payload for {0}.", audit.ModName), audit, cache);
     }
 
     /// <summary>Syncs enable state into <c>Client/Mods/.client-mod-state.json</c> and rebuilds <c>.merged-cache/</c> when a mod with merged-cache patches toggles.</summary>
-    public static MergedCacheOutcome? OnModEnabledChanged(string root, string modId, bool enabled, IDat64Source? dat64Source = null, string? modFolder = null)
+    public static MergedCacheOutcome? OnModEnabledChanged(string root, string modId, bool enabled, string? modFolder = null)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link) return null;
+        if (LeceBridgeInvoker.IsLinkedClient(root)) return null;
 
         var ledger = WaypointModInstaller.ReadLedger(root);
         var record = ledger.Mods.FirstOrDefault(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase));
@@ -270,32 +272,36 @@ public static class NativeModsClientStore
 
         if (!HasMergedCacheContent(record)) return null;
 
-        return RebuildMergedCacheForEnabledMods(root, dat64Source, modFolder);
+        return RebuildMergedCacheForEnabledMods(root, modFolder);
     }
 
     /// <summary>Updates the ledger, removes client enable state, and rebuilds or cleans <c>Client/Mods/.merged-cache/</c> after uninstall.</summary>
-    public static MergedCacheOutcome? OnModUninstalled(string root, string modId, IDat64Source? dat64Source = null, string? modFolder = null)
+    public static MergedCacheOutcome? OnModUninstalled(
+        string root, string modId, string? modFolder = null, string? stockClientDirectory = null)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link) return null;
+        if (LeceBridgeInvoker.IsLinkedClient(root)) return null;
+        var removed = RemoveDeployment(root, modId);
+        if (removed is null || (!HasMergedCacheContent(removed) && !Directory.Exists(WaypointModInstaller.GetMergedCacheDirectory(root))))
+            return null;
 
+        return RebuildMergedCacheForEnabledMods(root, modFolder, stockClientDirectory);
+    }
+
+    private static InstalledDualModRecord? RemoveDeployment(string root, string modId)
+    {
         RemoveClientModState(root, modId);
         var ledger = WaypointModInstaller.ReadLedger(root);
         var removed = ledger.Mods.FirstOrDefault(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase));
         if (removed is null) return null;
-
         var remaining = ledger.Mods.Where(m => !m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase)).ToList();
-        WriteLedger(root, new DeploymentLedger(ledger.SchemaVersion, DateTimeOffset.UtcNow, remaining, ledger.MergedCacheDigest, ledger.MergedCacheUpdatedUtc));
-
-        if (!HasMergedCacheContent(removed) && !Directory.Exists(WaypointModInstaller.GetMergedCacheDirectory(root)))
-            return null;
-
-        return RebuildMergedCacheForEnabledMods(root, dat64Source, modFolder);
+        WaypointModInstaller.WriteLedger(root, ledger with { UpdatedUtc = DateTimeOffset.UtcNow, Mods = remaining });
+        return removed;
     }
 
     /// <summary>Whether a mod has a client half installed: a <c>Client/Mods/&lt;id&gt;/</c> folder or a ledger record.</summary>
     public static bool HasClientHalf(string root, string modId) =>
         modId is not ("" or "." or "..") && modId.IndexOfAny(['/', '\\', ':']) < 0
-        && ClientVersions.Layout(root) != ClientLayout.Link
+        && !LeceBridgeInvoker.IsLinkedClient(root)
         && (Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), modId))
             || WaypointModInstaller.ReadLedger(root).Mods.Any(m => m.Id.Equals(modId, StringComparison.OrdinalIgnoreCase)));
 
@@ -345,7 +351,8 @@ public static class NativeModsClientStore
     /// <summary>After an install whose <c>mod.json</c> declares no <c>nativeClient</c>: moves an earlier version's
     /// <c>Client/Mods/&lt;id&gt;/</c> into <c>Mods/.replaced/</c> (as ModBridge does on uninstall) and drops its ledger record,
     /// client state and merged-cache rows, so its client half stops loading. Null when the mod had no client half.</summary>
-    public static MergedCacheOutcome? RetireClientHalf(string root, string modId)
+    public static MergedCacheOutcome? RetireClientHalf(
+        string root, string modId, string? modFolder = null, string? stockClientDirectory = null)
     {
         if (!HasClientHalf(root, modId)) return null;
         string clientDir = Path.Combine(WaypointModInstaller.GetClientModsRoot(root), modId);
@@ -356,187 +363,118 @@ public static class NativeModsClientStore
             Directory.CreateDirectory(Path.GetDirectoryName(aside)!);
             Directory.Move(clientDir, aside);
         }
-        return OnModUninstalled(root, modId);
+        return OnModUninstalled(root, modId, modFolder, stockClientDirectory);
     }
 
     /// <summary>
     /// Rebuilds <c>Client/Mods/.merged-cache/</c> deterministically from all currently <b>enabled</b> installed mods
     /// that declare <c>nativeClient.datPatches</c>, <c>nativeClient.spritePatches</c>, or <c>nativeClient.textPatches</c>.
     /// </summary>
-    public static MergedCacheOutcome RebuildMergedCacheForEnabledMods(string root, IDat64Source? explicitSource = null, string? modFolder = null)
+    public static MergedCacheOutcome RebuildMergedCacheForEnabledMods(
+        string root, string? modFolder = null, string? stockClientDirectory = null)
     {
+        if (LeceBridgeInvoker.IsLinkedClient(root))
+            return new(false, false, null, L.Text("Cannot modify LECE in a linked Client folder."), [], []);
+
         var ledger = WaypointModInstaller.ReadLedger(root);
-        var enabled = EnabledRecords(root, ledger, modFolder);
-        var patches = CollectDatPatches(root, enabled);
-        var spritePatches = CollectSpritePatches(enabled);
-        var textPatches = CollectTextPatches(root, enabled);
+        var active = ActiveClientMods(root, ledger, modFolder);
         string mergedDir = WaypointModInstaller.GetMergedCacheDirectory(root);
+        bool existed = Directory.Exists(mergedDir);
+        var bridge = new LeceBridgeInvoker(root, active.EnabledModIds, stockClientDirectory);
 
-        // The client loads whatever .merged-cache holds, so a cache that does not match the enabled mods is removed.
-        MergedCacheOutcome Unbuilt(string? diagnostic)
+        void SaveDigest(string? digest)
         {
-            bool existed = Directory.Exists(mergedDir);
-            if (existed) Directory.Delete(mergedDir, recursive: true);
-            File.Delete(GetMergedCacheInputsPath(root));
-            WriteLedger(root, new DeploymentLedger(ledger.SchemaVersion, DateTimeOffset.UtcNow, ledger.Mods, null, null));
-            return new(Rebuilt: false, Removed: existed, Digest: null, Diagnostic: diagnostic, IncludedMods: [], MergedTables: []);
+            var now = DateTimeOffset.UtcNow;
+            WaypointModInstaller.WriteLedger(root, ledger with
+            {
+                UpdatedUtc = now,
+                MergedCacheDigest = digest,
+                MergedCacheUpdatedUtc = digest is null ? null : now,
+            });
         }
 
-        if (patches.Count == 0 && spritePatches.Count == 0 && textPatches.Count == 0)
-            return Unbuilt(null);
-
-        string inputs = MergedCacheInputs(root, patches, spritePatches, textPatches);
-        if (explicitSource is null && IsCurrent(root, inputs, patches.Count > 0, spritePatches.Count > 0, textPatches))
-            return new(Rebuilt: false, Removed: false, Digest: ledger.MergedCacheDigest, Diagnostic: null, IncludedMods: [], MergedTables: []);
-
-        string clientDir = WaypointExtenderManager.GetClientDir(root);
-        string kind = NativeModsExtender.DetectStockDatSourceKind(clientDir);
-
-        IDat64Source? ownedSource = null;
-        IDat64Source? source = explicitSource;
-        if (patches.Count > 0 && source is null)
+        // Never leave a mismatched cache mounted, even if LECE was removed or failed mid-rebuild.
+        MergedCacheOutcome Clear(string? diagnostic)
         {
-            if (kind is "Bundles2" or "Data")
-            {
-                ownedSource = new DirectoryDat64Source(clientDir);
-                source = ownedSource;
-            }
-            else if (kind == "StandaloneGgpk")
-            {
-                return Unbuilt(L.Text("Standalone Content.ggpk client detected: automatic .merged-cache rebuild requires Steam Bundles2/ or extracted Client/Data/*.datc64 tables."));
-            }
-            else
-            {
-                return Unbuilt(L.Text("No stock Client/Bundles2 or Client/Data tables found to build Client/Mods/.merged-cache/."));
-            }
+            CleanMergedCache(root, bridge);
+            if (ledger.MergedCacheDigest is not null || ledger.MergedCacheUpdatedUtc is not null)
+                SaveDigest(null);
+            return new(false, existed, null, diagnostic, [], []);
         }
 
-        try
+        if (active.MergedModIds.Count == 0)
+            return Clear(null);
+
+        // Sample before invoking LECE so a file replaced during the rebuild makes the next check stale.
+        string environment = EnvironmentStamp(root, active.MergedModIds, stockClientDirectory);
+        var response = bridge.RebuildCache();
+        if (!response.Ok || !response.Rebuilt)
         {
-            string clientRoot = WaypointModInstaller.GetClientModsRoot(root);
-            Directory.CreateDirectory(clientRoot);
-            string staging = Path.Combine(clientRoot, ".staging-merged-cache-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(staging);
-            try
-            {
-                var includedMods = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
-                var mergedTables = new List<string>();
-                string? datDigest = null;
-                var extraDigests = new List<string>();
-                bool wroteAnyOutput = false;
-                string? missingStockDiag = null;
-                string MissingStockDiagnostic() => kind == "StandaloneGgpk"
-                    ? L.Text("Standalone Content.ggpk client detected: automatic .merged-cache rebuild requires Steam Bundles2/ or extracted Client/Data/*.datc64 tables.")
-                    : L.Text("No stock Client/Bundles2 or Client/Data tables found to build Client/Mods/.merged-cache/.");
-
-                try
-                {
-                    if (patches.Count > 0 && source is not null)
-                    {
-                        DatPatchMergeResult merged = DatPatchMerger.Merge(source, patches, outputDirectory: staging);
-                        datDigest = merged.RowMap.Digest;
-                        foreach (string m in merged.RowMap.Mods) includedMods.Add(m);
-                        mergedTables.AddRange(merged.MergedTables.Keys.OrderBy(k => k, StringComparer.Ordinal));
-                        wroteAnyOutput = true;
-                    }
-
-                    if (spritePatches.Count > 0)
-                    {
-                        // Never fall back to empty stock bytes — doing so would wipe out all ~19,500 stock PoE UI sprites!
-                        byte[]? stockUiImages = TryReadStockAsset(clientDir, SpriteSheetMerger.UiImagesVirtualPath);
-                        if (stockUiImages is not null)
-                        {
-                            SpriteSheetMergeResult spriteResult = SpriteSheetMerger.Merge(
-                                stockUiImages,
-                                spritePatches,
-                                allowOverrideStock: false,
-                                outputMergedCacheDir: staging);
-                            foreach (ModSpriteSheetPatch sp in spritePatches) includedMods.Add(sp.ModId);
-                            extraDigests.Add(spriteResult.Sha256);
-                            wroteAnyOutput = true;
-                        }
-                        else
-                        {
-                            missingStockDiag ??= MissingStockDiagnostic();
-                        }
-                    }
-
-                    if (textPatches.Count > 0)
-                    {
-                        foreach (var group in textPatches.GroupBy(t => DualModPackageValidator.NormalizeVirtualPath(t.TargetPath), StringComparer.OrdinalIgnoreCase))
-                        {
-                            if (!DualModPackageValidator.IsSafeRelativeVirtualPath(group.Key))
-                                continue;
-
-                            byte[]? stockBytes = TryReadStockAsset(clientDir, group.Key);
-                            if (stockBytes is null)
-                            {
-                                missingStockDiag ??= MissingStockDiagnostic();
-                                continue;
-                            }
-
-                            TextAssetPatchResult txtRes = TextAssetPatcher.Apply(group.Key, stockBytes, group.ToList(), staging);
-                            foreach (TextAssetPatchDocument doc in group) includedMods.Add(doc.ModId);
-                            extraDigests.Add(txtRes.Sha256);
-                            wroteAnyOutput = true;
-                        }
-                    }
-                }
-                catch
-                {
-                    try { Unbuilt(null); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
-                    throw;
-                }
-
-                if (!wroteAnyOutput)
-                {
-                    return Unbuilt(missingStockDiag ?? MissingStockDiagnostic());
-                }
-
-                string digest;
-                if (datDigest is not null && extraDigests.Count == 0)
-                    digest = datDigest;
-                else if (datDigest is null && extraDigests.Count == 1)
-                    digest = extraDigests[0];
-                else
-                {
-                    var parts = new List<string>();
-                    if (datDigest is not null) parts.Add(datDigest);
-                    parts.AddRange(extraDigests);
-                    digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join("\n", parts))));
-                }
-
-                SwapDirectoryAtomically(staging, mergedDir);
-                File.WriteAllText(GetMergedCacheInputsPath(root), inputs, new UTF8Encoding(false));
-                WriteLedger(root, new DeploymentLedger(ledger.SchemaVersion, DateTimeOffset.UtcNow, ledger.Mods, digest, DateTimeOffset.UtcNow));
-                return new(
-                    Rebuilt: true,
-                    Removed: false,
-                    Digest: digest,
-                    Diagnostic: missingStockDiag,
-                    IncludedMods: includedMods.ToArray(),
-                    MergedTables: mergedTables.ToArray());
-            }
-            finally
-            {
-                if (Directory.Exists(staging))
-                    try { Directory.Delete(staging, recursive: true); } catch { }
-            }
+            if (string.Equals(response.StockDatSourceKind, "none", StringComparison.OrdinalIgnoreCase))
+                return Clear(L.Text("LECE could not find the stock game files. Check Client/Content.ggpk, Client/Bundles2/_.index.bin or Client/Data/*.datc64."));
+            return Clear(response.Error ?? L.Text("LECE could not build the enabled mods' game data."));
         }
-        finally
+
+        string stamp = EnvironmentStampPath(root);
+        string temp = stamp + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        File.WriteAllText(temp, environment);
+        File.Move(temp, stamp, overwrite: true);
+
+        string? digest = response.ContentRowMapDigest ?? response.GameplayDigest ?? response.CosmeticDigest;
+        SaveDigest(digest);
+        string? warning = response.Warnings.Count == 0 ? null : string.Join("\n", response.Warnings);
+        return new(true, false, digest, warning, response.IncludedMods, response.MergedTables);
+    }
+
+    internal static void CleanMergedCache(string root, LeceBridgeInvoker bridge)
+    {
+        if (!Directory.Exists(WaypointModInstaller.GetClientModsRoot(root))) return;
+        string path = WaypointModInstaller.GetMergedCacheDirectory(root);
+        if (Directory.Exists(path))
         {
-            if (ownedSource is IDisposable disposable)
-                disposable.Dispose();
+            // Local deletion is the fallback when the installed runtime cannot clean its own cache.
+            bridge.CleanCache();
+            if (Directory.Exists(path)) Directory.Delete(path, recursive: true);
         }
+        File.Delete(EnvironmentStampPath(root));
+        File.Delete(path + ".inputs");
+    }
+
+    private static string EnvironmentStampPath(string root) => WaypointModInstaller.GetMergedCacheDirectory(root) + ".env";
+
+    // LECE fingerprints mod content. Supplement that with cheap metadata for the runtime and stock client.
+    private static string EnvironmentStamp(string root, IReadOnlyList<string> mergedModIds, string? stockClientDirectory)
+    {
+        string client = WaypointExtenderManager.GetClientDir(root);
+        string host = WaypointExtenderManager.GetManagedHostDir(root);
+        string stock = Path.GetFullPath(stockClientDirectory ?? client);
+        string data = Path.Combine(stock, "Data");
+        var files = new List<string>
+        {
+            Path.Combine(host, LeceBridgeInvoker.FileName),
+            Path.Combine(host, "LocalExile.Client.AssetPipeline.dll"),
+            Path.Combine(stock, "Bundles2", "_.index.bin"),
+            Path.Combine(stock, "Content.ggpk"),
+        };
+        if (Directory.Exists(data))
+            files.AddRange(Directory.EnumerateFiles(data, "*.datc64").Order(StringComparer.Ordinal));
+
+        var inputs = new
+        {
+            Build = ClientLocator.BuildOf(client),
+            Stock = stock,
+            Mods = mergedModIds,
+            Files = files.Select(path => new FileInfo(path)).Where(f => f.Exists)
+                .Select(f => new { f.Name, f.Length, f.LastWriteTimeUtc.Ticks }),
+        };
+        return Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(inputs)));
     }
 
     internal static bool HasMergedCacheContent(InstalledDualModRecord record) =>
-        (record.DatPatches is { Count: > 0 })
-        || (record.Manifest.NativeClient?.DatPatches.Count > 0)
-        || (record.Manifest.NativeClient?.SpritePatches.Count > 0)
-        || (record.Manifest.NativeClient?.TextPatches.Count > 0);
+        record.DatPatches is { Count: > 0 } || HasMergedCacheContent(record.Manifest.NativeClient);
 
-    static string GetMergedCacheInputsPath(string root) => Path.Combine(WaypointModInstaller.GetClientModsRoot(root), ".merged-cache.inputs");
+    private static bool HasMergedCacheContent(NativeClientManifest? client) =>
+        client is { DatPatches.Count: > 0 } or { SpritePatches.Count: > 0 } or { TextPatches.Count: > 0 };
 
     // The client ledger is shared across server mod folders. A missing server half must not
     // turn on a parked client mod just because its manifest defaults to enabled.
@@ -549,7 +487,7 @@ public static class NativeModsClientStore
         return choices;
     }
 
-    static List<InstalledDualModRecord> EnabledRecords(string root, DeploymentLedger ledger, string? modFolder = null)
+    internal static List<InstalledDualModRecord> EnabledRecords(string root, DeploymentLedger ledger, string? modFolder = null)
     {
         var choices = ActiveChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"), ledger);
         return ledger.Mods
@@ -558,94 +496,78 @@ public static class NativeModsClientStore
             .ToList();
     }
 
-    // What a cache is built from: the enabled patches, the stock client build and this merger. Any change makes it stale.
-    static string MergedCacheInputs(
-        string root,
-        List<DatPatchDocument> patches,
-        List<ModSpriteSheetPatch> spritePatches,
-        List<TextAssetPatchDocument> textPatches)
+    internal sealed record ActiveMods(IReadOnlyList<string> EnabledModIds, IReadOnlyList<string> MergedModIds, bool PendingRestore);
+
+    // Explicit IDs override LECE's own discovery, including its files.off guard. Keep the ledger's
+    // desired choices separate so SyncClientHalves can still restore a newly enabled payload.
+    internal static ActiveMods ActiveClientMods(string root, DeploymentLedger ledger, string? modFolder)
     {
-        var text = new StringBuilder();
-        text.AppendLine(typeof(DatPatchMerger).Assembly.ManifestModule.ModuleVersionId.ToString());
-        string clientDir = WaypointExtenderManager.GetClientDir(root);
-        text.AppendLine(ClientLocator.BuildOf(clientDir) ?? "");
-        // The stock tables themselves, for a build the locator does not know or loose Data/ tables replaced under the same exe.
-        var index = new FileInfo(Path.Combine(clientDir, "Bundles2", "_.index.bin"));
-        if (index.Exists) text.AppendLine($"{index.Length}:{index.LastWriteTimeUtc.Ticks}");
-        string data = Path.Combine(clientDir, "Data");
-        if (Directory.Exists(data))
-            foreach (var table in new DirectoryInfo(data).EnumerateFiles("*.datc64").OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
-                text.AppendLine($"{table.Name}:{table.Length}:{table.LastWriteTimeUtc.Ticks}");
-        if (spritePatches.Count > 0)
+        string mods = WaypointModInstaller.GetClientModsRoot(root);
+        var enabled = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        var merged = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
+        bool pendingRestore = false;
+        foreach (var record in EnabledRecords(root, ledger, modFolder))
         {
-            string? looseUi = ResolveLooseStockAssetPath(clientDir, SpriteSheetMerger.UiImagesVirtualPath);
-            if (looseUi is not null)
+            if (IsParked(Path.Combine(mods, record.Id)))
             {
-                var fi = new FileInfo(looseUi);
-                text.AppendLine($"sprite-stock:{fi.Length}:{fi.LastWriteTimeUtc.Ticks}");
+                pendingRestore |= HasMergedCacheContent(record);
+                continue;
             }
+            enabled.Add(record.Id);
+            if (HasMergedCacheContent(record)) merged.Add(record.Id);
         }
-        foreach (var patch in patches) text.AppendLine(patch.ToJson());
-        foreach (var sp in spritePatches)
+        foreach (string id in StandaloneMergedMods(root, ledger))
         {
-            text.AppendLine($"sprites:{sp.ModId}");
-            foreach (var e in sp.Sprites)
-                text.AppendLine($"{e.Name}|{e.TexturePath}|{e.X1},{e.Y1},{e.X2},{e.Y2}");
+            enabled.Add(id);
+            merged.Add(id);
         }
-        foreach (var tp in textPatches)
-        {
-            string? looseTarget = ResolveLooseStockAssetPath(clientDir, tp.TargetPath);
-            if (looseTarget is not null)
-            {
-                var fi = new FileInfo(looseTarget);
-                text.AppendLine($"text-stock:{tp.TargetPath}:{fi.Length}:{fi.LastWriteTimeUtc.Ticks}");
-            }
-            text.AppendLine($"textpatch:{tp.ModId}:{tp.TargetPath}:{JsonSerializer.Serialize(tp.Operations)}");
-        }
-        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(text.ToString())));
+        return new([.. enabled], [.. merged], pendingRestore);
     }
 
-    static bool IsCurrent(
-        string root,
-        string inputs,
-        bool hasDatPatches,
-        bool hasSpritePatches,
-        IReadOnlyList<TextAssetPatchDocument> textPatches)
+    private static bool IsParked(string directory) =>
+        Directory.Exists(Path.Combine(directory, "files.off")) && !Directory.Exists(Path.Combine(directory, "files"));
+
+    private static IEnumerable<string> StandaloneMergedMods(string root, DeploymentLedger ledger)
     {
-        string mergedDir = WaypointModInstaller.GetMergedCacheDirectory(root);
-        string path = GetMergedCacheInputsPath(root);
-        if (!Directory.Exists(mergedDir) || !File.Exists(path) || File.ReadAllText(path).Trim() != inputs)
-            return false;
-        if (hasDatPatches && !File.Exists(Path.Combine(mergedDir, "content-row-map.json")))
-            return false;
-        if (hasSpritePatches && !File.Exists(Path.Combine(mergedDir, "art", "uiimages1.txt")))
-            return false;
-        foreach (string target in textPatches
-            .Select(t => DualModPackageValidator.NormalizeVirtualPath(t.TargetPath))
-            .Distinct(StringComparer.OrdinalIgnoreCase))
+        string mods = WaypointModInstaller.GetClientModsRoot(root);
+        if (!Directory.Exists(mods)) yield break;
+        var managed = ledger.Mods.Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var states = ReadClientModStates(root);
+        foreach (string dir in Directory.EnumerateDirectories(mods))
         {
-            if (DualModPackageValidator.IsSafeRelativeVirtualPath(target)
-                && !File.Exists(Path.Combine(mergedDir, Path.Combine(target.Split('/')))))
+            string folder = Path.GetFileName(dir);
+            if (folder.StartsWith('.') || managed.Contains(folder) || IsParked(dir)) continue;
+            string path = Path.Combine(dir, "mod.json");
+            if (!File.Exists(path) || !DualModPackageValidator.IsPhysicalPath(path)) continue;
+            DualModManifest manifest;
+            try { manifest = DualModManifest.LoadFromFile(path); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException) { continue; }
+            if (manifest.Enabled && !managed.Contains(manifest.Id) && states.GetValueOrDefault(manifest.Id, true)
+                && HasMergedCacheContent(manifest.NativeClient))
+                yield return manifest.Id;
+        }
+    }
+
+    public static bool IsMergedCacheCurrent(string root, string? modFolder = null, string? stockClientDirectory = null)
+    {
+        if (LeceBridgeInvoker.IsLinkedClient(root)) return false;
+        var active = ActiveClientMods(root, WaypointModInstaller.ReadLedger(root), modFolder);
+        if (active.PendingRestore) return false;
+        string cache = WaypointModInstaller.GetMergedCacheDirectory(root);
+        if (active.MergedModIds.Count == 0)
+            return !Directory.Exists(cache) && !File.Exists(EnvironmentStampPath(root)) && !File.Exists(cache + ".inputs");
+
+        string stamp = EnvironmentStampPath(root);
+        try
+        {
+            if (!Directory.Exists(cache) || !File.Exists(stamp)
+                || File.ReadAllText(stamp) != EnvironmentStamp(root, active.MergedModIds, stockClientDirectory))
                 return false;
         }
-        return true;
-    }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
 
-    /// <summary>Whether <c>Client/Mods/.merged-cache/</c> is exactly what the enabled mods build: none when no enabled mod has
-    /// merged-cache patches, else one built from the same patches, client build and merger.</summary>
-    public static bool IsMergedCacheCurrent(string root, string? modFolder = null)
-    {
-        var enabled = EnabledRecords(root, WaypointModInstaller.ReadLedger(root), modFolder);
-        // Preflight checks the cache before SyncClientHalves restores newly enabled files.
-        if (enabled.Any(m => HasMergedCacheContent(m)
-            && Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(root), m.Id, "files.off"))))
-            return false;
-        var patches = CollectDatPatches(root, enabled);
-        var spritePatches = CollectSpritePatches(enabled);
-        var textPatches = CollectTextPatches(root, enabled);
-        return patches.Count == 0 && spritePatches.Count == 0 && textPatches.Count == 0
-            ? !Directory.Exists(WaypointModInstaller.GetMergedCacheDirectory(root))
-            : IsCurrent(root, MergedCacheInputs(root, patches, spritePatches, textPatches), patches.Count > 0, spritePatches.Count > 0, textPatches);
+        var bridge = new LeceBridgeInvoker(root, active.EnabledModIds, stockClientDirectory);
+        return bridge.CheckCache() is { Ok: true, IsCurrent: true, HasMergedContent: true };
     }
 
     public static Dictionary<string, bool> ReadClientModStates(string root)
@@ -654,8 +576,10 @@ public static class NativeModsClientStore
         if (!File.Exists(path)) return new(StringComparer.OrdinalIgnoreCase);
         try
         {
-            return JsonSerializer.Deserialize<Dictionary<string, bool>>(File.ReadAllText(path))
-                ?? new(StringComparer.OrdinalIgnoreCase);
+            var states = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in JsonSerializer.Deserialize<Dictionary<string, bool>>(File.ReadAllText(path)) ?? [])
+                states[pair.Key] = pair.Value;
+            return states;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {
@@ -676,13 +600,30 @@ public static class NativeModsClientStore
     public static IReadOnlyList<string> SyncClientHalves(string root, string? modFolder = null)
     {
         var failed = new List<string>();
-        if (ClientVersions.Layout(root) == ClientLayout.Link) return failed;
+        if (LeceBridgeInvoker.IsLinkedClient(root)) return failed;
         var ledger = WaypointModInstaller.ReadLedger(root);
         var on = EnabledRecords(root, ledger, modFolder).Select(m => m.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        // LECE reads this file on startup without explicit IDs. Mirror every ledger choice.
+        var states = ReadClientModStates(root);
+        bool changed = false;
         foreach (var mod in ledger.Mods)
         {
-            try { ApplyClientEnabled(root, mod.Id, on.Contains(mod.Id)); }
+            bool enabled = on.Contains(mod.Id);
+            try
+            {
+                ApplyClientEnabled(root, mod.Id, enabled);
+                if (!states.TryGetValue(mod.Id, out bool previous) || previous != enabled)
+                {
+                    states[mod.Id] = enabled;
+                    changed = true;
+                }
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { failed.Add($"{mod.Id}: {e.Message}"); }
+        }
+        if (changed)
+        {
+            try { SaveClientModStates(root, states); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { failed.Add(e.Message); }
         }
         return failed;
     }
@@ -711,7 +652,7 @@ public static class NativeModsClientStore
         if (Directory.Exists(from) && !Directory.Exists(to)) Directory.Move(from, to);
     }
 
-    private static void RemoveClientModState(string root, string modId)
+    internal static void RemoveClientModState(string root, string modId)
     {
         string path = GetClientModStatePath(root);
         if (!File.Exists(path)) return;
@@ -726,213 +667,5 @@ public static class NativeModsClientStore
         string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(map, new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false));
         File.Move(tmp, path, overwrite: true);
-    }
-
-    private static List<DatPatchDocument> CollectDatPatches(string root, IReadOnlyList<InstalledDualModRecord> mods)
-    {
-        var result = new List<DatPatchDocument>();
-        foreach (var mod in mods)
-        {
-            IReadOnlyList<string> paths = mod.DatPatches is { Count: > 0 } ? mod.DatPatches : (mod.Manifest.NativeClient?.DatPatches ?? []);
-            if (paths.Count == 0) continue;
-
-            string clientModDir = !string.IsNullOrWhiteSpace(mod.ClientDir)
-                ? Path.Combine(root, Path.Combine(mod.ClientDir.Replace('\\', '/').Split('/')))
-                : Path.Combine(WaypointModInstaller.GetClientModsRoot(root), mod.Id);
-            string filesDir = Path.Combine(clientModDir, "files");
-
-            var docs = new List<DatPatchDocument>();
-            foreach (string raw in paths)
-            {
-                string norm = DualModPackageValidator.NormalizeVirtualPath(raw);
-                string exact = Path.Combine(filesDir, Path.Combine(norm.Split('/')));
-                string lower = Path.Combine(filesDir, Path.Combine(norm.ToLowerInvariant().Split('/')));
-                string? found = File.Exists(exact) ? exact : File.Exists(lower) ? lower : null;
-                if (found is null) continue;
-                try { docs.Add(DatPatchDocument.LoadFromFile(found)); }
-                catch (Exception e) when (e is IOException or InvalidDataException or JsonException) { }
-            }
-
-            if (docs.Count == 0) continue;
-            if (docs.Count == 1)
-            {
-                result.Add(docs[0]);
-                continue;
-            }
-
-            var depends = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (string d in mod.Manifest.Depends.Concat(docs.SelectMany(x => x.Depends)))
-                if (!string.IsNullOrWhiteSpace(d) && !d.Equals("Game", StringComparison.OrdinalIgnoreCase) && !d.Equals(mod.Id, StringComparison.OrdinalIgnoreCase))
-                    depends.Add(d.Trim());
-
-            var tables = new Dictionary<string, (List<DatAppendEntry> Appends, List<DatModifyEntry> Modifies)>(StringComparer.OrdinalIgnoreCase);
-            var deadStats = new List<DeadStatAllocationSpec>();
-            var statDescriptions = new List<MultiStatDescriptionSpec>();
-            var voiceLines = new List<VoiceLineSpec>();
-            foreach (var doc in docs)
-            {
-                foreach (var (name, tp) in doc.Tables)
-                {
-                    if (tp is null) continue;
-                    if (!tables.TryGetValue(name, out var lists)) tables[name] = lists = ([], []);
-                    lists.Appends.AddRange(tp.Append);
-                    lists.Modifies.AddRange(tp.Modify);
-                }
-                deadStats.AddRange(doc.AllocateDeadStat);
-                statDescriptions.AddRange(doc.StatDescriptions);
-                voiceLines.AddRange(doc.VoiceLines);
-            }
-
-            var finalTables = tables.ToDictionary(
-                kv => kv.Key,
-                kv => new DatTablePatch { Append = kv.Value.Appends, Modify = kv.Value.Modifies },
-                StringComparer.OrdinalIgnoreCase);
-
-            result.Add(new DatPatchDocument
-            {
-                SchemaVersion = DatPatchDocument.CurrentSchemaVersion,
-                ModId = mod.Id,
-                Depends = depends.ToList(),
-                Tables = finalTables,
-                AllocateDeadStat = deadStats,
-                StatDescriptions = statDescriptions,
-                VoiceLines = voiceLines,
-            });
-        }
-        return result;
-    }
-
-    private static List<ModSpriteSheetPatch> CollectSpritePatches(IReadOnlyList<InstalledDualModRecord> mods)
-    {
-        var result = new List<ModSpriteSheetPatch>();
-        foreach (var mod in mods)
-        {
-            IReadOnlyList<SpritePatchDeclaration>? decls = mod.Manifest.NativeClient?.SpritePatches;
-            if (decls is { Count: > 0 })
-            {
-                result.Add(new ModSpriteSheetPatch(
-                    mod.Id,
-                    decls.Select(d => new SpriteSheetEntry(d.Name, d.Texture, d.X1, d.Y1, d.X2, d.Y2)).ToArray()));
-            }
-        }
-        return result;
-    }
-
-    private static List<TextAssetPatchDocument> CollectTextPatches(string root, IReadOnlyList<InstalledDualModRecord> mods)
-    {
-        var docs = new List<TextAssetPatchDocument>();
-        foreach (var mod in mods)
-        {
-            IReadOnlyList<string>? paths = mod.Manifest.NativeClient?.TextPatches;
-            if (paths is not { Count: > 0 }) continue;
-
-            string clientModDir = !string.IsNullOrWhiteSpace(mod.ClientDir)
-                ? Path.Combine(root, Path.Combine(mod.ClientDir.Replace('\\', '/').Split('/')))
-                : Path.Combine(WaypointModInstaller.GetClientModsRoot(root), mod.Id);
-            string filesDir = Path.Combine(clientModDir, "files");
-
-            foreach (string raw in paths)
-            {
-                string norm = DualModPackageValidator.NormalizeVirtualPath(raw);
-                string exact = Path.Combine(filesDir, Path.Combine(norm.Split('/')));
-                string lower = Path.Combine(filesDir, Path.Combine(norm.ToLowerInvariant().Split('/')));
-                string? found = File.Exists(exact) ? exact : File.Exists(lower) ? lower : null;
-                if (found is null) continue;
-                try { docs.Add(TextAssetPatchDocument.LoadFromFile(found)); }
-                catch (Exception e) when (e is IOException or InvalidDataException or JsonException) { }
-            }
-        }
-        return docs;
-    }
-
-    private static string? ResolveLooseStockAssetPath(string stockClientDir, string virtualPath)
-    {
-        if (string.IsNullOrWhiteSpace(stockClientDir) || !Directory.Exists(stockClientDir))
-            return null;
-
-        string normalized = DualModPackageValidator.NormalizeVirtualPath(virtualPath);
-        if (!DualModPackageValidator.IsSafeRelativeVirtualPath(normalized))
-            return null;
-
-        string[] parts = normalized.Split('/');
-        string directPath = Path.Combine(stockClientDir, Path.Combine(parts));
-        if (File.Exists(directPath))
-            return directPath;
-
-        string lowerPath = Path.Combine(stockClientDir, Path.Combine(normalized.ToLowerInvariant().Split('/')));
-        if (File.Exists(lowerPath))
-            return lowerPath;
-
-        // Case-insensitive directory walk for Linux loose files (e.g. Client/Art/UIImages1.txt).
-        string current = stockClientDir;
-        for (int i = 0; i < parts.Length; i++)
-        {
-            bool last = i == parts.Length - 1;
-            string? match = last
-                ? Directory.EnumerateFiles(current).FirstOrDefault(f => Path.GetFileName(f).Equals(parts[i], StringComparison.OrdinalIgnoreCase))
-                : Directory.EnumerateDirectories(current).FirstOrDefault(d => Path.GetFileName(d).Equals(parts[i], StringComparison.OrdinalIgnoreCase));
-            if (match is null)
-                return null;
-            current = match;
-        }
-        return current;
-    }
-
-    private static byte[]? TryReadStockAsset(string stockClientDir, string virtualPath)
-    {
-        string? loose = ResolveLooseStockAssetPath(stockClientDir, virtualPath);
-        if (loose is not null)
-            return File.ReadAllBytes(loose);
-
-        string normalized = DualModPackageValidator.NormalizeVirtualPath(virtualPath);
-        if (!DualModPackageValidator.IsSafeRelativeVirtualPath(normalized))
-            return null;
-
-        string indexPath = Path.Combine(stockClientDir, "Bundles2", "_.index.bin");
-        if (File.Exists(indexPath))
-        {
-            try
-            {
-                using Bundles2Reader bundles = Bundles2Reader.Open(stockClientDir);
-                if (bundles.TryReadFile(normalized, out byte[] data))
-                    return data;
-            }
-            catch (Exception ex) when (ex is IOException or InvalidDataException or InvalidOperationException)
-            {
-            }
-        }
-
-        return null;
-    }
-
-    private static void WriteLedger(string root, DeploymentLedger ledger)
-    {
-        string path = WaypointModInstaller.GetLedgerPath(root);
-        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        string tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-        File.WriteAllText(tmp, JsonSerializer.Serialize(ledger, DualModManifest.SerializerOptions), new UTF8Encoding(false));
-        File.Move(tmp, path, overwrite: true);
-    }
-
-    private static void SwapDirectoryAtomically(string stagingDir, string targetDir)
-    {
-        string? backupDir = null;
-        if (Directory.Exists(targetDir))
-        {
-            backupDir = targetDir + ".old-" + Guid.NewGuid().ToString("N");
-            Directory.Move(targetDir, backupDir);
-        }
-        try
-        {
-            Directory.Move(stagingDir, targetDir);
-        }
-        catch
-        {
-            if (backupDir is not null && Directory.Exists(backupDir) && !Directory.Exists(targetDir))
-                Directory.Move(backupDir, targetDir);
-            throw;
-        }
-        if (backupDir is not null && Directory.Exists(backupDir))
-            Directory.Delete(backupDir, recursive: true);
     }
 }

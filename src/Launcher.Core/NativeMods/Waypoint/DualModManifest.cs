@@ -97,7 +97,7 @@ public sealed record NativeClientManifest
 
     /// <summary>
     /// Relative paths under <see cref="PayloadDir"/> to declarative <c>.datpatch.json</c> files
-    /// merged conflict-free into <c>Client/Mods/.merged-cache/</c> by <c>DatPatchMerger</c>.
+    /// merged conflict-free into <c>Client/Mods/.merged-cache/</c> by LECE.
     /// </summary>
     [JsonPropertyName("datPatches")]
     public IReadOnlyList<string> DatPatches { get; init; } = [];
@@ -111,7 +111,7 @@ public sealed record NativeClientManifest
 
     /// <summary>
     /// Relative paths under <see cref="PayloadDir"/> to structural anchor-based <c>.textpatch.json</c> files
-    /// merged into <c>Client/Mods/.merged-cache/</c> by <c>TextAssetPatcher</c> (for <c>.ui</c>, <c>.ot</c>, <c>.ao</c>).
+    /// merged into <c>Client/Mods/.merged-cache/</c> by LECE (for <c>.ui</c>, <c>.ot</c>, <c>.ao</c>).
     /// </summary>
     [JsonPropertyName("textPatches")]
     public IReadOnlyList<string> TextPatches { get; init; } = [];

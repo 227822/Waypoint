@@ -3,4 +3,7 @@
     <Project Path="src/Launcher.Core/Launcher.Core.csproj" />
     <Project Path="src/Waypoint.Linux/Waypoint.Linux.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Waypoint.Linux.Tests/Waypoint.Linux.Tests.csproj" />
+  </Folder>
 </Solution>
