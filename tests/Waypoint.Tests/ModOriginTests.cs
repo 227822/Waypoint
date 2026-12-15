@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Security.Cryptography;
 using Waypoint;
@@ -347,5 +348,55 @@ public sealed class ModOriginTests : IDisposable
         Assert.Throws<InvalidDataException>(() => ModOrigins.Stage(Data, _root, Binaries, staged, folderOrigin, null));
         var freshOrigin = Receipt with { Version = "2.0.0", Release = ReleaseEvidence.From(Latest) };
         Assert.Throws<InvalidDataException>(() => ModOrigins.Stage(Data, _root, Binaries, staged, freshOrigin, null));
+    }
+
+    static byte[] ZipOf(params (string Name, string Content)[] files)
+    {
+        using var stream = new MemoryStream();
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create, leaveOpen: true))
+            foreach (var (name, content) in files)
+            {
+                using var writer = new StreamWriter(zip.CreateEntry(name).Open());
+                writer.Write(content);
+            }
+        return stream.ToArray();
+    }
+
+    [Fact]
+    public async Task Loose_script_packages_without_mod_json_install_and_retain_release_evidence()
+    {
+        byte[] releaseZip = ZipOf(("zoom/hello.cs", "// script"));
+        string releaseSha = Convert.ToHexStringLower(SHA256.HashData(releaseZip));
+        byte[] sourceZip = ZipOf(("mods-main/mods/zoom/hello.cs", "// script"));
+        byte[] mismatchZip = ZipOf(("mods-main/mods/zoom/mod.json", """{"id":"zoom","version":"9.9.9"}"""), ("mods-main/mods/zoom/hello.cs", "// script"));
+        var release = Old with { Sha256 = releaseSha, ZipBytes = releaseZip.Length };
+
+        using var client = new HttpClient(new Reply(url => new(HttpStatusCode.OK)
+        {
+            Content = new ByteArrayContent(url.Contains("releases/download") ? releaseZip : url.Contains("mismatch") ? mismatchZip : sourceZip)
+        }));
+
+        var stagedRelease = await ModRepository.DownloadReleaseAsync(client, release, null, default);
+        try
+        {
+            Assert.Equal("0", stagedRelease.Version);
+            Assert.Equal(releaseSha, stagedRelease.Sha256);
+            Directory.Delete(Folder, true);
+            Directory.Move(stagedRelease.Folder, Folder);
+            var origin = new ModOrigin(1, ModOrigins.ServerKey(_root), Listing.Id, stagedRelease.Version, "Binaries", "manual", Manual, ReleaseEvidence.From(release, stagedRelease.Sha256));
+            File.WriteAllText(Marker, ModOrigins.Prepare(Data, origin));
+            var installed = Assert.Single(ModCatalog.Read(Snapshot));
+            Assert.Equal(origin, installed.Origin);
+            Assert.Equal(ModTrust.Ready, Item(View(Manual, Latest, release), installed).Trust);
+            Assert.Equal(ModTrust.ReleaseChanged, Item(View(Manual, Latest, release with { AssetId = 9999 }), installed).Trust);
+        }
+        finally { ModRepository.Discard(stagedRelease); }
+
+        var stagedSource = await ModRepository.DownloadSourceAsync(client, Manual.Source, Listing, null, default);
+        try { Assert.Equal("0", stagedSource.Version); }
+        finally { ModRepository.Discard(stagedSource); }
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            ModRepository.DownloadSourceAsync(client, new("alice", "mods", "mismatch"), Listing, null, default));
     }
 }

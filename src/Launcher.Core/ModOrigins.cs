@@ -172,7 +172,10 @@ public static class ModOrigins
     }
 
     public static ModRelease? InstalledRelease(ModRepositoryView view, ModEntry entry) =>
-        view.History.GetValueOrDefault(entry.Id)?.FirstOrDefault(r => r.Version.ToString() == entry.Version);
+        view.History.GetValueOrDefault(entry.Id)?.FirstOrDefault(r => r.Version.ToString() == entry.Version)
+        ?? (entry.Origin?.Release is { } prior && entry.Version == "0"
+            ? view.History.GetValueOrDefault(entry.Id)?.FirstOrDefault(r => r.ReleaseId == prior.ReleaseId)
+            : null);
 
     internal static ModEntry Inspect(string root, ModEntry entry)
     {

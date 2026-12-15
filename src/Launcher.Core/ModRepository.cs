@@ -362,8 +362,9 @@ public static class ModRepository
             using (var zip = ZipFile.OpenRead(zipPath)) Extract(zip, prefix: null, release.Id, folder);
             File.Delete(zipPath);
             Check(folder, release.Id, needsAssembly: true);
-            string version = ReadVersion(folder);
-            if (version != release.Version.ToString()) throw new InvalidDataException(L.Text("The package version does not match the offer. Refresh and try again."));
+            bool hasManifest = File.Exists(Path.Combine(folder, "mod.json"));
+            string version = hasManifest ? ReadVersion(folder) : "0";
+            if (hasManifest && version != release.Version.ToString()) throw new InvalidDataException(L.Text("The package version does not match the offer. Refresh and try again."));
             return new(release.Id, version, folder, "Binaries", expected);
         }
         catch { TryDelete(work); throw; }
@@ -388,8 +389,9 @@ public static class ModRepository
             File.Delete(zipPath);
             bool project = ModCatalog.ServerProjectsIn(folder).Any();
             Check(folder, listing.Id, needsAssembly: false);
-            string version = ReadVersion(folder);
-            if ((listing.Version.Length > 0 && version != listing.Version) || project != listing.IsProject)
+            bool hasManifest = File.Exists(Path.Combine(folder, "mod.json"));
+            string version = hasManifest ? ReadVersion(folder) : "0";
+            if ((hasManifest && listing.Version.Length > 0 && version != listing.Version) || project != listing.IsProject)
                 throw new InvalidDataException(L.Text("The package version does not match the offer. Refresh and try again."));
             return new(listing.Id, version, folder, project ? "Source" : "Binaries");
         }
