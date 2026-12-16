@@ -7,6 +7,7 @@ using LocalExile.Client.Waypoint;
 namespace Launcher.Core.NativeMods;
 
 internal enum LeceBridgeAvailability { Available, NotInstalled, LegacyExtender, LinkedClient, LoadFailed }
+internal enum CacheBridgeProbe { Present, Absent, InspectionFailed }
 
 internal sealed record BridgeRequest(
     string Action,
@@ -106,26 +107,34 @@ internal sealed class LeceBridgeInvoker
         return method?.ReturnType == typeof(string) && !method.ContainsGenericParameters ? method : null;
     }
 
-    internal static bool HasCacheBridge(string hostDirectory)
+    internal static (CacheBridgeProbe Status, string? Error) ProbeCacheBridge(string hostDirectory)
     {
         string path = Path.GetFullPath(Path.Combine(hostDirectory, FileName));
-        if (!File.Exists(path) || !DualModPackageValidator.IsPhysicalPath(path)) return false;
+        if (!DualModPackageValidator.IsPhysicalPath(path))
+            return (CacheBridgeProbe.InspectionFailed, L.Text("Cannot modify LECE in a linked Client folder."));
+        if (!File.Exists(path))
+            return (CacheBridgeProbe.Absent, null);
         BridgeContext? context = null;
         try
         {
             context = new BridgeContext(path, new AssemblyDependencyResolver(path));
-            return EntryPoint(context.ReadAssembly(path)) is not null;
+            return EntryPoint(context.ReadAssembly(path)) is not null
+                ? (CacheBridgeProbe.Present, null)
+                : (CacheBridgeProbe.Absent, null);
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            // An unreadable or incompatible assembly cannot supply the required API.
-            return false;
+            // Keep transient read/load errors distinct from a confirmed legacy assembly.
+            return (CacheBridgeProbe.InspectionFailed, ex.GetBaseException().Message);
         }
         finally
         {
             context?.Unload();
         }
     }
+
+    internal static bool HasCacheBridge(string hostDirectory) =>
+        ProbeCacheBridge(hostDirectory).Status == CacheBridgeProbe.Present;
 
     private BridgeResponse Invoke(BridgeRequest request)
     {
