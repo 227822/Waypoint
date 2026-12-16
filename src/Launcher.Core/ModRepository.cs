@@ -821,9 +821,17 @@ public static class ModRepository
             if (root.TryGetProperty("nativeClient", out var nc) != (expected is not null)) return true;
             if (expected is not null)
             {
-                if (nc.ValueKind != JsonValueKind.Object || expected.RawAccess
-                    || nc.EnumerateObject().Any(p => p.Name is "hasClientAssembly" or "replacesCount" or "datPatchesCount")
-                    || !nc.TryGetProperty("required", out var required) || required.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                if (nc.ValueKind != JsonValueKind.Object || expected.RawAccess) return true;
+                var ncNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in nc.EnumerateObject())
+                {
+                    if (!ncNames.Add(prop.Name)
+                        || prop.Name.Equals("hasClientAssembly", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("replacesCount", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("datPatchesCount", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                if (!nc.TryGetProperty("required", out var required) || required.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
                     || !nc.TryGetProperty("supportedBuilds", out var builds) || builds.ValueKind != JsonValueKind.Array
                     || !nc.TryGetProperty("sdkVersionRange", out var sdk) || sdk.ValueKind != JsonValueKind.String
                     || !CommunityCatalogue.SameClient(expected, NativeModsClientStore.TryReadSummary(nc))) return true;
@@ -833,11 +841,18 @@ public static class ModRepository
                     || actual.SupportedBuilds is null || !actual.SupportedBuilds.SequenceEqual(expected.SupportedBuilds ?? [])
                     || actual.DatPatches?.Count != expected.DatPatchCount || actual.Replaces?.Count != expected.ReplacesCount)
                     return true;
-                if (actual.BundleFile is { } bundle && (string.IsNullOrWhiteSpace(bundle) ||
-                    bundle.IndexOfAny(['/', '\\', ':']) >= 0 || !File.Exists(Path.Combine(folder, bundle))))
-                    return true;
                 assets = actual.PayloadDir;
-                if (string.IsNullOrWhiteSpace(assets) || assets is "." or ".." || assets.IndexOfAny(['/', '\\', ':']) >= 0)
+                if (string.IsNullOrWhiteSpace(assets) || assets is "." or ".." || assets.IndexOfAny(['/', '\\', ':']) >= 0
+                    || assets.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
+                    || assets.Equals("settings.json", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (actual.BundleFile is { } bundle && (string.IsNullOrWhiteSpace(bundle) || bundle is "." or ".."
+                    || bundle.IndexOfAny(['/', '\\', ':']) >= 0
+                    || bundle.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
+                    || bundle.Equals("settings.json", StringComparison.OrdinalIgnoreCase)
+                    || bundle.Equals(assets, StringComparison.OrdinalIgnoreCase)
+                    || Path.GetExtension(bundle).ToLowerInvariant() is ".cs" or ".dll" or ".csproj"
+                    || !File.Exists(Path.Combine(folder, bundle))))
                     return true;
             }
         }
@@ -862,7 +877,7 @@ public static class ModRepository
                 if (!image.HasMetadata || image.PEHeaders.CorHeader is not { } header || !header.Flags.HasFlag(CorFlags.ILOnly))
                     return true;
             }
-            catch (BadImageFormatException) { return true; }
+            catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException) { return true; }
             found = true;
         }
         return found != (expected?.ClientAssembly is not null) || expected is not null && !found && !hasAssets;

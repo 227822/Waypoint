@@ -90,6 +90,14 @@ public sealed class ModReleaseIndexTests : IDisposable
         Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client with { Required = false }));
         File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"rawAccess\":true"));
         Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"RawAccess\":true,\"rawAccess\":false"));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"ReplacesCount\":0"));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"bundleFile\":\"mod.json\""));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"bundleFile\":\"orchard.Client.dll\""));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
         File.WriteAllText(manifestPath, manifest.Replace(",\"assembly\":\"orchard.Client.dll\"", ""));
         var assets = client with { HasClientAssembly = false, ClientAssembly = null };
         Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, assets));

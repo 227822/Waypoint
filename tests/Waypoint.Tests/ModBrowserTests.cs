@@ -43,6 +43,64 @@ public class ModBrowserTests : IDisposable
     }
 
     [Fact]
+    public void All_mods_suppresses_unpublished_community_404_while_surfacing_real_errors()
+    {
+        string notPublished = L.Text("The community catalogue has not been published yet.");
+        string realError = L.Text("Could not read {0}: {1}", ModSource.Community.Selection, "500");
+        Assert.Null(ModBrowser.CombineBrowseProblems(null, [(ModSource.Official, null), (ModSource.Community, notPublished)], communityNotPublished: true));
+        Assert.Equal(notPublished, ModBrowser.CombineBrowseProblems(ModSource.Community, [(ModSource.Community, notPublished)], communityNotPublished: true));
+        Assert.Equal(realError, ModBrowser.CombineBrowseProblems(null, [(ModSource.Official, null), (ModSource.Community, realError)], communityNotPublished: false));
+    }
+
+    [Fact]
+    public void Catalog_dependency_resolution_prefers_same_publisher_then_configured_over_unrelated_community()
+    {
+        var officialLib = Offer(Installed()) with
+        {
+            Listing = Offer(Installed()).Listing with { Id = "sharedlib", Name = "Official Shared" },
+            Publisher = new(ModPublisher.OfficialRepositoryId, ModPublisher.OfficialOwnerId, ModSource.Official),
+            Trust = ModTrust.Ready,
+        };
+        var seasonsSource = new ModSource("sample-team", "Seasons");
+        var seasonsPublisher = new ModPublisher(102, 52, seasonsSource);
+        var orchardSource = new ModSource("sample-author", "Orchard");
+        var orchardPublisher = new ModPublisher(101, 51, orchardSource);
+
+        var unrelatedOrchard = officialLib with
+        {
+            Source = orchardSource,
+            Listing = officialLib.Listing with { Id = "orchard", Name = "Orchard" },
+            Publisher = orchardPublisher,
+            FromCommunityCatalogue = true,
+            Trust = ModTrust.Ready,
+        };
+        var seasonsOrchard = officialLib with
+        {
+            Source = seasonsSource,
+            Listing = officialLib.Listing with { Id = "orchard", Name = "Winter Orchard" },
+            Publisher = seasonsPublisher,
+            FromCommunityCatalogue = true,
+            Trust = ModTrust.Ready,
+        };
+        var communityShadowLib = officialLib with
+        {
+            Source = orchardSource,
+            Listing = officialLib.Listing with { Id = "sharedlib", Name = "AAA Community Shared" },
+            Publisher = orchardPublisher,
+            FromCommunityCatalogue = true,
+            Trust = ModTrust.Ready,
+        };
+
+        var resolved = ModBrowser.ResolveCatalogItems(
+            configuredItems: [officialLib],
+            communityItems: [unrelatedOrchard, seasonsOrchard, communityShadowLib],
+            preferredPublisher: seasonsPublisher);
+
+        Assert.Same(seasonsOrchard, resolved["orchard"]);
+        Assert.Same(officialLib, resolved["sharedlib"]);
+    }
+
+    [Fact]
     public void Browse_shows_the_repository_total_and_each_version_shows_its_own_count()
     {
         var release = new ModRelease("bossloot", ReleaseVersion.Parse("1.0.0")!, "bossloot-v1.0.0", "", "", "", 0, null, null);

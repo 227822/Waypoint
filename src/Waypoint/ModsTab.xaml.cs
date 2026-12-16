@@ -424,8 +424,8 @@ public partial class ModsTab : UserControl
         if (item.Trust != ModTrust.Ready) return;
         if (interactive && _shared.Settings.AdvancedModdingUi)
         {
-            var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource);
-            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true);
+            var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource, item.Publisher);
+            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher);
             var builtInModules = _browser.BuiltInModules();
             var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogListings, builtInModules);
             if (plan.NeedsPrompt)
@@ -947,7 +947,8 @@ public partial class ModsTab : UserControl
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
         if (_shared.Settings.AdvancedModdingUi)
         {
-            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update);
+            var compatibilityPublisher = item?.Publisher ?? entry?.Origin?.Publisher;
+            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update, preferredPublisher: compatibilityPublisher);
             var compatibilitySummary = ModsText.CompatibilitySummary(compatibilityReport, entry is null || entry.Enabled);
             if (compatibilitySummary.ConflictTip is { } bannerText)
             {
@@ -963,7 +964,7 @@ public partial class ModsTab : UserControl
                 PageCompatibilityText.Text = "";
                 SettingsEditor.Show(PageCompatibilityBanner, false);
             }
-            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource));
+            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource, compatibilityPublisher));
         }
         else
         {
