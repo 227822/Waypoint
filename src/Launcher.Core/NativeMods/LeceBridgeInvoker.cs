@@ -131,8 +131,8 @@ internal sealed class LeceBridgeInvoker
                 || response.MergedTables.Any(t => t is null)
                 || response.GeneratedOverlays.Any(o => o is null)
                 || response.Warnings.Any(w => w is null)
-                || response.Diagnostics.Any(d => d is null)
-                || response.Conflicts.Any(c => c is null))
+                || response.Diagnostics.Any(d => d is null || d.Severity is null || d.Code is null || d.Message is null)
+                || response.Conflicts.Any(c => c is null || c.Code is null || c.Kind is null || c.ModA is null || c.ModB is null || c.Resource is null || c.Message is null))
                 throw new JsonException("Invalid LECE response.");
             return response;
         }
@@ -185,7 +185,7 @@ internal sealed class LeceBridgeInvoker
 
             // Some distributions include only the host's deps.json, not the bridge's.
             if (resolver.ResolveAssemblyToPath(name) is { } resolved)
-                return File.Exists(resolved) ? ReadAssembly(resolved) : null;
+                return File.Exists(resolved) && DualModPackageValidator.IsPhysicalPath(resolved) ? ReadAssembly(resolved) : null;
 
             string sibling = Path.Combine(_directory, simple + ".dll");
             return File.Exists(sibling) && DualModPackageValidator.IsPhysicalPath(sibling) ? ReadAssembly(sibling) : null;

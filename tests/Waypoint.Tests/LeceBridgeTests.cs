@@ -498,10 +498,13 @@ public sealed class LeceBridgeTests : IDisposable
         var bridge = new LeceBridgeInvoker(_root, ["example"]);
         Assert.True(bridge.ValidatePackage(Package(_root)).Ok);
 
-        File.WriteAllText(Path.Combine(_root, "check-cache.response"), """{"ok":true,"warnings":[null]}""");
-        var bad = bridge.CheckCache();
-        Assert.False(bad.Ok);
-        Assert.Equal(LeceBridgeAvailability.LoadFailed, bad.Availability);
+        foreach (string malformed in new[] { """{"ok":true,"warnings":[null]}""", """{"ok":false,"diagnostics":[{}]}""", """{"ok":false,"conflicts":[{}]}""" })
+        {
+            File.WriteAllText(Path.Combine(_root, "check-cache.response"), malformed);
+            var bad = bridge.CheckCache();
+            Assert.False(bad.Ok);
+            Assert.Equal(LeceBridgeAvailability.LoadFailed, bad.Availability);
+        }
     }
 
     [Fact]
@@ -660,6 +663,47 @@ public sealed class LeceBridgeTests : IDisposable
         var localRejected = NativeModsClientStore.AuditPackage(invalid, _root, includeLeceBridge: false);
         Assert.False(localRejected.Succeeded);
         Assert.Contains(localRejected.Validation.Errors, e => e.Code == "NC022");
+    }
+
+    [Fact]
+    public void Unrelated_assembly_only_install_preserves_existing_merged_cache()
+    {
+        string dll = LeceCacheBridge.Install(_root);
+        var installer = new WaypointModInstaller();
+        Assert.True(installer.Install(Package(_root), _root).Succeeded);
+        Assert.True(Directory.Exists(Cache));
+        Assert.Equal("digest", Ledger.MergedCacheDigest);
+
+        // Installing an unrelated assembly-only dual-side mod when LECE is unavailable must not wipe another mod's cache.
+        File.Delete(dll);
+        string asmPkg = Path.Combine(_root, "pkg-asm");
+        Directory.CreateDirectory(asmPkg);
+        File.WriteAllText(Path.Combine(asmPkg, "mod.json"), """
+            {"id":"asm-only","version":"1.0.0","compatibleClientVersions":["1.0.0"],
+             "nativeClient":{"assembly":"asm-only.Client.dll"}}
+            """);
+        File.WriteAllText(Path.Combine(asmPkg, "asm-only.Client.dll"), "fixture");
+        var installed = installer.Install(asmPkg, _root);
+        Assert.True(installed.Succeeded, installed.ToHumanReadableSummary());
+        Assert.True(Directory.Exists(Cache));
+        Assert.Equal("digest", Ledger.MergedCacheDigest);
+    }
+
+    [Fact]
+    public void AuditPrompt_surfaces_legacy_extender_warning_when_LECE_is_enabled()
+    {
+        var warningText = L.Text("Update LECE in Settings to validate client mods and build their game data.");
+        var report = new InstallAuditReport(
+            true, false, null, "example", "Example", "1.0.0", true, false, null,
+            [], [], [], [], [], [],
+            new ValidationReport([new(DiagnosticSeverity.Warning, "LECE001", warningText)]),
+            [], [], null, null, null);
+
+        var promptOn = Waypoint.ModsText.AuditPrompt(report, nativeModsEnabled: true);
+        Assert.Contains(warningText, promptOn.Message, StringComparison.Ordinal);
+
+        var promptOff = Waypoint.ModsText.AuditPrompt(report, nativeModsEnabled: false);
+        Assert.DoesNotContain(warningText, promptOff.Message, StringComparison.Ordinal);
     }
 
     public void Dispose()

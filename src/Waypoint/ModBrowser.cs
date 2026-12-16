@@ -1118,7 +1118,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
             return (new BridgeResult(false, summary, serverResult.Snapshot, L.Text("Build LECE client half")), false);
         }
 
-        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0;
+        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0
+            || (NativeModsEnabled && audit.Validation.Warnings.Any(w => w.Code == "LECE001"));
         if (needsConfirmation && confirmAudit is not null && !confirmAudit(audit))
             return (new BridgeResult(false, L.Text("Operation cancelled."), serverResult.Snapshot, Cancelled: true), false);
         if (audit.RawAccessRequested && confirmAudit is null)
@@ -1716,7 +1717,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
         foreach (var warning in audit.Validation.Warnings)
             shared.Logs.Write($"[nativemods] {warning.Code} {warning.Message}", Severity.Warning);
 
-        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
+        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled
+            || audit.Validation.Warnings.Any(w => w.Code == "LECE001");
         if (needsConfirmation && confirmAudit is not null && !confirmAudit(audit))
         {
             End(job);
@@ -2131,6 +2133,8 @@ static class ModsText
             reasons.Add(L.Text("This mod overrides {0} stock game path(s) via overlay.", audit.ReplacedStockPaths.Count));
         if (!nativeModsEnabled)
             reasons.Add(L.Text("LECE is currently off in Settings. You can still install the mod now and enable LECE in Settings later."));
+        else if (audit.Validation.Warnings.FirstOrDefault(w => w.Code == "LECE001")?.Message is { Length: > 0 } leceWarning)
+            reasons.Add(leceWarning);
         string name = L.Text(audit.ModName);
         string title = audit.RawAccessRequested ? L.Text("Approve RawAccess for {0}?", name) : L.Text("Install LECE mod {0}?", name);
         return (title, string.Join("\n\n", reasons), audit.ToHumanReadableSummary());

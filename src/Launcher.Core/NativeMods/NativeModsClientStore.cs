@@ -228,6 +228,7 @@ public static class NativeModsClientStore
             return new(false, L.Text("Cannot modify LECE in a linked Client folder."), null, null);
 
         CheckoutIgnores.Ensure(root);
+        var priorLedger = WaypointModInstaller.ReadLedger(root);
         var installer = new WaypointModInstaller();
 
         // Install client files + ledger only; ModBridge.ps1 owns Mods/Binaries/<id>/ and mod-state.txt.
@@ -245,6 +246,8 @@ public static class NativeModsClientStore
         if (!audit.Succeeded)
             return new(false, audit.FailureReason ?? L.Text("Client mod installation was blocked by validation."), audit, null);
 
+        bool hadMergedContent = priorLedger.Mods.FirstOrDefault(m => m.Id.Equals(audit.ModId, StringComparison.OrdinalIgnoreCase)) is { } priorRecord
+            && HasMergedCacheContent(priorRecord);
         var choices = ModCatalog.ReadChoices(modFolder ?? WaypointModInstaller.GetServerBinariesRoot(root));
         var deployedRecord = WaypointModInstaller.ReadLedger(root).Mods
             .FirstOrDefault(m => m.Id.Equals(audit.ModId, StringComparison.OrdinalIgnoreCase));
@@ -253,9 +256,9 @@ public static class NativeModsClientStore
         WriteClientModState(root, audit.ModId, isEnabled);
 
         MergedCacheOutcome? cache = null;
-        if (audit.DatPatches is { Count: > 0 }
-            || (deployedRecord is not null && HasMergedCacheContent(deployedRecord))
-            || Directory.Exists(WaypointModInstaller.GetMergedCacheDirectory(root)))
+        if (hadMergedContent
+            || audit.DatPatches is { Count: > 0 }
+            || (deployedRecord is not null && HasMergedCacheContent(deployedRecord)))
             cache = RebuildMergedCacheForEnabledMods(root, modFolder);
 
         return new(true, L.Text("Deployed LECE client payload for {0}.", audit.ModName), audit, cache);

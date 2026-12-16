@@ -605,11 +605,13 @@ public sealed class WaypointModInstaller
 
         // 4. Persist deployment ledger
         var ledger = ReadLedger(localExileRoot);
+        bool hadMergedContent = ledger.Mods.FirstOrDefault(m => m.Id.Equals(manifest.Id, StringComparison.OrdinalIgnoreCase)) is { } priorRecord
+            && NativeModsClientStore.HasMergedCacheContent(priorRecord);
         var updatedMods = ledger.Mods
             .Where(m => !m.Id.Equals(manifest.Id, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        updatedMods.Add(new InstalledDualModRecord(
+        var deployedRecord = new InstalledDualModRecord(
             manifest.Id,
             manifest.DisplayName,
             manifest.Version,
@@ -627,12 +629,15 @@ public sealed class WaypointModInstaller
             manifest.NativeClient?.ContentRegistries ?? [],
             manifest,
             deployedFiles,
-            manifest.NativeClient?.DatPatches ?? []));
+            manifest.NativeClient?.DatPatches ?? []);
+        updatedMods.Add(deployedRecord);
 
         updatedMods = updatedMods.OrderBy(m => m.Id, StringComparer.OrdinalIgnoreCase).ToList();
 
         WriteLedger(localExileRoot, ledger with { UpdatedUtc = DateTimeOffset.UtcNow, Mods = updatedMods });
-        var cache = options.RebuildMergedCache
+        bool needsCacheRefresh = options.RebuildMergedCache
+            && (hadMergedContent || NativeModsClientStore.HasMergedCacheContent(deployedRecord));
+        var cache = needsCacheRefresh
             ? NativeModsClientStore.RebuildMergedCacheForEnabledMods(localExileRoot, options.ModFolder, options.StockClientDirectory)
             : null;
         return WithCacheOutcome(audit with
