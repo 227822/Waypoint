@@ -40,6 +40,16 @@ public sealed record ModEntry(string Id, string Version, string Kind, string[] D
     public bool HasNativeClient => NativeClient is not null;
     /// <summary>True when <c>Client/Mods/&lt;id&gt;/</c> exists on disk for a dual-side mod.</summary>
     public bool ClientPayloadInstalled { get; init; }
+    /// <summary>Optional author explanations for entries in <see cref="Depends"/>.</summary>
+    public IReadOnlyDictionary<string, string> DependencyReasons { get; init; } = ModRelationParser.EmptyReasons;
+    /// <summary>Optional/recommended companion mods declared in <c>mod.json</c> (<c>recommended</c> / <c>optionalDepends</c>).</summary>
+    public IReadOnlyList<ModRelation> Recommended { get; init; } = [];
+    /// <summary>Mods declared incompatible with this mod in <c>mod.json</c> (<c>incompatibleWith</c>).</summary>
+    public IReadOnlyList<ModRelation> IncompatibleWith { get; init; } = [];
+    /// <summary>Mods with overlapping gameplay features declared in <c>mod.json</c> (<c>overlapsWith</c>).</summary>
+    public IReadOnlyList<ModRelation> OverlapsWith { get; init; } = [];
+    /// <summary>Optional chat commands declared in <c>mod.json</c> (<c>commands</c>).</summary>
+    public IReadOnlyList<ModCommand> Commands { get; init; } = [];
     public string SearchText => $"{Id} {Name} {Author} {Description} {Version} {Kind} {Status} {Detail}" + (HasNativeClient ? " lece nativemods client" : "");
     public string DisplayDetail => L.Describe(Detail);
     public string Summary => $"{Version} · {L.Text(Kind)} · " + (Status == "Disabled" ? L.Text("Disabled") : $"{L.Text(Enabled ? "Enabled" : "Disabled")} · {L.Text(Status)}");
@@ -87,7 +97,12 @@ public static class ModCatalog
     }
     sealed record Manifest(string Id, string Version, string Kind, string[] Depends, string Assembly, bool Enabled,
         string Name = "", string Description = "", string Author = "", string[]? ClientVersions = null, bool Listed = false,
-        NativeClientSummary? NativeClient = null);
+        NativeClientSummary? NativeClient = null,
+        IReadOnlyDictionary<string, string>? DependencyReasons = null,
+        IReadOnlyList<ModRelation>? Recommended = null,
+        IReadOnlyList<ModRelation>? IncompatibleWith = null,
+        IReadOnlyList<ModRelation>? OverlapsWith = null,
+        IReadOnlyList<ModCommand>? Commands = null);
     /// <summary>The Gateway's reason for a listed mod that no league lists, and the status Waypoint gives it: not a failure.</summary>
     public const string NoLeagueReason = "no league lists it", Unused = "No league uses it";
     /// <summary>Whether the servers or client read part of this mod only when they start: a mod of the leagues that list it,
@@ -141,14 +156,19 @@ public static class ModCatalog
         // As the Gateway reads it: any other value fails the mod there.
         string leagues = Text("leagues", "all");
         if (leagues is not ("all" or "listed")) throw new InvalidDataException("leagues must be all or listed.");
-        // name, description, author, compatibleClientVersions and nativeClient are Waypoint's / NativeMods'; the Gateway ignores them.
+        // name, description, author, compatibleClientVersions, nativeClient, relationship fields and commands are Waypoint's / NativeMods'; the Gateway ignores them.
         return new(id, Text("version", "0"), kind, dependencies, assembly, enabled.ValueKind != JsonValueKind.False,
             Text("name", ""), Text("description", ""), Text("author", ""), ClientCompatibility.Read(Field(ClientCompatibility.Field)), leagues == "listed",
-            NativeModsClientStore.TryReadSummary(Field("nativeClient")));
+            NativeModsClientStore.TryReadSummary(Field("nativeClient")),
+            ModRelationParser.ReadDependencyReasons(Field("dependencyReasons")),
+            ModRelationParser.ReadRecommended(doc.RootElement, id),
+            ModRelationParser.Read(Field("incompatibleWith"), id),
+            ModRelationParser.Read(Field("overlapsWith"), id),
+            ModCommandParser.Read(Field("commands")));
     }
     /// <summary>The ids of the checkout's modules (<c>Modules/**/module.json</c>, as Game Systems reads them), which a mod may
     /// depend on beside other mods. None when they cannot be read.</summary>
-    internal static HashSet<string> ModuleIds(string root)
+    public static HashSet<string> ModuleIds(string root)
     {
         var ids = new HashSet<string>(StringComparer.Ordinal);
         try
@@ -215,6 +235,11 @@ public static class ModCatalog
                             Listed = manifest.Listed,
                             NativeClient = manifest.NativeClient,
                             ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, manifest.Id, manifest.NativeClient),
+                            DependencyReasons = manifest.DependencyReasons ?? ModRelationParser.EmptyReasons,
+                            Recommended = manifest.Recommended ?? [],
+                            IncompatibleWith = manifest.IncompatibleWith ?? [],
+                            OverlapsWith = manifest.OverlapsWith ?? [],
+                            Commands = manifest.Commands ?? [],
                         };
                     }
                     catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
@@ -254,6 +279,11 @@ public static class ModCatalog
                         RestartToApply = RestartToApply(folder),
                         NativeClient = manifest.NativeClient,
                         ClientPayloadInstalled = NativeModsClientStore.IsClientHalfInstalled(snapshot.Root, id, manifest.NativeClient),
+                        DependencyReasons = manifest.DependencyReasons ?? ModRelationParser.EmptyReasons,
+                        Recommended = manifest.Recommended ?? [],
+                        IncompatibleWith = manifest.IncompatibleWith ?? [],
+                        OverlapsWith = manifest.OverlapsWith ?? [],
+                        Commands = manifest.Commands ?? [],
                     };
                 }
                 catch (Exception ex) when (ex is IOException or InvalidDataException or JsonException or InvalidOperationException or ArgumentException)
@@ -293,6 +323,24 @@ public static class ModCatalog
         if (Path.GetFileName(dir).Equals("Server", StringComparison.OrdinalIgnoreCase))
             return Path.GetDirectoryName(dir) ?? dir;
         return dir;
+    }
+
+    /// <summary>Reads a mod's local <c>CHANGELOG.md</c> (up to 256 KB), or "" when missing, redirected, or unreadable.</summary>
+    public static string Changelog(string folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || !Directory.Exists(folder) || !Physical(folder)) return "";
+        foreach (string name in new[] { "CHANGELOG.md", "changelog.md" })
+        {
+            string path = Path.Combine(folder, name);
+            try
+            {
+                if (!File.Exists(path) || !Physical(path)) continue;
+                if (new FileInfo(path).Length > 256 * 1024) return "";
+                return File.ReadAllText(path);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+        }
+        return "";
     }
 
     static string FindIcon(ModEntry entry, string root)

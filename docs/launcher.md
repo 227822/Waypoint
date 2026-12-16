@@ -1231,7 +1231,12 @@ matches both the manifest text and its translation. Clicking a row opens the mod
 drawn as GitHub-flavoured Markdown with Markdig; images show their alt text, HTML is left out, relative links open
 the mod's folder on GitHub), its shared settings editor
 (all declared types below; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
-and a running Gateway reloads the mod), and its releases (Versions, each installable). The page scrolls as one, its heading
+and a running Gateway reloads the mod), and its releases (Versions, each installable). When **Settings → Mods → Advanced modding UI** (off by default) is enabled, a mod page also reveals:
+
+- **Commands**: shown beside **Overview** whenever the installed `mod.json` or repository `mods.json` declares an optional `"commands"` array (object entries `{"command": "/foo", "description": "…"}` or plain string shorthands, capped at 256). Lists each command with a search filter (`Filter commands…`), description, and a **Copy** button.
+- **Enhanced Versions**: adds an update summary banner when a newer version is available (`Update available: <installed> → <latest> (<n> newer version(s))`), `Latest` / `Installed` badges, single-line summaries, and expandable Markdown changelogs (`ModChangelog`) resolved from each GitHub release's body or, when blank, the mod's `CHANGELOG.md` (remote or local, up to 256 KB). With **Advanced modding UI** off, **Versions** keeps its compact non-expanding rows and **Commands** stays hidden.
+
+The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
 row shows its actions; **Uninstall** asks first. Waypoint archives replaced or uninstalled files in `Mods/.replaced/<stamp>/`.
 With a custom mod folder, server files go to `.replaced/<stamp>/` inside that folder. Removed client files go to
@@ -1241,6 +1246,18 @@ The mod page shows both the mod's versions (installed and latest, not repeated w
 with the incompatibility warning under them when there is one. A checked enable box or a successful build is never
 presented as a live load; **Check live status** stays in My Mods' ⋮ menu. An up-to-date package is text rather than a
 disabled action button.
+
+Mod manifests (`mod.json`) and repository indexes (`mods.json`) may also carry optional relationship metadata beside
+`depends`: `dependencyReasons`, `recommended` (or `optionalDepends`), `incompatibleWith`, and `overlapsWith`
+(`ModCompatibilityResolver`). By default (`Settings.AdvancedModdingUi` off), **My Mods** and **Browse** rows, single-click
+installs, and mod pages keep the simple layout. Turning on **Settings → Mods → Advanced modding UI** enables the
+pre-install dependency and compatibility dialog (`ModInstallDialog`, offering **Install mod only**, **Install mod +
+required**, **Install all**, and disabling conflicting mods when installing a single mod; **Update all** stays
+non-interactive), active conflict and overlap alert banners on the mod page, and the four-section compatibility view
+(**Required Mods**, **Optional & Recommended**, **Known Incompatibilities**, **Feature Overlap**, showing a green
+checkmark box beside entries enabled in this checkout or an empty box otherwise, with clickable mod links and quick
+**Install** / **Disable** actions). **Show mod compatibility inline on Overview** moves those sections
+from the **Compatibility** tab to the top of **Overview**.
 
 **Settings** remains visible so an uninstalled mod, an installed package without a declaration, a release without support,
 an empty declaration and a read/validation failure each have an explanation. Missing declarations do not imply that the mod

@@ -55,12 +55,22 @@ public sealed class ModViewCache
             if (source.IsOfficial && !stored.Publisher.Official) return null;
             if (ModSource.Parse(pubSource.Selection) != pubSource) return null;
             foreach (var mod in stored.Mods)
+            {
                 if (mod is null || !ModOrigins.ValidSlot(mod.Id) || mod.Id != mod.Id.ToLowerInvariant()
                     || mod.Name is null || mod.Description is null
                     || mod.Author is null || mod.Version is null || mod.Kind is null
                     || (mod.Path is null || (mod.Path.Length > 0 && mod.Path != "mods/" + mod.Id))
-                    || mod.Depends is null)
+                    || mod.Depends is null
+                    || mod.Commands is null
+                    || mod.Commands.Count > ModCommandParser.MaxCommands
+                    || mod.Commands.Any(c => c is null || string.IsNullOrWhiteSpace(c.Command) || c.Description is null || c.Category is null || c.Scope is null))
                     return null;
+                if (!ValidRelations(mod.Recommended, mod.Id)
+                    || !ValidRelations(mod.IncompatibleWith, mod.Id)
+                    || !ValidRelations(mod.OverlapsWith, mod.Id)
+                    || !ValidReasons(mod.DependencyReasons))
+                    return null;
+            }
             string expectedDownloadPrefix = $"https://github.com/{pubSource.Key}/releases/download/";
             var history = new Dictionary<string, IReadOnlyList<ModRelease>>(StringComparer.Ordinal);
             foreach (var (id, list) in stored.History)
@@ -166,6 +176,34 @@ public sealed class ModViewCache
         string path = CommunityPath();
         try { if (File.Exists(path) && ModCatalog.Physical(path)) File.Delete(path); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    static bool ValidRelations(IReadOnlyList<ModRelation>? relations, string selfId)
+    {
+        if (relations is null or { Count: 0 }) return true;
+        if (relations.Count > ModRelationParser.MaxEntries) return false;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var rel in relations)
+        {
+            if (rel is null || !ModCatalog.ValidId(rel.Id)
+                || string.Equals(rel.Id, selfId, StringComparison.OrdinalIgnoreCase)
+                || rel.Reason is null || rel.Reason.Length > ModRelationParser.MaxReasonLength
+                || !seen.Add(rel.Id))
+                return false;
+        }
+        return true;
+    }
+
+    static bool ValidReasons(IReadOnlyDictionary<string, string>? reasons)
+    {
+        if (reasons is null or { Count: 0 }) return true;
+        if (reasons.Count > ModRelationParser.MaxEntries) return false;
+        foreach (var (id, reason) in reasons)
+        {
+            if (!ModCatalog.ValidId(id) || reason is null || reason.Length > ModRelationParser.MaxReasonLength)
+                return false;
+        }
+        return true;
     }
 
     string ViewPath(ModSource source)

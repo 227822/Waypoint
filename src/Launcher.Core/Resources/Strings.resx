@@ -533,6 +533,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0a6f2ed0b66a" xml:space="preserve">
     <value>Filter the commands by name or description</value>
   </data>
+  <data name="Text_0a73b56eb52c" xml:space="preserve">
+    <value>Enabled in this checkout</value>
+  </data>
   <data name="Text_0a8ea7377c82" xml:space="preserve">
     <value>Steam version</value>
   </data>
@@ -790,6 +793,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0e4133cd4d29" xml:space="preserve">
     <value>Local runtime wrapper</value>
+  </data>
+  <data name="Text_0e4480af4e10" xml:space="preserve">
+    <value>Optional &amp; Recommended</value>
   </data>
   <data name="Text_0e47f09a748f" xml:space="preserve">
     <value>Zoom in</value>
@@ -1463,11 +1469,17 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_1b18ebbc3f49" xml:space="preserve">
     <value>Battle</value>
   </data>
+  <data name="Text_1b190bd81af6" xml:space="preserve">
+    <value>Review dependencies and compatibility before installing {0}.</value>
+  </data>
   <data name="Text_1b275277ece1" xml:space="preserve">
     <value>This revision does not have a supported mod host.</value>
   </data>
   <data name="Text_1b28bb60c464" xml:space="preserve">
     <value>Deletes the local pr/&lt;n&gt; branches of pull requests that are no longer open (not the current one)</value>
+  </data>
+  <data name="Text_1b28bb97019e" xml:space="preserve">
+    <value>Commands ({0})</value>
   </data>
   <data name="Text_1b3077ef00f7" xml:space="preserve">
     <value>Brings 3.26 Mercenaries of Trarthus to every class: permanent mercenaries, all unique slots including body armour, optional all-zone spawning from Mud Flats, and Luminary bonuses that are on by default and can each be turned off.</value>
@@ -1761,6 +1773,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2125db5eddda" xml:space="preserve">
     <value>LocalExile is ready</value>
   </data>
+  <data name="Text_2130a7515300" xml:space="preserve">
+    <value>One or more required mods are unavailable in your configured repositories.</value>
+  </data>
   <data name="Text_213d05dc1861" xml:space="preserve">
     <value>Keyboard: Ctrl+1–9 chooses a page · Ctrl+Tab / Ctrl+Shift+Tab moves between pages · Ctrl+F searches the current page · F5 refreshes local status. Appearance follows Waypoint’s dark theme and Windows High Contrast.</value>
   </data>
@@ -1895,6 +1910,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_2331c395597e" xml:space="preserve">
     <value>Could not verify services before exiting.</value>
+  </data>
+  <data name="Text_234d862d95a0" xml:space="preserve">
+    <value>Install {0}</value>
   </data>
   <data name="Text_2352036acf65" xml:space="preserve">
     <value>GitHub personal access token</value>
@@ -2957,6 +2975,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3659acba9aa2" xml:space="preserve">
     <value>The selected action will run without a close dialog.</value>
   </data>
+  <data name="Text_366b77fe4ffc" xml:space="preserve">
+    <value>Active conflict</value>
+  </data>
   <data name="Text_36786280d525" xml:space="preserve">
     <value>Shields</value>
   </data>
@@ -2971,6 +2992,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3680fcad01f4" xml:space="preserve">
     <value>Fonts</value>
+  </data>
+  <data name="Text_36829fce26a2" xml:space="preserve">
+    <value>Advanced modding UI</value>
   </data>
   <data name="Text_3697474827b1" xml:space="preserve">
     <value>Increased movement speed gained each time the player chooses movement speed.</value>
@@ -4091,6 +4115,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4cc500db62ed" xml:space="preserve">
     <value>threads</value>
+  </data>
+  <data name="Text_4cc5d6c8b99d" xml:space="preserve">
+    <value>Show mod compatibility inline on Overview</value>
   </data>
   <data name="Text_4ccbd3505c23" xml:space="preserve">
     <value>Copy: the folder in use gets its own copy, {0:0.#} GB.</value>
@@ -5380,6 +5407,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_657233ccc108" xml:space="preserve">
     <value>A server port is in use</value>
   </data>
+  <data name="Text_65753b0ac166" xml:space="preserve">
+    <value>Known Incompatibilities</value>
+  </data>
   <data name="Text_657bbc8a917a" xml:space="preserve">
     <value>Rune Orb</value>
   </data>
@@ -5694,6 +5724,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6bcc57656e43" xml:space="preserve">
     <value>Failed to build LECE client half for {0}.</value>
+  </data>
+  <data name="Text_6be36ca49ee8" xml:space="preserve">
+    <value>Missing</value>
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>Supplies</value>
@@ -6397,6 +6430,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7ac5b6d5456b" xml:space="preserve">
     <value>Show service details</value>
   </data>
+  <data name="Text_7ac67894d8a3" xml:space="preserve">
+    <value>Install all ({0})</value>
+  </data>
   <data name="Text_7ad35008821d" xml:space="preserve">
     <value>Add a folder you already have…</value>
   </data>
@@ -6519,6 +6555,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7cf77adcf36c" xml:space="preserve">
     <value>Starting the dev host …</value>
+  </data>
+  <data name="Text_7d07f7bf6afa" xml:space="preserve">
+    <value>Install mod + required ({0})</value>
   </data>
   <data name="Text_7d0a4fb5a543" xml:space="preserve">
     <value>Linked to {0}</value>
@@ -6696,6 +6735,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8086639ebb70" xml:space="preserve">
     <value>Checking GitHub for the latest LECE release…</value>
+  </data>
+  <data name="Text_808ad119b3b4" xml:space="preserve">
+    <value>Disable conflicting mod(s) after install</value>
   </data>
   <data name="Text_808fc010f815" xml:space="preserve">
     <value>{0}: {1} at backup</value>
@@ -7047,6 +7089,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_883c6a4d10b7" xml:space="preserve">
     <value>Enter a color as #RRGGBB, for example #2584D7.</value>
+  </data>
+  <data name="Text_88545c385be9" xml:space="preserve">
+    <value>Conflicts with enabled mod(s): {0}</value>
   </data>
   <data name="Text_885a693a2ff9" xml:space="preserve">
     <value>LocalExile server checkout (the folder with GameServer.slnx)</value>
@@ -7516,6 +7561,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_9189afb0e678" xml:space="preserve">
     <value>Delete {0} from the saved items?</value>
   </data>
+  <data name="Text_9191e1f1224c" xml:space="preserve">
+    <value>Hide changelog</value>
+  </data>
   <data name="Text_9196973e506e" xml:space="preserve">
     <value>Shipping speed</value>
   </data>
@@ -7545,6 +7593,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_920e9e98bd8c" xml:space="preserve">
     <value>Choose a mode to manage its modules and availability. Each mode keeps its own characters and stash.</value>
+  </data>
+  <data name="Text_92340695899b" xml:space="preserve">
+    <value>Active</value>
   </data>
   <data name="Text_923f66176454" xml:space="preserve">
     <value>Downloading {0} … {1:N0} KB</value>
@@ -7627,6 +7678,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_934fef4b8819" xml:space="preserve">
     <value>Your permanent mercenary has 50% increased effect of non-curse auras from skills and 100% chance to taunt on hit.</value>
+  </data>
+  <data name="Text_9353a6f13073" xml:space="preserve">
+    <value>Filter commands…</value>
   </data>
   <data name="Text_93638ea9e0b0" xml:space="preserve">
     <value>Grayscale</value>
@@ -8025,6 +8079,9 @@ Dependencies: {3}
   <data name="Text_99efec87ba2a" xml:space="preserve">
     <value>Resolve the workspace conflict</value>
   </data>
+  <data name="Text_9a01feecae67" xml:space="preserve">
+    <value>Copy command</value>
+  </data>
   <data name="Text_9a05eeed8b20" xml:space="preserve">
     <value>Give item uses the Waypoint Tools mod, and no running game has it loaded. Play, turn it on in Mods if it is off, enter an area with a character, then give the item again.</value>
   </data>
@@ -8334,6 +8391,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_9fbb51827afb" xml:space="preserve">
     <value>Save module choices for {0}? They apply after a server restart. Existing characters and other leagues are preserved.</value>
+  </data>
+  <data name="Text_9fcdcf08fa0a" xml:space="preserve">
+    <value>Not enabled in this checkout</value>
   </data>
   <data name="Text_9fd728c66c9a" xml:space="preserve">
     <value>Add</value>
@@ -8917,6 +8977,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_aaebb3beb0a2" xml:space="preserve">
     <value>Invalid module path.</value>
   </data>
+  <data name="Text_aafa9f3a8e4d" xml:space="preserve">
+    <value>Install mod only</value>
+  </data>
   <data name="Text_aafc7b0e9b9e" xml:space="preserve">
     <value>Weapons</value>
   </data>
@@ -8985,6 +9048,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_ac064df8bde5" xml:space="preserve">
     <value>Scourge Orb: at the limit</value>
+  </data>
+  <data name="Text_ac0cf9c50aca" xml:space="preserve">
+    <value>Move Required, Optional / Recommended, Known Incompatibilities, and Feature Overlap from the Compatibility tab to the top of Overview.</value>
   </data>
   <data name="Text_ac1488c5ec24" xml:space="preserve">
     <value>Backup &amp; create</value>
@@ -9374,6 +9440,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b370dc0062ea" xml:space="preserve">
     <value>live.ps1: builds and starts the servers, then the game (closes a running one)</value>
+  </data>
+  <data name="Text_b37ddf1f6e0f" xml:space="preserve">
+    <value>Compatibility</value>
   </data>
   <data name="Text_b3919f6581ff" xml:space="preserve">
     <value>Internal markers</value>
@@ -9900,6 +9969,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bd44702b0d22" xml:space="preserve">
     <value>Link: the folder in use runs the game from this client's folder. Nothing is copied, and what changes there changes here.</value>
   </data>
+  <data name="Text_bd6bd8b403b5" xml:space="preserve">
+    <value>Feature Overlap</value>
+  </data>
   <data name="Text_bd6efebc21c0" xml:space="preserve">
     <value>LECE (LocalExile Client Extender)</value>
   </data>
@@ -10217,6 +10289,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c3f80698ef0a" xml:space="preserve">
     <value>StartCapture completed.</value>
+  </data>
+  <data name="Text_c407003fa6a6" xml:space="preserve">
+    <value>Feature overlap with enabled mod(s): {0}</value>
   </data>
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>Official</value>
@@ -10668,6 +10743,9 @@ Client: {2}</value>
   <data name="Text_cd13023ca473" xml:space="preserve">
     <value>Giving {0} …</value>
   </data>
+  <data name="Text_cd19cddcf040" xml:space="preserve">
+    <value>Required by another dependency.</value>
+  </data>
   <data name="Text_cd27f46c485b" xml:space="preserve">
     <value>Customize colors</value>
   </data>
@@ -10733,6 +10811,9 @@ Client: {2}</value>
   </data>
   <data name="Text_ce8500faa0de" xml:space="preserve">
     <value>Worker wages</value>
+  </data>
+  <data name="Text_ce8b8ffd9ea9" xml:space="preserve">
+    <value>Update available: {0} → {1} ({2} newer version(s))</value>
   </data>
   <data name="Text_cebea94648e1" xml:space="preserve">
     <value>Gauntlets and puzzles</value>
@@ -11174,6 +11255,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d7a2fea36f19" xml:space="preserve">
     <value>The setup guide downloads one. It starts with its own characters; yours stay here in Latest.</value>
+  </data>
+  <data name="Text_d7b33cae7f55" xml:space="preserve">
+    <value>Chat commands provided by this mod.</value>
   </data>
   <data name="Text_d7b563a3ba47" xml:space="preserve">
     <value>The saved items could not be written: {0}</value>
@@ -11639,6 +11723,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e034e372a2fe" xml:space="preserve">
     <value>Source mods build into Mods/Binaries. Select the normal mod folder before installing source mods.</value>
   </data>
+  <data name="Text_e04835e71b94" xml:space="preserve">
+    <value>No commands match your filter.</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Client from Steam</value>
   </data>
@@ -11825,6 +11912,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e36bc30435af" xml:space="preserve">
     <value>Volcano</value>
+  </data>
+  <data name="Text_e37a4b0d8c93" xml:space="preserve">
+    <value>Enable pre-install dependency/compatibility prompts, the Compatibility tab, conflict notices, mod commands, and expandable version changelogs.</value>
   </data>
   <data name="Text_e37ad03c2650" xml:space="preserve">
     <value>Sockets {0}</value>
@@ -12176,6 +12266,12 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_ea93d6a262ec" xml:space="preserve">
     <value>Tools</value>
+  </data>
+  <data name="Text_ea97989726bd" xml:space="preserve">
+    <value>Required Mods</value>
+  </data>
+  <data name="Text_ead07c84baac" xml:space="preserve">
+    <value>Changelog</value>
   </data>
   <data name="Text_ead0b90e1990" xml:space="preserve">
     <value>Only a profile made here, never the active one or the last. It goes to the Recycle Bin.</value>
@@ -12750,6 +12846,9 @@ Mods at backup: </value>
   <data name="Text_f596b21dfb42" xml:space="preserve">
     <value>The item crafter needs a source checkout: this LocalExile release has no crafter in its server, and releases do not include the client control bridge that gives the item.</value>
   </data>
+  <data name="Text_f59da61353e3" xml:space="preserve">
+    <value>Install required dependencies first, or choose Install mod + required.</value>
+  </data>
   <data name="Text_f5bbcb40056e" xml:space="preserve">
     <value>Restart {0}</value>
   </data>
@@ -12893,6 +12992,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f938c3286fd7" xml:space="preserve">
     <value>Clean up</value>
+  </data>
+  <data name="Text_f9482daabbc2" xml:space="preserve">
+    <value>Installed (disabled)</value>
   </data>
   <data name="Text_f950109fcbe6" xml:space="preserve">
     <value>Bone</value>
@@ -13196,6 +13298,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fe73b3e30e31" xml:space="preserve">
     <value>Loot and equipment</value>
+  </data>
+  <data name="Text_fea2a167cfec" xml:space="preserve">
+    <value>Optional / Recommended Mods</value>
   </data>
   <data name="Text_fea4f8f76fc1" xml:space="preserve">
     <value>Fortress</value>
