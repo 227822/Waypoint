@@ -108,6 +108,9 @@
   <data name="Text_01d43e181229" xml:space="preserve">
     <value>They are safe where they are, in {0}.</value>
   </data>
+  <data name="Text_01d9f1323b9d" xml:space="preserve">
+    <value>Legacy / unreferenced</value>
+  </data>
   <data name="Text_01deac2c6a06" xml:space="preserve">
     <value>The day's Labyrinth of every tier as a map: its rooms, the shortest way to Izaro, gauntlets, puzzles, Darkshrines, keys and doors.</value>
   </data>
@@ -1024,6 +1027,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>Reload accounts</value>
+  </data>
+  <data name="Text_12b7dd3c2d60" xml:space="preserve">
+    <value>Beastcrafted</value>
   </data>
   <data name="Text_12c24c96deb5" xml:space="preserve">
     <value>Relative currency pool weight for Empty Orbs of Siphoning (higher drops more frequently).</value>
@@ -2091,6 +2097,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_2622a68ee9da" xml:space="preserve">
     <value>up to date with LocalExile</value>
   </data>
+  <data name="Text_2622cea5c7de" xml:space="preserve">
+    <value>Elevated influence</value>
+  </data>
   <data name="Text_262be24adfee" xml:space="preserve">
     <value>Area level</value>
   </data>
@@ -2809,6 +2818,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>The page is served on this loopback port. Set another one to run a second page beside this one.</value>
+  </data>
+  <data name="Text_32faeb3d6401" xml:space="preserve">
+    <value>Veiled</value>
   </data>
   <data name="Text_32fb7334a2c6" xml:space="preserve">
     <value>Personal access token saved</value>
@@ -3896,6 +3908,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_481ebcccf62c" xml:space="preserve">
     <value>No league uses it</value>
+  </data>
+  <data name="Text_4836831594c4" xml:space="preserve">
+    <value>Special modifiers</value>
   </data>
   <data name="Text_484b4c464f7e" xml:space="preserve">
     <value>Gem experience</value>
@@ -6592,6 +6607,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_7de3d6ccd781" xml:space="preserve">
     <value>Scan this code with the Steam mobile app (Steam Guard, then the scan button) and approve the sign-in. The game comes from your own Steam account, which needs Path of Exile in its library.</value>
   </data>
+  <data name="Text_7de5a138fd9b" xml:space="preserve">
+    <value>Synthesis</value>
+  </data>
   <data name="Text_7def4e5a805e" xml:space="preserve">
     <value>Play gets the newest LocalExile at most once a day, after backing up your saves. A copy with your own changes is left alone.</value>
   </data>
@@ -7923,6 +7941,9 @@ Dependencies: {3}
   <data name="Text_970b08a02cb0" xml:space="preserve">
     <value>Reading local branches and GitHub PR metadata…</value>
   </data>
+  <data name="Text_9713e9c0b4b7" xml:space="preserve">
+    <value>Map fragments</value>
+  </data>
   <data name="Text_9715f9a3e1c5" xml:space="preserve">
     <value>Upstream {0}: {1} (checked {2:t}).</value>
   </data>
@@ -9247,6 +9268,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_afbb2e8b37b4" xml:space="preserve">
     <value>git could not run: {0}. Install Git for Windows and start the launcher again.</value>
   </data>
+  <data name="Text_afbdf593317c" xml:space="preserve">
+    <value>Also list legacy or unreferenced modifiers that are not available from normal 3.29 crafting</value>
+  </data>
   <data name="Text_afc05ca34f9e" xml:space="preserve">
     <value>On your fork (origin), not on LocalExile</value>
   </data>
@@ -9839,6 +9863,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bae1e8710ff4" xml:space="preserve">
     <value>Keep the required gameplay bundle enabled. Its modules are not declared independently optional.</value>
+  </data>
+  <data name="Text_baf47053cb83" xml:space="preserve">
+    <value>Legacy / other</value>
   </data>
   <data name="Text_baf5d82057e7" xml:space="preserve">
     <value>Orchid</value>
@@ -12237,6 +12264,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e9d8992f3481" xml:space="preserve">
     <value>disable</value>
   </data>
+  <data name="Text_e9de01d2929a" xml:space="preserve">
+    <value>Recombinator</value>
+  </data>
   <data name="Text_e9e895e3c405" xml:space="preserve">
     <value>Enter a playable area for live controls, or stop Gateway to save enable choices.</value>
   </data>
@@ -12368,6 +12398,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_ec0a7a7da019" xml:space="preserve">
     <value>The client is running: Play closes it and starts it again.</value>
+  </data>
+  <data name="Text_ec12cce44f59" xml:space="preserve">
+    <value>Incursion (Temple)</value>
   </data>
   <data name="Text_ec3a92369875" xml:space="preserve">
     <value>{0} is not empty</value>

@@ -393,6 +393,10 @@ public partial class ItemCrafterWindow : FormWindow
         }
         if (ModKind.SelectedItem is not ModKindChoice kind) return;
         string search = ModSearch.Text.Trim();
+        HashSet<string> matchingSources = search.Length == 0
+            ? []
+            : _catalog.Sources.Where(s => Matches(s.Id, search) || Matches(s.Name, search) || Matches(L.Text(s.Name), search))
+                .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         int level = _item.ItemLevel;
         IEnumerable<(CraftMod Mod, int Pool)> mods = kind.Source.Length > 0
             ? _catalog.Mods.Values.Where(m => m.Sources?.Contains(kind.Source) == true).Select(m => (m, -1))
@@ -400,7 +404,7 @@ public partial class ItemCrafterWindow : FormWindow
             ? _catalog.Mods.Values.Select(m => (m, -1))
             : kind.Pool == BaseEnchants ? _base.Enchants.Select(e => _catalog.Mods.GetValueOrDefault(e.Id)).OfType<CraftMod>().Select(m => (m, -1))
             : _catalog.PoolId(_base, kind.Pool, _item.Mods) is var pool && _catalog.Pools.TryGetValue(pool, out var listed) ? listed.Where(kind.Filter).Select(m => (m, pool)) : [];
-        mods = mods.Where(p => ShowLegacy.IsChecked == true || !p.Mod.Legacy);
+        mods = mods.Where(p => ShowLegacy.IsChecked == true || kind.Source.Length > 0 || !p.Mod.Legacy);
         var rows = new List<ModRow>();
         foreach (var group in mods.GroupBy(p => p.Mod.Group))
         {
@@ -417,7 +421,7 @@ public partial class ItemCrafterWindow : FormWindow
                 string text = lines.Count > 0 ? string.Join("\n", lines) : $"{mod.Id} ({string.Join(", ", mod.Stats.Select(s => s.Id))})";
                 if (search.Length > 0 && !Matches(text, search) && !Matches(mod.Id, search) && !Matches(name, search)
                     && !Matches(mod.Name, search) && !mod.Tags.Any(t => Matches(t, search))
-                    && !(mod.Sources?.Any(s => Matches(s, search)) == true)
+                    && !(mod.Sources?.Any(matchingSources.Contains) == true)
                     && !(_display.HasDescriptions && _catalog.Lines(mod, values).Any(line => Matches(line, search))))
                     continue;
                 int tier = poolId >= 0 ? _catalog.Tier(poolId, mod) : 0;

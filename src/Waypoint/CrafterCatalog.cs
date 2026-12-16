@@ -139,6 +139,7 @@ sealed class CrafterCatalog
         var descriptions = new Dictionary<string, StatDescription>(StringComparer.Ordinal);
         var words = new List<RareWord>();
         var sources = new List<CraftSource>();
+        var seenSources = new HashSet<string>(StringComparer.Ordinal);
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -153,17 +154,22 @@ sealed class CrafterCatalog
                     poolIds[e.GetProperty("id").GetInt32()] = [.. e.GetProperty("mods").EnumerateArray().Select(m => m.GetString()!)];
                     break;
                 case "mod":
+                    IReadOnlyList<string>? modSources = null;
+                    if (e.TryGetProperty("sources", out var sourceArray) && sourceArray.ValueKind == JsonValueKind.Array)
+                        modSources = [.. sourceArray.EnumerateArray().Where(s => s.ValueKind == JsonValueKind.String).Select(s => s.GetString()!)];
                     var mod = new CraftMod(Str(e, "id"), Str(e, "name"), Int(e, "generation"), Int(e, "domain"), Int(e, "level"),
                         [.. e.GetProperty("families").EnumerateArray().Select(f => f.GetInt32())],
                         [.. e.GetProperty("tags").EnumerateArray().Select(t => t.GetString()!)],
                         [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max")))],
-                        e.TryGetProperty("sources", out var sourceArray)
-                            ? [.. sourceArray.EnumerateArray().Select(s => s.GetString()!)] : null,
+                        modSources,
                         e.TryGetProperty("legacy", out var legacy) && legacy.ValueKind == JsonValueKind.True);
                     mods[mod.Id] = mod;
                     break;
                 case "source":
-                    sources.Add(new CraftSource(Str(e, "id"), Str(e, "name")));
+                    string sourceId = Str(e, "id");
+                    if (sourceId.Length == 0 || !seenSources.Add(sourceId)) break;
+                    string sourceName = Str(e, "name");
+                    sources.Add(new CraftSource(sourceId, sourceName.Length > 0 ? sourceName : sourceId));
                     break;
                 case "base":
                     var pools = new Dictionary<string, int>(StringComparer.Ordinal);
