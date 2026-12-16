@@ -228,14 +228,12 @@
                 <StackPanel x:Name="VolatilePanel" Visibility="Collapsed">
                     <TextBlock Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,6"
                                Text="{l:Loc 'Volatile Vaal Orb result: the unique is corrupted and each explicit mod is rolled in its 0.78-1.22 range. The destroyed outcome is not made.'}" />
-                    <Button x:Name="RollVolatileButton" Click="RollVolatile" HorizontalAlignment="Left" Margin="0,0,0,4"
-                            ToolTip="{l:Loc 'Roll the surviving Volatile Vaal Orb result'}" AutomationProperties.Name="{l:Loc 'Roll volatile'}">
-                        <StackPanel Orientation="Horizontal">
-                            <md:PackIcon Kind="DiceMultiple" Margin="0,0,6,0" VerticalAlignment="Center" />
-                            <TextBlock Text="{l:Loc 'Roll volatile'}" />
-                        </StackPanel>
-                    </Button>
                 </StackPanel>
+
+                <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'FOULBORN'}" Margin="0,14,0,0" />
+                <CheckBox x:Name="FoulbornCheck" Content="{l:Loc 'Foulborn unique'}" Checked="FoulbornChanged" Unchecked="FoulbornChanged"
+                          ToolTip="{l:Loc 'Mark the unique Foulborn and choose up to two explicit modifiers to replace'}" />
+                <TextBlock x:Name="FoulbornHint" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
 
                 <DockPanel Margin="0,14,0,0">
                     <StackPanel VerticalAlignment="Center">

@@ -7,7 +7,7 @@ namespace Waypoint;
 /// </summary>
 static class UniqueCrafting
 {
-    public const int MinPercent = 78, MaxPercent = 122;
+    public const int MinPercent = 78, MaxPercent = 122, MaxFoulborn = 2;
 
     public static bool Scales(CraftMod mod, CraftStat stat) => !mod.Unscalable && stat.Scalable;
 

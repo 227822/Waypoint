@@ -298,7 +298,7 @@ public partial class UniqueCrafterWindow : FormWindow
         if (mode == "volatile")
         {
             EnsureCorrupted();
-            _item.Mods = UniqueCrafting.RollVolatile(_unique, _catalog.Mods, Random.Shared);
+            _item.Mods = UniqueCrafting.RollVolatile(_unique, _catalog.Mods, Random.Shared, _item.Mods);
             _mode = "volatile";
         }
         else if (mode == "vaal")
@@ -351,8 +351,7 @@ public partial class UniqueCrafterWindow : FormWindow
         }
     }
 
-    UniqueMod? UniqueModOf(CraftedMod m) =>
-        _unique?.Mods.FirstOrDefault(u => u.Id == m.Id && u.Section == m.Section);
+    UniqueMod? UniqueModOf(CraftedMod m) => _unique is null ? null : UniqueCrafting.ActiveMod(_unique, m);
 
     static (int Min, int Max) NativeRange(UniqueMod? uniqueMod, CraftMod mod, int index)
     {
@@ -363,20 +362,6 @@ public partial class UniqueCrafterWindow : FormWindow
         }
         var stat = mod.Stats[index];
         return (Math.Min(stat.Min, stat.Max), Math.Max(stat.Min, stat.Max));
-    }
-
-    void RollVolatile(object sender, RoutedEventArgs e)
-    {
-        if (_unique is null || _catalog is null) return;
-        if (!_unique.Volatile)
-        {
-            Status(L.Text("A Volatile Vaal Orb cannot be used on this unique."), error: true);
-            return;
-        }
-        if (_mode != "volatile") { SetMode("volatile"); return; }
-        _item.Mods = UniqueCrafting.RollVolatile(_unique, _catalog.Mods, Random.Shared);
-        ShowItem();
-        Status(L.Text("Rolled a Volatile Vaal Orb result."));
     }
 
     // --- Editing ---
@@ -440,7 +425,7 @@ public partial class UniqueCrafterWindow : FormWindow
             }
             else
             {
-                UniqueTitle.Text = _unique.Name;
+                UniqueTitle.Text = _item.Foulborn ? L.Text("Foulborn {0}", _unique.Name) : _unique.Name;
                 UniqueSummary.Text = $"{ClassName(_unique.Class)} · {BaseNameOf(_unique.Base)}";
                 UniqueIcon.Kind = IconOf(_unique.Class);
             }
@@ -450,6 +435,13 @@ public partial class UniqueCrafterWindow : FormWindow
                 chip.IsEnabled = has && (mode != "volatile" || _unique?.Volatile == true);
             }
             VolatilePanel.Visibility = _mode == "volatile" ? Visibility.Visible : Visibility.Collapsed;
+            bool foulbornAvailable = has && _unique is not null && UniqueCrafting.HasFoulborn(_unique);
+            FoulbornCheck.IsEnabled = foulbornAvailable;
+            FoulbornCheck.IsChecked = has && _item.Foulborn;
+            FoulbornHint.Text = !has ? ""
+                : !foulbornAvailable ? L.Text("This unique has no Foulborn version.")
+                : _item.Foulborn ? L.Text("Choose up to two explicit modifiers to replace with Foulborn versions. Give requires at least one replacement.")
+                : L.Text("Mark the unique Foulborn, then choose up to two explicit modifiers to replace.");
             LevelSlider.Value = _item.ItemLevel;
             LevelBox.Text = _item.ItemLevel.ToString();
             QualitySlider.Value = _item.Quality;
@@ -472,10 +464,11 @@ public partial class UniqueCrafterWindow : FormWindow
             return;
         }
         int shown = 0;
-        foreach (var m in _item.Mods)
+        for (int index = 0; index < _item.Mods.Count; index++)
         {
+            var m = _item.Mods[index];
             if (m.Section == "hidden" || _catalog.Mods.GetValueOrDefault(m.Id) is not { } mod) continue;
-            ModRows.Children.Add(ModCard(m, mod));
+            ModRows.Children.Add(ModCard(m, mod, index));
             shown++;
         }
         NoMods.Visibility = shown == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -488,10 +481,37 @@ public partial class UniqueCrafterWindow : FormWindow
         };
     }
 
-    string KindOf(CraftMod mod, CraftedMod m) => m.Section == "enchant" ? L.Text("Enchantment") : mod.Generation == 5
+    string KindOf(CraftMod mod, CraftedMod m) => IsFoulborn(m) ? L.Text("Foulborn")
+        : m.Section == "enchant" ? L.Text("Enchantment") : mod.Generation == 5
         ? L.Text("Corruption") : m.Section == "implicit" ? L.Text("Implicit") : L.Text("Modifier");
 
-    FrameworkElement ModCard(CraftedMod m, CraftMod mod)
+    bool IsFoulborn(CraftedMod m) =>
+        _unique is not null && _item.Foulborn && _unique.Mods.Any(u => u.Section == m.Section && u.Foulborn?.Any(o => o.Id == m.Id) == true);
+
+    void FoulbornChanged(object sender, RoutedEventArgs e)
+    {
+        if (_updating || _unique is null) return;
+        if (FoulbornCheck.IsChecked == true) _item.Foulborn = true;
+        else
+        {
+            RestoreFoulbornOriginals();
+            _item.Foulborn = false;
+        }
+        ShowItem();
+    }
+
+    void RestoreFoulbornOriginals()
+    {
+        if (_unique is null) return;
+        for (int i = 0; i < _unique.Mods.Count && i < _item.Mods.Count; i++)
+        {
+            var original = _unique.Mods[i];
+            if (original.Section == "explicit" && original.Foulborn?.Any(o => o.Id == _item.Mods[i].Id) == true)
+                _item.Mods[i] = new CraftedMod { Id = original.Id, Section = original.Section, Values = [.. original.Values] };
+        }
+    }
+
+    FrameworkElement ModCard(CraftedMod m, CraftMod mod, int slotIndex)
     {
         var card = new Border
         {
@@ -523,6 +543,49 @@ public partial class UniqueCrafterWindow : FormWindow
 
         var sliders = new StackPanel();
         body.Children.Add(sliders);
+        if (_unique is not null && _item.Foulborn && slotIndex < _unique.Mods.Count
+            && _unique.Mods[slotIndex] is { Section: "explicit" } original && original.Foulborn is { Count: > 0 } foulbornOptions)
+        {
+            var labels = new List<string> { L.Text("Original") };
+            foreach (var option in foulbornOptions)
+            {
+                if (_catalog?.Mods.GetValueOrDefault(option.Id) is { } optionMod)
+                {
+                    var lines = _display!.Lines(optionMod, option.Values);
+                    labels.Add(lines.Count > 0 ? string.Join(" ", lines) : option.Id);
+                }
+                else labels.Add(option.Id);
+            }
+            int selected = 0;
+            for (int i = 0; i < foulbornOptions.Count; i++)
+                if (foulbornOptions[i].Id == m.Id) { selected = i + 1; break; }
+            var picker = new ComboBox
+            {
+                ItemsSource = labels,
+                SelectedIndex = selected,
+                Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = L.Text("Replace this modifier with a Foulborn version"),
+                IsEnabled = selected > 0 || UniqueCrafting.FoulbornCount(_unique, _item.Mods) < UniqueCrafting.MaxFoulborn,
+            };
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (_updating || picker.SelectedIndex < 0) return;
+                int chosen = picker.SelectedIndex;
+                if (chosen == 0)
+                {
+                    if (_item.Mods[slotIndex].Id == original.Id) return;
+                    _item.Mods[slotIndex] = new CraftedMod { Id = original.Id, Section = original.Section, Values = [.. original.Values] };
+                }
+                else
+                {
+                    var option = foulbornOptions[chosen - 1];
+                    if (_item.Mods[slotIndex].Id == option.Id) return;
+                    _item.Mods[slotIndex] = new CraftedMod { Id = option.Id, Section = original.Section, Values = [.. option.Values] };
+                }
+                ShowItem();
+            };
+            sliders.Children.Add(picker);
+        }
         var uniqueMod = UniqueModOf(m);
         for (int i = 0; i < mod.Stats.Count; i++)
         {
@@ -629,7 +692,7 @@ public partial class UniqueCrafterWindow : FormWindow
         PreviewCard.BorderBrush = Tint(rarity, 160);
         PreviewHeader.Background = Tint(rarity, 40);
         TextBlock Title(string text) => new() { Text = text, Foreground = rarity, FontSize = 16, FontWeight = FontWeights.SemiBold, TextAlignment = TextAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center };
-        PreviewTitle.Children.Add(Title(_unique.Name));
+        PreviewTitle.Children.Add(Title(_item.Foulborn ? L.Text("Foulborn {0}", _unique.Name) : _unique.Name));
         PreviewTitle.Children.Add(Title(BaseNameOf(_unique.Base)));
 
         void Line(string text, Brush? brush = null, bool center = true, double size = 13) => PreviewBody.Children.Add(new TextBlock
@@ -752,11 +815,12 @@ public partial class UniqueCrafterWindow : FormWindow
             .Select(i =>
             {
                 string baseName = BaseNameOf(i.Base);
-                string name = i.Label.Length > 0 ? i.Label : i.Unique ?? baseName;
+                string uniqueName = i.Unique ?? baseName;
+                string name = i.Label.Length > 0 ? i.Label : i.Foulborn ? L.Text("Foulborn {0}", uniqueName) : uniqueName;
                 string detail = string.Join(" · ", new[]
                 {
-                    i.Unique ?? baseName, baseName, L.Text("{0} modifiers", i.Mods.Count), i.Saved.ToLocalTime().ToString("g", L.Current.Culture),
-                });
+                    i.Foulborn ? L.Text("Foulborn") : "", uniqueName, baseName, L.Text("{0} modifiers", i.Mods.Count), i.Saved.ToLocalTime().ToString("g", L.Current.Culture),
+                }.Where(s => s.Length > 0));
                 return new UniqueSavedRow(i, IconOf(_catalog?.Bases.FirstOrDefault(b => b.Id == i.Base)?.Class ?? ""), name, detail, GameColour("unique"));
             })
             .Where(r => search.Length == 0 || r.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || r.Detail.Contains(search, StringComparison.OrdinalIgnoreCase))
@@ -884,6 +948,11 @@ public partial class UniqueCrafterWindow : FormWindow
     void CopyCommand(object sender, RoutedEventArgs e)
     {
         if (_unique is null) return;
+        if (_item.Foulborn && UniqueCrafting.FoulbornCount(_unique, _item.Mods) == 0)
+        {
+            Status(L.Text("Choose at least one Foulborn replacement first."), error: true);
+            return;
+        }
         try
         {
             string command = Command();
@@ -906,6 +975,11 @@ public partial class UniqueCrafterWindow : FormWindow
         if (_mode == "vaal" && _corruptionId is null)
         {
             Status(L.Text("Choose a corruption implicit from the Corruption implicits page, or switch to None or Volatile Vaal Orb."), error: true);
+            return;
+        }
+        if (_item.Foulborn && UniqueCrafting.FoulbornCount(_unique, _item.Mods) == 0)
+        {
+            Status(L.Text("Choose at least one Foulborn replacement first."), error: true);
             return;
         }
         GiveButton.IsEnabled = false;
