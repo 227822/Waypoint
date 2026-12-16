@@ -154,18 +154,25 @@ public static class NativeModsSdkCompatibility
         !LeceBridgeInvoker.IsLinkedClient(root)
         && LeceBridgeInvoker.HasCacheBridge(WaypointExtenderManager.GetManagedHostDir(root));
 
-    public static SdkCompatibilityReport EvaluateInstalled(string root, string? version, IReadOnlyList<ModSdkRequirement> requirements)
-    {
-        var report = Evaluate(version, requirements);
-        if (!requirements.Any(r => r.NeedsCacheBridge) || HasInstalledBridge(root)) return report;
-        if (report.Status == SdkCompatibilityStatus.InvalidRange)
-            return report with { MissingCacheBridge = true };
+    public static SdkCompatibilityReport EvaluateInstalled(string root, string? version, IReadOnlyList<ModSdkRequirement> requirements) =>
+        EvaluateInstalled(root, version, requirements, out _);
 
-        return report with
+    internal static SdkCompatibilityReport EvaluateInstalled(
+        string root,
+        string? version,
+        IReadOnlyList<ModSdkRequirement> requirements,
+        out SdkCompatibilityReport plainReport)
+    {
+        plainReport = Evaluate(version, requirements);
+        if (!requirements.Any(r => r.NeedsCacheBridge) || HasInstalledBridge(root)) return plainReport;
+        if (plainReport.Status == SdkCompatibilityStatus.InvalidRange)
+            return plainReport with { MissingCacheBridge = true };
+
+        return plainReport with
         {
             Status = SdkCompatibilityStatus.UpdateRequired,
             MissingCacheBridge = true,
-            UnsatisfiedRequirements = report.UnsatisfiedRequirements.Union(requirements.Where(r => r.NeedsCacheBridge)).ToArray(),
+            UnsatisfiedRequirements = plainReport.UnsatisfiedRequirements.Union(requirements.Where(r => r.NeedsCacheBridge)).ToArray(),
         };
     }
 
@@ -240,7 +247,10 @@ public static class NativeModsSdkCompatibility
         if (requirements.Count == 0)
             return new SdkEnsureResult(SdkEnsureOutcome.AlreadySatisfied, rawInstalled, rawInstalled, null);
 
-        var report = EvaluateInstalled(root, rawInstalled, requirements);
+        var report = EvaluateInstalled(root, rawInstalled, requirements, out var plainReport);
+        bool incomingNeedsBridge = incomingMod is { NeedsCacheBridge: true };
+        bool bridgeOnlyGap = plainReport.IsSatisfied && report.MissingCacheBridge;
+        bool requireStagedBridge = incomingNeedsBridge || bridgeOnlyGap;
         SdkEnsureResult MissingBridge() => new(SdkEnsureOutcome.NoCompatibleRelease, rawInstalled, rawInstalled,
             L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
             ConflictingOrUnsatisfied: requirements.Where(r => r.NeedsCacheBridge).ToArray());
@@ -248,7 +258,7 @@ public static class NativeModsSdkCompatibility
         // Preserve developer local builds (staged without version.txt) instead of clobbering them with a GitHub release.
         if (installedOnDisk && string.Equals(rawInstalled, "local", StringComparison.OrdinalIgnoreCase))
         {
-            if (report.MissingCacheBridge) return MissingBridge();
+            if (report.MissingCacheBridge && (incomingMod is null || incomingNeedsBridge)) return MissingBridge();
             log?.Invoke("[nativemods] installed LECE version is 'local'; skipping automatic SDK version update.");
             return new SdkEnsureResult(SdkEnsureOutcome.AlreadySatisfied, rawInstalled, rawInstalled, null);
         }
@@ -264,7 +274,7 @@ public static class NativeModsSdkCompatibility
                 ConflictingOrUnsatisfied: report.InvalidRequirements);
         }
 
-        if (report.IsSatisfied)
+        if (report.IsSatisfied || (plainReport.IsSatisfied && incomingMod is { NeedsCacheBridge: false }))
             return new SdkEnsureResult(SdkEnsureOutcome.AlreadySatisfied, rawInstalled, rawInstalled, null);
 
         // Guard hardware/layout constraints before hitting the network.
@@ -332,9 +342,10 @@ public static class NativeModsSdkCompatibility
                 ConflictingOrUnsatisfied: report.AllRequirements.Count > 1 ? report.AllRequirements : report.UnsatisfiedRequirements);
         }
 
-        // Do not download the same legacy build on every launch.
-        if (report.MissingCacheBridge && report.InstalledVersion is { } previous
-            && SemVer.Parse(candidate.Version).CompareTo(previous) == 0)
+        // Do not re-download the installed build or a release already proven to lack the bridge.
+        if (requireStagedBridge && (
+            (report.InstalledVersion is { } previous && SemVer.Parse(candidate.Version).CompareTo(previous) == 0)
+            || IsKnownNoBridgeRelease(root, candidate)))
             return MissingBridge();
 
         // Never silently downgrade an installed LECE release when a mod's upper bound is older than what is installed.
@@ -342,6 +353,8 @@ public static class NativeModsSdkCompatibility
             SemVer.TryParse(candidate.Version, out var candidateVer) &&
             candidateVer < currentVer)
         {
+            if (bridgeOnlyGap)
+                return MissingBridge();
             string message = L.Text("Installed LECE {0} is newer than what {1} supports; automatic downgrade is not performed.", currentVer.ToString(), unsatisfiedSummary);
             log?.Invoke($"[nativemods] {message}");
             return new SdkEnsureResult(
@@ -384,8 +397,12 @@ public static class NativeModsSdkCompatibility
 
         try
         {
-            if (requirements.Any(r => r.NeedsCacheBridge) && !LeceBridgeInvoker.HasCacheBridge(staged.ManagedHostDir))
+            if (requireStagedBridge && !LeceBridgeInvoker.HasCacheBridge(staged.ManagedHostDir))
+            {
+                if (installedOnDisk)
+                    RecordNoBridgeRelease(root, candidate);
                 return MissingBridge();
+            }
 
             progress?.Invoke(L.Text("Installing LECE {0}…", staged.Version));
             var installed = await NativeModsExtender.InstallAsync(root, staged, mode, optedIn, isReleaseInstall, patcher, stop);
@@ -428,6 +445,29 @@ public static class NativeModsSdkCompatibility
         {
             NativeModsReleases.Discard(staged);
         }
+    }
+
+    private const string NoBridgeReleaseFileName = ".no-bridge-release";
+
+    private static string ReleaseFingerprint(NativeModsReleaseInfo release) =>
+        $"{release.Tag}\n{release.Version}\n{release.ZipUrl ?? ""}\n{release.Sha256 ?? ""}";
+
+    private static bool IsKnownNoBridgeRelease(string root, NativeModsReleaseInfo release)
+    {
+        string path = Path.Combine(WaypointExtenderManager.GetManagedHostDir(root), NoBridgeReleaseFileName);
+        if (!File.Exists(path) || !DualModPackageValidator.IsPhysicalPath(path)) return false;
+        try { return string.Equals(File.ReadAllText(path), ReleaseFingerprint(release), StringComparison.Ordinal); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    private static void RecordNoBridgeRelease(string root, NativeModsReleaseInfo release)
+    {
+        string hostDir = WaypointExtenderManager.GetManagedHostDir(root);
+        string path = Path.Combine(hostDir, NoBridgeReleaseFileName);
+        if (!Directory.Exists(hostDir) || !DualModPackageValidator.IsPhysicalPath(hostDir)) return;
+        if (File.Exists(path) && !DualModPackageValidator.IsPhysicalPath(path)) return;
+        try { File.WriteAllText(path, ReleaseFingerprint(release)); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     public static string FormatRequirements(IEnumerable<ModSdkRequirement> requirements) =>
