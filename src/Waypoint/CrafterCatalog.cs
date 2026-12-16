@@ -45,9 +45,13 @@ sealed record StatDescription(IReadOnlyList<string> Stats, IReadOnlyList<Descrip
 
 sealed record RareWord(int List, uint Key, string Text);
 
-/// <summary>A unique modifier from a catalog "unique" line: its list, a representative roll and the unique's own range
-/// per stat.</summary>
-sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges);
+/// <summary>One Foulborn replacement for a unique explicit mod.</summary>
+sealed record UniqueFoulbornMod(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges);
+
+/// <summary>A unique modifier from a catalog "unique" line: its list, a representative roll, the unique's own range
+/// per stat, and any Foulborn counterparts for an explicit mod.</summary>
+sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
+    IReadOnlyList<UniqueFoulbornMod>? Foulborn = null);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
@@ -189,13 +193,19 @@ sealed class CrafterCatalog
                         Int(e, "fractured"), Bool(e, "volatile", false),
                         [.. e.GetProperty("mods").EnumerateArray().Select(m => new UniqueMod(Str(m, "id"), Str(m, "section"),
                             m.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
-                            m.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []))]));
+                            m.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
+                            m.TryGetProperty("foulborn", out var foulborn) && foulborn.ValueKind == JsonValueKind.Array
+                                ? [.. foulborn.EnumerateArray().Select(ParseFoulbornMod)] : null))]));
                     break;
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
         return new(classes, bases, mods, resolved, descriptions, words, uniques);
     }
+
+    static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
+        e.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+        e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],

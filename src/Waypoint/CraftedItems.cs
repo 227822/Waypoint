@@ -22,6 +22,8 @@ sealed class CraftedItem
     public string? Unique { get; set; }
     /// <summary>The Unique crafter's corruption mode (none, vaal or volatile); saved with the item.</summary>
     public string? UniqueMode { get; set; }
+    /// <summary>Whether a unique is marked Foulborn.</summary>
+    public bool Foulborn { get; set; }
     public string Rarity { get; set; } = "rare";
     public int ItemLevel { get; set; } = 84;
     public int Quality { get; set; }
@@ -43,6 +45,7 @@ sealed class CraftedItem
     {
         @base = Base,
         unique = string.IsNullOrEmpty(Unique) ? null : Unique,
+        foulborn = Foulborn ? (bool?)true : null,
         rarity = Rarity,
         itemLevel = ItemLevel,
         quality = Quality > 0 ? Quality : (int?)null,

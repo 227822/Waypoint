@@ -281,6 +281,22 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_unique_catalog_line_keeps_its_Foulborn_replacement_options()
+    {
+        const string lines = """
+            {"type":"unique","name":"Test Unique","base":"Metadata/Items/Amulets/Amulet1","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Original","section":"explicit","values":[15],"ranges":[[10,20]],"foulborn":[{"id":"Foulborn","values":[40],"ranges":[[30,40]]}]}]}
+            {"type":"unique","name":"Old Unique","base":"Metadata/Items/Amulets/Amulet1","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Original","section":"explicit","values":[15],"ranges":[[10,20]]}]}
+            """;
+
+        var catalog = CrafterCatalog.Parse(lines);
+        var replacement = Assert.Single(Assert.Single(catalog.Uniques[0].Mods).Foulborn!);
+        Assert.Equal("Foulborn", replacement.Id);
+        Assert.Equal([40], replacement.Values);
+        Assert.Equal([(30, 40)], replacement.Ranges);
+        Assert.Empty(Assert.Single(catalog.Uniques[1].Mods).Foulborn ?? []);
+    }
+
+    [Fact]
     public void A_line_break_in_a_description_makes_two_lines()
     {
         var description = new StatDescription(["charges"], [new DescriptionVariant(["#"], @"Used {0} times\nDoes not Queue", [])]);
