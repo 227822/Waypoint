@@ -299,6 +299,25 @@ public sealed class LeceBridgeTests : IDisposable
         Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
     }
 
+    private static void CreateDirectoryLink(string link, string target)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("cmd.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+            };
+            foreach (string arg in new[] { "/c", "mklink", "/J", link, target }) start.ArgumentList.Add(arg);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            process.StandardOutput.ReadToEnd();
+            process.WaitForExit();
+            Assert.Equal(0, process.ExitCode);
+        }
+        else Directory.CreateSymbolicLink(link, target);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -308,15 +327,7 @@ public sealed class LeceBridgeTests : IDisposable
         string target = Directory.CreateDirectory(WaypointExtenderManager.GetClientDir(other)).FullName;
         if (installed) LeceCacheBridge.Install(other);
         string link = WaypointExtenderManager.GetClientDir(_root);
-        if (OperatingSystem.IsWindows())
-        {
-            var start = new System.Diagnostics.ProcessStartInfo("cmd.exe") { UseShellExecute = false, CreateNoWindow = true };
-            foreach (string arg in new[] { "/c", "mklink", "/J", link, target }) start.ArgumentList.Add(arg);
-            using var process = System.Diagnostics.Process.Start(start)!;
-            process.WaitForExit();
-            Assert.Equal(0, process.ExitCode);
-        }
-        else Directory.CreateSymbolicLink(link, target);
+        CreateDirectoryLink(link, target);
 
         string package = Package(_root);
         Assert.Equal(LeceBridgeAvailability.LinkedClient, new LeceBridgeInvoker(_root, []).CheckCache().Availability);
@@ -421,5 +432,112 @@ public sealed class LeceBridgeTests : IDisposable
         Assert.False(Directory.Exists(Cache));
     }
 
-    public void Dispose() => Directory.Delete(_root, recursive: true);
+    [Fact]
+    public void Bridge_shares_framework_assemblies_and_rejects_null_response_elements()
+    {
+        string dll = LeceCacheBridge.Install(_root);
+        string host = Path.GetDirectoryName(dll)!;
+        foreach (string frameworkDll in new[] { "netstandard.dll", "mscorlib.dll", "Microsoft.Win32.Primitives.dll", "Microsoft.CSharp.dll", "WindowsBase.dll" })
+            File.WriteAllText(Path.Combine(host, frameworkDll), "not a valid PE");
+
+        var bridge = new LeceBridgeInvoker(_root, ["example"]);
+        Assert.True(bridge.ValidatePackage(Package(_root)).Ok);
+
+        File.WriteAllText(Path.Combine(_root, "check-cache.response"), """{"ok":true,"warnings":[null]}""");
+        var bad = bridge.CheckCache();
+        Assert.False(bad.Ok);
+        Assert.Equal(LeceBridgeAvailability.LoadFailed, bad.Availability);
+    }
+
+    [Fact]
+    public void Dangling_client_mods_link_is_blocked_as_linked_client()
+    {
+        Directory.CreateDirectory(WaypointExtenderManager.GetClientDir(_root));
+        string target = Directory.CreateDirectory(Path.Combine(_root, "removed-target")).FullName;
+        string modsLink = WaypointModInstaller.GetClientModsRoot(_root);
+        CreateDirectoryLink(modsLink, target);
+        Directory.Delete(target);
+
+        Assert.True(LeceBridgeInvoker.IsLinkedClient(_root));
+        Assert.Equal(LeceBridgeAvailability.LinkedClient, new LeceBridgeInvoker(_root, []).CheckCache().Availability);
+        var audit = NativeModsClientStore.AuditPackage(Package(_root), _root);
+        Assert.Equal("LECE004", Assert.Single(audit.Validation.Errors).Code);
+    }
+
+    [Fact]
+    public void ActionAliases_only_mod_rebuilds_and_cleans_merged_cache()
+    {
+        LeceCacheBridge.Install(_root);
+        string pkg = Path.Combine(_root, "pkg-actions");
+        Directory.CreateDirectory(pkg);
+        File.WriteAllText(Path.Combine(pkg, "mod.json"), """
+            {"id":"actions","version":"1.0.0","compatibleClientVersions":["1.0.0"],
+             "nativeClient":{"actionAliases":[{"newActionId":"custom_dash","baseActionId":"dash","mode":"Both"}]}}
+            """);
+
+        var installer = new WaypointModInstaller();
+        var installed = installer.Install(pkg, _root);
+        Assert.True(installed.Succeeded, installed.ToHumanReadableSummary());
+        Assert.Equal("digest", installed.MergedCacheDigest);
+        Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+        Assert.Single(Ledger.Mods.Single().Manifest.NativeClient!.ActionAliases);
+
+        ModCatalog.WriteChoice(Binaries, "actions", false);
+        Assert.True(NativeModsClientStore.OnModEnabledChanged(_root, "actions", false)!.Removed);
+        Assert.False(Directory.Exists(Cache));
+
+        ModCatalog.WriteChoice(Binaries, "actions", true);
+        var rebuilt = NativeModsClientStore.OnModEnabledChanged(_root, "actions", true)!;
+        Assert.True(rebuilt.Rebuilt);
+        Assert.Equal(["actions"], rebuilt.IncludedMods);
+        Assert.True(installer.Uninstall("actions", _root).Succeeded);
+        Assert.False(Directory.Exists(Cache));
+    }
+
+    [Fact]
+    public void Standalone_non_merged_client_mod_is_validated_for_conflicts_without_requiring_cache()
+    {
+        LeceCacheBridge.Install(_root);
+        string mods = WaypointModInstaller.GetClientModsRoot(_root);
+        string standaloneDir = Directory.CreateDirectory(Path.Combine(mods, "standalone-ui")).FullName;
+        File.WriteAllText(Path.Combine(standaloneDir, "mod.json"), """
+            {"id":"standalone-ui","enabled":true,"nativeClient":{"overlays":["Metadata/UI/Mods/standalone-ui/Panel.ui"]}}
+            """);
+
+        Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+        Assert.False(File.Exists(Requests));
+
+        var audit = NativeModsClientStore.AuditPackage(Package(_root), _root);
+        Assert.True(audit.Succeeded);
+        using var doc = JsonDocument.Parse(File.ReadLines(Requests).Single());
+        Assert.Equal("validate-package", doc.RootElement.GetProperty("action").GetString());
+        Assert.Equal(["standalone-ui"], doc.RootElement.GetProperty("enabledModIds").Deserialize<string[]>()!);
+    }
+
+    [Fact]
+    public void AuditPackage_can_defer_bridge_validation_while_still_enforcing_local_checks()
+    {
+        LeceCacheBridge.Install(_root);
+        File.WriteAllText(Path.Combine(_root, "validate-package.response"), """{"ok":false,"error":"Requires newer LECE"}""");
+
+        string valid = Package(_root);
+        var localOnly = NativeModsClientStore.AuditPackage(valid, _root, includeLeceBridge: false);
+        Assert.True(localOnly.Succeeded);
+        Assert.False(File.Exists(Requests));
+
+        var withBridge = NativeModsClientStore.AuditPackage(valid, _root, includeLeceBridge: true);
+        Assert.False(withBridge.Succeeded);
+        Assert.Equal("LECE002", Assert.Single(withBridge.Validation.Errors).Code);
+
+        string invalid = Package(_root, "bad");
+        File.WriteAllText(Path.Combine(invalid, "mod.json"), """{"id":"bad","nativeClient":{"datPatches":["../escape.datpatch.json"]}}""");
+        var localRejected = NativeModsClientStore.AuditPackage(invalid, _root, includeLeceBridge: false);
+        Assert.False(localRejected.Succeeded);
+        Assert.Contains(localRejected.Validation.Errors, e => e.Code == "NC022");
+    }
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_root)) ClientLocator.DeleteTree(_root);
+    }
 }

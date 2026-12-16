@@ -45,6 +45,9 @@ public sealed record InstallOptions
     /// <summary>Ask the installed LECE to refresh the cache after deploying client changes.</summary>
     public bool RebuildMergedCache { get; init; } = true;
 
+    /// <summary>When false, audit runs only local launcher checks without invoking the installed LECE bridge.</summary>
+    public bool IncludeLeceBridge { get; init; } = true;
+
     /// <summary>Optional package validation limit/strictness overrides (defaults to Waypoint's 64 MB / 512-file safe defaults).</summary>
     public PackageValidationOptions? ValidationOptions { get; init; }
 
@@ -297,7 +300,7 @@ public sealed class WaypointModInstaller
             conflicts.AddRange(DualModPackageValidator.DetectConflicts(manifests));
 
             // Check package safety before LECE reads the files. Install normalizes ENC001 during deployment.
-            if (!validation.Errors.Any(d => d.Code != "ENC001"))
+            if (options.IncludeLeceBridge && !validation.Errors.Any(d => d.Code != "ENC001"))
             {
                 var active = NativeModsClientStore.ActiveClientMods(root, ledger, options.ModFolder);
                 var bridge = new LeceBridgeInvoker(root, active.EnabledModIds, options.StockClientDirectory);

@@ -23,9 +23,21 @@ public static class LeceCacheBridge
         var request = doc.RootElement;
         string root = request.GetProperty("rootDirectory").GetString()!;
         string action = request.GetProperty("action").GetString()!;
-        string cache = Path.Combine(request.GetProperty("modsDirectory").GetString()!, ".merged-cache");
+        string modsDir = request.GetProperty("modsDirectory").GetString()!;
+        string cache = Path.Combine(modsDir, ".merged-cache");
         string map = Path.Combine(cache, "content-row-map.json");
         string ids = request.GetProperty("enabledModIds").GetRawText();
+        string Stamp()
+        {
+            var sb = new System.Text.StringBuilder(ids);
+            foreach (var item in request.GetProperty("enabledModIds").EnumerateArray())
+            {
+                string id = item.GetString()!;
+                string manifest = Path.Combine(modsDir, id, "mod.json");
+                if (File.Exists(manifest)) sb.Append('\n').Append(id).Append('=').Append(File.ReadAllText(manifest));
+            }
+            return sb.ToString();
+        }
         File.AppendAllText(Path.Combine(root, "requests.jsonl"), requestJson + "\n");
         context.Unloading += _ =>
         {
@@ -45,11 +57,11 @@ public static class LeceCacheBridge
             case "validate-package":
                 return """{"ok":true}""";
             case "check-cache":
-                bool current = File.Exists(map) && File.ReadAllText(map) == ids;
+                bool current = File.Exists(map) && File.ReadAllText(map) == Stamp();
                 return JsonSerializer.Serialize(new { ok = true, isCurrent = current, hasMergedContent = true });
             case "rebuild-cache":
                 Directory.CreateDirectory(cache);
-                File.WriteAllText(map, ids);
+                File.WriteAllText(map, Stamp());
                 return $$"""{"ok":true,"rebuilt":true,"contentRowMapDigest":"digest","includedMods":{{ids}},"mergedTables":["Example"]}""";
             case "clean-cache":
                 if (Directory.Exists(cache)) Directory.Delete(cache, true);

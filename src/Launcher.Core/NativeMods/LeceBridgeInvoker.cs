@@ -126,7 +126,13 @@ internal sealed class LeceBridgeInvoker
             string json = JsonSerializer.Serialize(request, Json);
             string? result = (string?)method.Invoke(null, [json]);
             var response = JsonSerializer.Deserialize<BridgeResponse>(result ?? "", Json);
-            if (response is null || response.Diagnostics.Any(d => d is null) || response.Conflicts.Any(c => c is null))
+            if (response is null
+                || response.IncludedMods.Any(m => m is null)
+                || response.MergedTables.Any(t => t is null)
+                || response.GeneratedOverlays.Any(o => o is null)
+                || response.Warnings.Any(w => w is null)
+                || response.Diagnostics.Any(d => d is null)
+                || response.Conflicts.Any(c => c is null))
                 throw new JsonException("Invalid LECE response.");
             return response;
         }
@@ -162,15 +168,27 @@ internal sealed class LeceBridgeInvoker
                 ? LoadUnmanagedDllFromPath(file)
                 : IntPtr.Zero;
 
+        private static bool IsSharedRuntimeAssembly(string name) =>
+            name is "System" or "mscorlib" or "netstandard" or "WindowsBase"
+                or "Microsoft.CSharp" or "Microsoft.VisualBasic" or "Microsoft.VisualBasic.Core"
+            || name.StartsWith("System.", StringComparison.Ordinal)
+            || name.StartsWith("Microsoft.Win32.", StringComparison.Ordinal);
+
         protected override Assembly? Load(AssemblyName name)
         {
             // Self-contained host bundles include their own framework. Share the launcher's runtime.
-            if (name.Name is not { } simple || simple == "System" || simple.StartsWith("System.", StringComparison.Ordinal))
+            if (name.Name is not { } simple
+                || IsSharedRuntimeAssembly(simple)
+                || simple is "." or ".."
+                || simple.IndexOfAny(['/', '\\', ':']) >= 0)
                 return null;
 
             // Some distributions include only the host's deps.json, not the bridge's.
-            string file = resolver.ResolveAssemblyToPath(name) ?? Path.Combine(_directory, simple + ".dll");
-            return File.Exists(file) ? ReadAssembly(file) : null;
+            if (resolver.ResolveAssemblyToPath(name) is { } resolved)
+                return File.Exists(resolved) ? ReadAssembly(resolved) : null;
+
+            string sibling = Path.Combine(_directory, simple + ".dll");
+            return File.Exists(sibling) && DualModPackageValidator.IsPhysicalPath(sibling) ? ReadAssembly(sibling) : null;
         }
     }
 }

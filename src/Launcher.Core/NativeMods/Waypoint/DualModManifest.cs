@@ -103,6 +103,13 @@ public sealed record NativeClientManifest
     public IReadOnlyList<string> DatPatches { get; init; } = [];
 
     /// <summary>
+    /// Native action aliases registered by the client host and compiled into <c>ActionTypes.datc64</c>
+    /// in <c>Client/Mods/.merged-cache/</c> by LECE.
+    /// </summary>
+    [JsonPropertyName("actionAliases")]
+    public IReadOnlyList<JsonElement> ActionAliases { get; init; } = [];
+
+    /// <summary>
     /// Declarative UI sprite sheet definitions merged into <c>Client/Mods/.merged-cache/art/uiimages1.txt</c>
     /// (strict No-BOM UTF-16LE CRLF) with cross-mod duplicate-name conflict detection.
     /// </summary>

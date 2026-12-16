@@ -1667,13 +1667,16 @@ sealed class ModBrowser(Shared shared) : IDisposable
             throw new InvalidOperationException(linkedError);
         }
 
-        // The staged install repeats validation against the current runtime and ledger after any LECE update.
+        // Check local package safety first; if LECE needs install or update, defer bridge validation until LECE is ready
+        // so an older LECE never blocks its own auto-update and confirmation sees the updated runtime's audit.
         string? modFolder = shared.Workspace.Latest?.ModEnvironment?.Folder;
-        var audit = await Task.Run(() => NativeModsClientStore.AuditPackage(staged.Folder, root, modFolder: modFolder));
-        foreach (var warning in audit.Validation.Warnings)
-            shared.Logs.Write($"[nativemods] {warning.Code} {warning.Message}", Severity.Warning);
-        bool hasBlockingErrors = audit.Validation.Errors.Any();
-        if (hasBlockingErrors || audit.Conflicts.Count > 0)
+        var stagedNative = NativeModsClientStore.ReadNativeClientSummary(staged.Folder);
+        bool requiresLece = stagedNative?.Required == true;
+        bool needsLeceSetup = stagedNative is not null && NeedsLeceSetupOrUpdate(stagedNative);
+
+        var audit = await Task.Run(() =>
+            NativeModsClientStore.AuditPackage(staged.Folder, root, modFolder: modFolder, includeLeceBridge: !needsLeceSetup));
+        if (audit.Validation.Errors.Any() || audit.Conflicts.Count > 0)
         {
             End(job);
             throw new InvalidDataException(audit.Validation.Errors.FirstOrDefault(e => e.Code == "LECE004")?.Message
@@ -1681,9 +1684,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
         }
 
         // Mods that require LECE (or dual-side mods requiring a newer LECE SDK while LECE is enabled) need LECE ready & up to date.
-        var stagedNative = NativeModsClientStore.ReadNativeClientSummary(staged.Folder);
-        bool requiresLece = stagedNative?.Required == true;
-        if (stagedNative is not null && NeedsLeceSetupOrUpdate(stagedNative))
+        if (needsLeceSetup && stagedNative is not null)
         {
             var sdkReq = new ModSdkRequirement(staged.Id, audit.ModName, stagedNative.SdkVersionRange, requiresLece);
             if (ensureExtender is not null)
@@ -1693,6 +1694,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 {
                     End(job);
                     return new BridgeResult(false, L.Text("Operation cancelled."), null, Cancelled: true);
+                }
+                audit = await Task.Run(() =>
+                    NativeModsClientStore.AuditPackage(staged.Folder, root, modFolder: modFolder, includeLeceBridge: true));
+                if (audit.Validation.Errors.Any() || audit.Conflicts.Count > 0)
+                {
+                    End(job);
+                    throw new InvalidDataException(audit.Validation.Errors.FirstOrDefault(e => e.Code == "LECE004")?.Message
+                        ?? audit.ToHumanReadableSummary());
                 }
             }
             else
@@ -1704,6 +1713,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
                     audit.ModName, stagedNative.SdkVersionRange, WaypointExtenderManager.ReadState(root)?.ExtenderVersion));
             }
         }
+        foreach (var warning in audit.Validation.Warnings)
+            shared.Logs.Write($"[nativemods] {warning.Code} {warning.Message}", Severity.Warning);
 
         bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
         if (needsConfirmation && confirmAudit is not null && !confirmAudit(audit))
