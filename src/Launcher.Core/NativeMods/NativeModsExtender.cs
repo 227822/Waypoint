@@ -436,7 +436,11 @@ public static class NativeModsExtender
         IPePatcherBridge? patcher = null,
         CancellationToken stop = default)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link)
+        bool linked = ClientVersions.Layout(root) == ClientLayout.Link
+            || !DualModPackageValidator.IsPhysicalPath(WaypointExtenderManager.GetClientDir(root))
+            || !DualModPackageValidator.IsPhysicalPath(WaypointExtenderManager.GetManagedHostDir(root))
+            || (removeClientMods && LeceBridgeInvoker.IsLinkedClient(root));
+        if (linked)
         {
             var health = await GetHealthAsync(root, optedIn: false, isReleaseInstall, null, patcher, stop);
             return new(false, L.Text("Cannot modify LECE in a linked Client folder."), health);

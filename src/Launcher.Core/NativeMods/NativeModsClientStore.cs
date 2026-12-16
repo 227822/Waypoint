@@ -438,16 +438,19 @@ public static class NativeModsClientStore
 
     internal static void CleanMergedCache(string root, LeceBridgeInvoker bridge)
     {
+        if (LeceBridgeInvoker.IsLinkedClient(root)) return;
         if (!Directory.Exists(WaypointModInstaller.GetClientModsRoot(root))) return;
         string path = WaypointModInstaller.GetMergedCacheDirectory(root);
         if (Directory.Exists(path))
         {
             // Local deletion is the fallback when the installed runtime cannot clean its own cache.
-            bridge.CleanCache();
+            if (bridge.CleanCache().Availability == LeceBridgeAvailability.LinkedClient) return;
             if (Directory.Exists(path))
             {
-                if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) Directory.Delete(path);
-                else ClientLocator.DeleteTree(path);
+                if (new DirectoryInfo(path).LinkTarget is not null || (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+                    Directory.Delete(path);
+                else
+                    ClientLocator.DeleteTree(path);
             }
         }
         File.Delete(EnvironmentStampPath(root));

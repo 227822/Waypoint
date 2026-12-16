@@ -465,6 +465,36 @@ public sealed class LeceBridgeTests : IDisposable
     }
 
     [Fact]
+    public async Task Live_client_mods_link_blocks_uninstall_and_cache_cleanup_without_touching_target()
+    {
+        Directory.CreateDirectory(WaypointExtenderManager.GetClientDir(_root));
+        string targetMods = Directory.CreateDirectory(Path.Combine(_root, "shared-mods")).FullName;
+        string sentinelMod = Directory.CreateDirectory(Path.Combine(targetMods, "keep-me")).FullName;
+        File.WriteAllText(Path.Combine(sentinelMod, "mod.json"), """{"id":"keep-me","version":"1.0.0"}""");
+        string sentinelCache = Directory.CreateDirectory(Path.Combine(targetMods, ".merged-cache")).FullName;
+        File.WriteAllText(Path.Combine(sentinelCache, "content-row-map.json"), "keep");
+        File.WriteAllText(Path.Combine(targetMods, ".merged-cache.env"), "env");
+        File.WriteAllText(Path.Combine(targetMods, ".merged-cache.inputs"), "inputs");
+        File.WriteAllText(Path.Combine(targetMods, WaypointModInstaller.LedgerFileName), """{"schemaVersion":1,"mods":[]}""");
+        File.WriteAllText(Path.Combine(targetMods, NativeModsClientStore.ClientModStateFileName), "{}");
+
+        CreateDirectoryLink(WaypointModInstaller.GetClientModsRoot(_root), targetMods);
+
+        NativeModsClientStore.CleanMergedCache(_root, new LeceBridgeInvoker(_root, []));
+        var removed = await NativeModsExtender.UninstallAsync(_root, removeClientMods: true, isReleaseInstall: false,
+            patcher: new ClientPatcherBridge(allowSynthetic: true));
+
+        Assert.False(removed.Succeeded);
+        Assert.Equal(L.Text("Cannot modify LECE in a linked Client folder."), removed.Message);
+        Assert.True(File.Exists(Path.Combine(sentinelMod, "mod.json")));
+        Assert.True(File.Exists(Path.Combine(sentinelCache, "content-row-map.json")));
+        Assert.True(File.Exists(Path.Combine(targetMods, ".merged-cache.env")));
+        Assert.True(File.Exists(Path.Combine(targetMods, ".merged-cache.inputs")));
+        Assert.True(File.Exists(Path.Combine(targetMods, WaypointModInstaller.LedgerFileName)));
+        Assert.True(File.Exists(Path.Combine(targetMods, NativeModsClientStore.ClientModStateFileName)));
+    }
+
+    [Fact]
     public void ActionAliases_only_mod_rebuilds_and_cleans_merged_cache()
     {
         LeceCacheBridge.Install(_root);
