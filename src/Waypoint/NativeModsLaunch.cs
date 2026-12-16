@@ -390,6 +390,15 @@ static class NativeModsLaunch
         return ran ? outcome : null;
     }
 
+    /// <summary>Whether an optional mod may proceed with a warning when an SDK update fails offline.</summary>
+    internal static bool CanSkipOfflineOptionalUpdate(
+        bool required,
+        ModSdkRequirement requirement,
+        SdkCompatibilityReport report,
+        SdkEnsureOutcome outcome) =>
+        !required && !(requirement.NeedsCacheBridge && report.MissingCacheBridge)
+        && outcome == SdkEnsureOutcome.OfflineOrDownloadFailed;
+
     /// <summary>Whether the extender's shim and managed runtime are intact on disk (a lone state record or empty folder is not).</summary>
     internal static bool IsExtenderIntact(NativeModsHealth health) =>
         health.NativeShimPresent && health.RuntimeIntegrityOk;
@@ -437,7 +446,7 @@ static class NativeModsLaunch
             var ensured = await EnsureSdkCompatibleAsync(shared, requirement, progress);
             if (ensured is null) return (false, L.Text("A workspace operation is in progress."));
             if (ensured.Succeeded) return (true, null);
-            if (!required && !requirement.NeedsCacheBridge && ensured.Outcome == SdkEnsureOutcome.OfflineOrDownloadFailed)
+            if (CanSkipOfflineOptionalUpdate(required, requirement, report, ensured.Outcome))
             {
                 shared.Logs.Write($"[nativemods] {ensured.Message}", Severity.Warning);
                 return (true, null);

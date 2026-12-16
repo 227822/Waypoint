@@ -357,6 +357,70 @@ public class NativeModsTests : IDisposable
     }
 
     [Fact]
+    public async Task Existing_bridge_is_not_overwritten_by_non_bridge_sdk_update_and_offline_optional_fallback_tracks_bridge_presence()
+    {
+        var previous = ClientLocator.BuildOverride;
+        ClientLocator.BuildOverride = _ => "3.29.3d";
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "Client"));
+            var patcher = new ClientPatcherBridge(allowSynthetic: true);
+            string bridged170 = CreateSyntheticLeceDist("1.7.0");
+            File.Copy(typeof(LeceCacheBridge).Assembly.Location, Path.Combine(bridged170, LeceBridgeInvoker.FileName));
+            var install = await NativeModsExtender.InstallAsync(_root,
+                NativeModsReleases.StageLocalDirectory(bridged170),
+                ExtenderInstallMode.ProxyVersionDll, true, false, patcher);
+            Assert.True(install.Succeeded);
+            Assert.True(new WaypointModInstaller().Install(LeceBridgeTests.Package(_root), _root).Succeeded);
+
+            // Bridge is already installed: an optional merged-data mod needing a newer SDK may still fall back offline.
+            var optionalPatch = new ModSdkRequirement("patch", "Patch", ">=1.7.2 <2.0.0", Required: false, NeedsCacheBridge: true);
+            var optionalNonBridge = new ModSdkRequirement("ui", "UI", ">=1.7.2 <2.0.0", Required: false, NeedsCacheBridge: false);
+            var bridgedReport = NativeModsSdkCompatibility.EvaluateInstalled(_root, "1.7.0", [optionalPatch]);
+            Assert.False(bridgedReport.MissingCacheBridge);
+            Assert.True(NativeModsLaunch.CanSkipOfflineOptionalUpdate(false, optionalPatch, bridgedReport, SdkEnsureOutcome.OfflineOrDownloadFailed));
+            Assert.False(NativeModsLaunch.CanSkipOfflineOptionalUpdate(true, optionalPatch, bridgedReport, SdkEnsureOutcome.OfflineOrDownloadFailed));
+
+            // If the bridge is missing, only a non-bridge optional mod may fall back offline.
+            var missingBridgeReport = bridgedReport with { MissingCacheBridge = true };
+            Assert.False(NativeModsLaunch.CanSkipOfflineOptionalUpdate(false, optionalPatch, missingBridgeReport, SdkEnsureOutcome.OfflineOrDownloadFailed));
+            Assert.True(NativeModsLaunch.CanSkipOfflineOptionalUpdate(false, optionalNonBridge, missingBridgeReport, SdkEnsureOutcome.OfflineOrDownloadFailed));
+
+            // A newer release lacking the bridge must never replace a working bridge-capable runtime.
+            string legacy172 = CreateSyntheticLeceDist("1.7.2");
+            File.Copy(typeof(NativeClientSummary).Assembly.Location, Path.Combine(legacy172, LeceBridgeInvoker.FileName));
+            using var http = new HttpClient();
+            int downloads = 0;
+            Task<IReadOnlyList<NativeModsReleaseInfo>> ListLegacy(CancellationToken _) =>
+                Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.7.2")]);
+            Task<StagedExtenderBundle> DownloadLegacy(NativeModsReleaseInfo _, Action<long, long>? __, CancellationToken ___)
+            {
+                downloads++;
+                return Task.FromResult(NativeModsReleases.StageLocalDirectory(legacy172));
+            }
+
+            var blocked = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, optionalNonBridge with { Required = true }, patcher: patcher,
+                listReleases: ListLegacy, downloadAndStage: DownloadLegacy);
+            Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, blocked.Outcome);
+            Assert.Equal("1.7.0", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+            Assert.True(NativeModsSdkCompatibility.HasInstalledBridge(_root));
+            Assert.Equal(1, downloads);
+
+            // Second attempt skips re-downloading the already-probed non-bridge release.
+            var blockedAgain = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, optionalNonBridge with { Required = true }, patcher: patcher,
+                listReleases: ListLegacy, downloadAndStage: DownloadLegacy);
+            Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, blockedAgain.Outcome);
+            Assert.Equal(1, downloads);
+        }
+        finally
+        {
+            ClientLocator.BuildOverride = previous;
+        }
+    }
+
+    [Fact]
     public async Task Preflight_rebuilds_when_stock_files_client_build_or_bridge_change_even_if_LECE_reports_current()
     {
         var previous = ClientLocator.BuildOverride;

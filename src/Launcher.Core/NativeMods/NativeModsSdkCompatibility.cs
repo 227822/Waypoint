@@ -250,7 +250,8 @@ public static class NativeModsSdkCompatibility
         var report = EvaluateInstalled(root, rawInstalled, requirements, out var plainReport);
         bool incomingNeedsBridge = incomingMod is { NeedsCacheBridge: true };
         bool bridgeOnlyGap = plainReport.IsSatisfied && report.MissingCacheBridge;
-        bool requireStagedBridge = incomingNeedsBridge || bridgeOnlyGap;
+        bool requireStagedBridge = incomingNeedsBridge || bridgeOnlyGap
+            || (requirements.Any(r => r.NeedsCacheBridge) && !report.MissingCacheBridge);
         SdkEnsureResult MissingBridge() => new(SdkEnsureOutcome.NoCompatibleRelease, rawInstalled, rawInstalled,
             L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
             ConflictingOrUnsatisfied: requirements.Where(r => r.NeedsCacheBridge).ToArray());
