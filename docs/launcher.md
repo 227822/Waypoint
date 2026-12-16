@@ -2008,7 +2008,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   silently downgrading). Waypoint checks the manifest, paths, file limits, hashes, `.ui` layouts and
   conflicts between declared resources. It asks before granting `rawAccess` or replacing stock paths. The installed LECE
   validates DAT, skill, sprite, text and VFX content and reports conflicts. If LECE is missing or too old for this check,
-  Waypoint warns during the audit. With LECE enabled, installing or enabling a mod that needs the bridge stops if
+  Waypoint warns during the audit. With LECE installed and enabled, installing or enabling a mod that needs the bridge stops if
   no suitable build is available. Existing installations can still launch with a warning. Optional client features
   can be installed before LECE is enabled. Local developer builds are never automatically replaced.
 - **Client data**. Server files install into `Mods/Binaries/<id>/` and client payloads into `Client/Mods/<id>/`.
