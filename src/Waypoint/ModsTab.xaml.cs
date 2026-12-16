@@ -101,7 +101,10 @@ public partial class ModsTab : UserControl
         Render();
     }
 
-    internal void RefreshAdvancedModdingUi() => Render();
+    internal void RefreshAdvancedModdingUi()
+    {
+        if (_shared is not null) Render();
+    }
 
     // ---- Lists ----
 
@@ -424,7 +427,7 @@ public partial class ModsTab : UserControl
         if (interactive && _shared.Settings.AdvancedModdingUi)
         {
             var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource);
-            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing);
+            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true);
             var builtInModules = _browser.BuiltInModules();
             var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogListings, builtInModules);
             if (plan.NeedsPrompt)
@@ -436,15 +439,35 @@ public partial class ModsTab : UserControl
                     : [item.Listing.Id];
                 var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 var requiredSet = new HashSet<string>(plan.AvailableMissingRequired.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+                var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                 foreach (string modId in order)
                 {
-                    var stepItem = string.Equals(modId, item.Listing.Id, StringComparison.OrdinalIgnoreCase)
+                    bool isTarget = string.Equals(modId, item.Listing.Id, StringComparison.OrdinalIgnoreCase);
+                    if (!isTarget && failedIds.Count > 0)
+                    {
+                        var stepReport = ModCompatibilityResolver.Resolve(modId, _entries, catalogListings, builtInModules);
+                        if (stepReport.Required.Any(dep => failedIds.Contains(dep.Id)))
+                        {
+                            failedIds.Add(modId);
+                            continue;
+                        }
+                    }
+                    var stepItem = isTarget
                         ? item
                         : catalogItems.GetValueOrDefault(modId);
-                    if (stepItem is null) continue;
+                    if (stepItem is null)
+                    {
+                        failedIds.Add(modId);
+                        if (isTarget || requiredSet.Contains(modId)) return;
+                        continue;
+                    }
                     bool ok = await InstallSingleVerifiedAsync(stepItem, approvedRepos);
-                    if (!ok && (string.Equals(modId, item.Listing.Id, StringComparison.OrdinalIgnoreCase) || requiredSet.Contains(modId)))
-                        return;
+                    if (!ok)
+                    {
+                        failedIds.Add(modId);
+                        if (isTarget || requiredSet.Contains(modId))
+                            return;
+                    }
                 }
                 if (dialog.ConflictsToDisable.Count > 0)
                     await DisableConflictingModsAsync(dialog.ConflictsToDisable);
@@ -472,7 +495,12 @@ public partial class ModsTab : UserControl
                 or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
             { Dialog.Tell(Owner, DialogKind.Warning, L.Text("Choose update source"), ex.Message); return false; }
         }
-        if (item.Trust != ModTrust.Ready) return false;
+        if (item.Trust != ModTrust.Ready)
+        {
+            if (item.SourceStatus.Length > 0)
+                Dialog.Tell(Owner, DialogKind.Warning, item.Title, item.SourceStatus);
+            return false;
+        }
         if (item.NeedsBuild)
         {
             if (ModBrowser.CannotInstallSource(State) is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return false; }
@@ -480,10 +508,13 @@ public partial class ModsTab : UserControl
         }
         if (item.Publisher?.Official != true)
         {
-            string repoKey = item.Publisher?.Label ?? item.Source.Selection;
+            string repoLabel = item.Publisher?.Label ?? item.Source.Selection;
+            string repoKey = item.Publisher is { } pub
+                ? $"{pub.RepositoryId}:{pub.OwnerId}:{pub.Source.Channel}"
+                : item.Source.CacheKey;
             if (approvedRepos is null || !approvedRepos.Contains(repoKey))
             {
-                if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", repoKey), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return false;
+                if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", repoLabel), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return false;
                 approvedRepos?.Add(repoKey);
             }
         }
@@ -645,7 +676,12 @@ public partial class ModsTab : UserControl
 
     static void OpenFolder(string path) => Process.Start(new ProcessStartInfo("explorer.exe") { ArgumentList = { path }, UseShellExecute = false })?.Dispose();
 
-    static void OpenLink(string url) => Process.Start(new ProcessStartInfo(url) { UseShellExecute = true })?.Dispose();
+    static void OpenLink(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("https" or "http")) return;
+        try { Process.Start(new ProcessStartInfo(uri.AbsoluteUri) { UseShellExecute = true })?.Dispose(); }
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+    }
 
     // ---- Browse ----
 
@@ -795,7 +831,7 @@ public partial class ModsTab : UserControl
         if (PageOpen)
         {
             _ = LoadReadmeAsync(_pageItem, _pageEntry);
-            if (AdvancedModdingUi) _ = LoadChangelogAsync(_pageItem, _pageEntry);
+            if (AdvancedModdingUi && !_pageChangelogLoaded) _ = LoadChangelogAsync(_pageItem, _pageEntry);
         }
     }
 
@@ -910,7 +946,7 @@ public partial class ModsTab : UserControl
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
         if (_shared.Settings.AdvancedModdingUi)
         {
-            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing);
+            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update);
             var compatibilitySummary = ModsText.CompatibilitySummary(compatibilityReport, entry is null || entry.Enabled);
             if (compatibilitySummary.ConflictTip is { } bannerText)
             {
@@ -941,13 +977,7 @@ public partial class ModsTab : UserControl
         ShowSettings(entry);
         if (_pageReadme.Length == 0) ShowOverview(PageDescription.Text);
         if (loadReadme && sourceChanged) _ = LoadReadmeAsync(_pageItem, _pageEntry);
-        if (AdvancedModdingUi && !_pageChangelogLoaded && (loadReadme || !sourceChanged)) _ = LoadChangelogAsync(_pageItem, _pageEntry);
-    }
-
-    internal void RefreshCompatibilityDisplay()
-    {
-        if (_shared is not null && PageOpen)
-            RefreshPage(loadReadme: false);
+        if (AdvancedModdingUi && !_pageChangelogLoaded && loadReadme) _ = LoadChangelogAsync(_pageItem, _pageEntry);
     }
 
     void ShowCompatibility(ModCompatibilityReport report, IReadOnlyDictionary<string, BrowseItem> catalogItems)
@@ -961,7 +991,8 @@ public partial class ModsTab : UserControl
         if (!hasAny) return;
 
         var targetPanel = inline ? InlineCompatibilityPanel : CompatibilityPanel;
-        var installedById = _entries.ToDictionary(e => e.Id, StringComparer.OrdinalIgnoreCase);
+        var installedById = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in _entries) installedById.TryAdd(e.Id, e);
 
         if (report.Required.Count > 0)
         {
@@ -969,7 +1000,7 @@ public partial class ModsTab : UserControl
             {
                 string tip = dep.Status switch
                 {
-                    ModRelationStatus.Installed => L.Text("Installed"),
+                    ModRelationStatus.Installed => dep.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
                     ModRelationStatus.Available => L.Text("Missing"),
                     _ => L.Text("Unavailable"),
                 };
@@ -985,7 +1016,7 @@ public partial class ModsTab : UserControl
                     };
                     action.Click += (_, _) => _ = InstallItemAsync(depItem);
                 }
-                return CompatibilityRow(dep.Id, dep.Title, dep.Status == ModRelationStatus.Installed, tip, reason, catalogItems, installedById, action);
+                return CompatibilityRow(dep.Id, dep.Title, dep.Status == ModRelationStatus.Installed && dep.IsEnabled, tip, reason, catalogItems, installedById, action);
             }));
         }
 
@@ -995,7 +1026,7 @@ public partial class ModsTab : UserControl
             {
                 string tip = rec.Status switch
                 {
-                    ModRelationStatus.Installed => L.Text("Installed"),
+                    ModRelationStatus.Installed => rec.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
                     ModRelationStatus.Available => L.Text("Missing"),
                     _ => L.Text("Unavailable"),
                 };
@@ -1010,7 +1041,7 @@ public partial class ModsTab : UserControl
                     };
                     action.Click += (_, _) => _ = InstallItemAsync(recItem);
                 }
-                return CompatibilityRow(rec.Id, rec.Title, rec.Status == ModRelationStatus.Installed, tip, rec.Reason, catalogItems, installedById, action);
+                return CompatibilityRow(rec.Id, rec.Title, rec.Status == ModRelationStatus.Installed && rec.IsEnabled, tip, rec.Reason, catalogItems, installedById, action);
             }));
         }
 

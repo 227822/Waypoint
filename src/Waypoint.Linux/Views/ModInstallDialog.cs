@@ -104,9 +104,9 @@ sealed class ModInstallDialog : FormWindow
         if (plan.HasMissingRequired)
         {
             modOnly.IsEnabled = false;
-            ToolTip.SetTip(modOnly, plan.HasAvailableMissingRequired
-                ? L.Text("Install required dependencies first, or choose Install mod + required.")
-                : L.Text("One or more required mods are unavailable in your configured repositories."));
+            ToolTip.SetTip(modOnly, plan.HasUnavailableRequired
+                ? L.Text("One or more required mods are unavailable in your configured repositories.")
+                : L.Text("Install required dependencies first, or choose Install mod + required."));
             ToolTip.SetShowOnDisabled(modOnly, true);
         }
         else if (!plan.HasAvailableRecommended)
@@ -127,8 +127,16 @@ sealed class ModInstallDialog : FormWindow
             {
                 Content = L.Text("Install mod + required ({0})", 1 + plan.AvailableMissingRequired.Count),
             };
-            if (!plan.HasAvailableRecommended)
+            if (plan.HasUnavailableRequired)
+            {
+                installRequired.IsEnabled = false;
+                ToolTip.SetTip(installRequired, L.Text("One or more required mods are unavailable in your configured repositories."));
+                ToolTip.SetShowOnDisabled(installRequired, true);
+            }
+            else if (!plan.HasAvailableRecommended)
+            {
                 installRequired.Classes.Add("accent");
+            }
             installRequired.Click += (_, _) =>
             {
                 IncludeRequired = true;
@@ -141,7 +149,13 @@ sealed class ModInstallDialog : FormWindow
         if (plan.HasAvailableRecommended)
         {
             _installAllButton = new Button();
-            _installAllButton.Classes.Add("accent");
+            if (!plan.HasUnavailableRequired)
+                _installAllButton.Classes.Add("accent");
+            else
+            {
+                ToolTip.SetTip(_installAllButton, L.Text("One or more required mods are unavailable in your configured repositories."));
+                ToolTip.SetShowOnDisabled(_installAllButton, true);
+            }
             _installAllButton.Click += (_, _) =>
             {
                 IncludeRequired = true;
@@ -172,7 +186,7 @@ sealed class ModInstallDialog : FormWindow
         int optionalCount = _optionalBoxes.Count(x => x.CheckBox.IsChecked == true);
         int total = 1 + _plan.AvailableMissingRequired.Count + optionalCount;
         _installAllButton.Content = L.Text("Install all ({0})", total);
-        _installAllButton.IsEnabled = optionalCount > 0;
+        _installAllButton.IsEnabled = optionalCount > 0 && !_plan.HasUnavailableRequired;
     }
 
     Control RequiredRow(ResolvedModDependency dep, IReadOnlyDictionary<string, BrowseItem> catalogItems)

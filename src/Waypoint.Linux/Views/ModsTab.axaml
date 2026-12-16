@@ -194,11 +194,11 @@
                                     <icons:MaterialIcon Kind="AlertCircle" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Warning}" />
                                     <TextBlock x:Name="PageIncompatibleText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Warning}" />
                                 </StackPanel>
-                                <Border x:Name="PageCompatibilityBanner" CornerRadius="6" BorderThickness="1" Padding="10,8" Margin="0,0,0,8" IsVisible="False" Background="{DynamicResource Shell.Banner}">
-                                    <StackPanel Orientation="Horizontal" Spacing="8">
-                                        <icons:MaterialIcon x:Name="PageCompatibilityIcon" Width="16" Height="16" VerticalAlignment="Center" />
+                                <Border x:Name="PageCompatibilityBanner" CornerRadius="6" BorderThickness="1" Padding="10,8" Margin="0,8,0,8" IsVisible="False" Background="{DynamicResource Shell.Banner}">
+                                    <DockPanel>
+                                        <icons:MaterialIcon x:Name="PageCompatibilityIcon" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
                                         <TextBlock x:Name="PageCompatibilityText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    </DockPanel>
                                 </Border>
                                 <ItemsControl x:Name="PageTags"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Classes="tag" Margin="0,0,6,0"><TextBlock Text="{Binding}" FontSize="11" /></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                             </StackPanel>

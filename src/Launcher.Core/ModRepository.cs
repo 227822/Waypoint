@@ -394,17 +394,28 @@ public static class ModRepository
         return text.Length > 256 * 1024 ? text[..(256 * 1024)] : text;
     }
 
-    /// <summary>A mod's CHANGELOG.md from its repository, or "" when it has none or cannot be fetched.</summary>
+    /// <summary>A mod's CHANGELOG.md from its repository (up to 256 KB), or "" when it has none, exceeds the limit, or cannot be fetched.</summary>
     public static async Task<string> ChangelogAsync(HttpClient client, ModSource source, ModListing mod, CancellationToken stop = default)
     {
+        const int maxBytes = ModChangelog.MaxMarkdownLength;
         string relative = string.IsNullOrEmpty(mod.Path) ? "CHANGELOG.md" : mod.Path + "/CHANGELOG.md";
         try
         {
             using var response = await client.GetAsync(source.FileUrl(relative), HttpCompletionOption.ResponseHeadersRead, stop).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode) return "";
-            if (response.Content.Headers.ContentLength > 256 * 1024) return "";
-            string text = await response.Content.ReadAsStringAsync(stop).ConfigureAwait(false);
-            return text.Length > 256 * 1024 ? text[..(256 * 1024)] : text;
+            if (response.Content.Headers.ContentLength > maxBytes) return "";
+            await using var input = await response.Content.ReadAsStreamAsync(stop).ConfigureAwait(false);
+            using var bytes = new MemoryStream();
+            var buffer = new byte[16 * 1024];
+            int read;
+            while ((read = await input.ReadAsync(buffer, stop).ConfigureAwait(false)) > 0)
+            {
+                if (bytes.Length + read > maxBytes) return "";
+                bytes.Write(buffer, 0, read);
+            }
+            bytes.Position = 0;
+            using var reader = new StreamReader(bytes, System.Text.Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            return reader.ReadToEnd();
         }
         catch (Exception e) when (!stop.IsCancellationRequested && (e is HttpRequestException or IOException or TaskCanceledException))
         {

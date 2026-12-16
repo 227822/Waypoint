@@ -9,9 +9,12 @@ public sealed record ModCommand(string Command, string Description = "", string 
 public static class ModCommandParser
 {
     public const int MaxCommands = 256;
+    public const int MaxCommandLength = 128;
+    public const int MaxDescriptionLength = 500;
+    public const int MaxMetadataLength = 64;
 
     /// <summary>Reads an optional <c>commands</c> JSON array (accepting object entries or plain string shorthands).
-    /// Caps at <see cref="MaxCommands"/>, ignores malformed entries, and returns an empty list when absent.</summary>
+    /// Caps at <see cref="MaxCommands"/>, enforces length/control-character safety, ignores malformed entries, and returns an empty list when absent.</summary>
     public static IReadOnlyList<ModCommand> Read(JsonElement field)
     {
         if (field.ValueKind != JsonValueKind.Array) return [];
@@ -20,22 +23,46 @@ public static class ModCommandParser
         {
             if (entry.ValueKind == JsonValueKind.String)
             {
-                string cmd = entry.GetString()?.Trim() ?? "";
+                string cmd = SanitizeCommand(entry.GetString());
                 if (cmd.Length > 0) result.Add(new ModCommand(cmd));
             }
             else if (entry.ValueKind == JsonValueKind.Object)
             {
-                string cmd = ReadText(entry, "command");
+                string cmd = SanitizeCommand(ReadText(entry, "command"));
                 if (cmd.Length == 0) continue;
                 result.Add(new ModCommand(
                     cmd,
-                    ReadText(entry, "description"),
-                    ReadText(entry, "category"),
-                    ReadText(entry, "scope")));
+                    ClampText(ReadText(entry, "description"), MaxDescriptionLength),
+                    ClampText(ReadText(entry, "category"), MaxMetadataLength),
+                    ClampText(ReadText(entry, "scope"), MaxMetadataLength)));
             }
             if (result.Count >= MaxCommands) break;
         }
         return result;
+    }
+
+    internal static bool IsValidCommandText(string? text) =>
+        text is { Length: > 0 and <= MaxCommandLength }
+        && !string.IsNullOrWhiteSpace(text)
+        && !text.Any(char.IsControl);
+
+    static string SanitizeCommand(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        string trimmed = text.Trim();
+        if (trimmed.Length == 0 || trimmed.Length > MaxCommandLength || trimmed.Any(char.IsControl))
+            return "";
+        return trimmed;
+    }
+
+    static string ClampText(string? text, int maxLength)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return "";
+        string trimmed = text.Trim();
+        if (trimmed.Length <= maxLength) return trimmed;
+        int cut = maxLength;
+        if (cut > 0 && char.IsHighSurrogate(trimmed[cut - 1])) cut--;
+        return trimmed[..cut];
     }
 
     /// <summary>Case-insensitive search across command, description, category, and scope, with optional exact category filter.</summary>
@@ -74,26 +101,25 @@ public static class ModCommandParser
             if (items is null) return;
             foreach (var item in items)
             {
-                string command = item.Command?.Trim() ?? "";
+                string command = SanitizeCommand(item.Command);
                 if (command.Length == 0) continue;
+                string desc = ClampText(item.Description, MaxDescriptionLength);
+                string cat = ClampText(item.Category, MaxMetadataLength);
+                string scope = ClampText(item.Scope, MaxMetadataLength);
                 if (byCommand.TryGetValue(command, out int index))
                 {
                     var existing = result[index];
                     result[index] = existing with
                     {
-                        Description = existing.Description.Length > 0 ? existing.Description : item.Description?.Trim() ?? "",
-                        Category = existing.Category.Length > 0 ? existing.Category : item.Category?.Trim() ?? "",
-                        Scope = existing.Scope.Length > 0 ? existing.Scope : item.Scope?.Trim() ?? "",
+                        Description = existing.Description.Length > 0 ? existing.Description : desc,
+                        Category = existing.Category.Length > 0 ? existing.Category : cat,
+                        Scope = existing.Scope.Length > 0 ? existing.Scope : scope,
                     };
                     continue;
                 }
                 if (result.Count >= MaxCommands) return;
                 byCommand[command] = result.Count;
-                result.Add(new ModCommand(
-                    command,
-                    item.Description?.Trim() ?? "",
-                    item.Category?.Trim() ?? "",
-                    item.Scope?.Trim() ?? ""));
+                result.Add(new ModCommand(command, desc, cat, scope));
             }
         }
         AddRange(installed);

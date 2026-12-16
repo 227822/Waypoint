@@ -103,9 +103,9 @@ public sealed class ModInstallDialog : FormWindow
         if (plan.HasMissingRequired)
         {
             modOnly.IsEnabled = false;
-            modOnly.ToolTip = plan.HasAvailableMissingRequired
-                ? L.Text("Install required dependencies first, or choose Install mod + required.")
-                : L.Text("One or more required mods are unavailable in your configured repositories.");
+            modOnly.ToolTip = plan.HasUnavailableRequired
+                ? L.Text("One or more required mods are unavailable in your configured repositories.")
+                : L.Text("Install required dependencies first, or choose Install mod + required.");
             ToolTipService.SetShowOnDisabled(modOnly, true);
         }
         else if (!plan.HasAvailableRecommended)
@@ -126,8 +126,16 @@ public sealed class ModInstallDialog : FormWindow
             {
                 Content = L.Text("Install mod + required ({0})", 1 + plan.AvailableMissingRequired.Count),
             };
-            if (!plan.HasAvailableRecommended)
+            if (plan.HasUnavailableRequired)
+            {
+                installRequired.IsEnabled = false;
+                installRequired.ToolTip = L.Text("One or more required mods are unavailable in your configured repositories.");
+                ToolTipService.SetShowOnDisabled(installRequired, true);
+            }
+            else if (!plan.HasAvailableRecommended)
+            {
                 installRequired.SetResourceReference(StyleProperty, "Shell.PrimaryButton");
+            }
             installRequired.Click += (_, _) =>
             {
                 IncludeRequired = true;
@@ -140,7 +148,13 @@ public sealed class ModInstallDialog : FormWindow
         if (plan.HasAvailableRecommended)
         {
             _installAllButton = new Button();
-            _installAllButton.SetResourceReference(StyleProperty, "Shell.PrimaryButton");
+            if (!plan.HasUnavailableRequired)
+                _installAllButton.SetResourceReference(StyleProperty, "Shell.PrimaryButton");
+            else
+            {
+                _installAllButton.ToolTip = L.Text("One or more required mods are unavailable in your configured repositories.");
+                ToolTipService.SetShowOnDisabled(_installAllButton, true);
+            }
             _installAllButton.Click += (_, _) =>
             {
                 IncludeRequired = true;
@@ -172,7 +186,7 @@ public sealed class ModInstallDialog : FormWindow
         int optionalCount = _optionalBoxes.Count(x => x.CheckBox.IsChecked == true);
         int total = 1 + _plan.AvailableMissingRequired.Count + optionalCount;
         _installAllButton.Content = L.Text("Install all ({0})", total);
-        _installAllButton.IsEnabled = optionalCount > 0;
+        _installAllButton.IsEnabled = optionalCount > 0 && !_plan.HasUnavailableRequired;
     }
 
     UIElement RequiredRow(ResolvedModDependency dep, IReadOnlyDictionary<string, BrowseItem> catalogItems)

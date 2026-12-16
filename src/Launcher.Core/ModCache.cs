@@ -63,7 +63,11 @@ public sealed class ModViewCache
                     || mod.Depends is null
                     || mod.Commands is null
                     || mod.Commands.Count > ModCommandParser.MaxCommands
-                    || mod.Commands.Any(c => c is null || string.IsNullOrWhiteSpace(c.Command) || c.Description is null || c.Category is null || c.Scope is null))
+                    || mod.Commands.Any(c => c is null
+                        || !ModCommandParser.IsValidCommandText(c.Command)
+                        || c.Description is null || c.Description.Length > ModCommandParser.MaxDescriptionLength
+                        || c.Category is null || c.Category.Length > ModCommandParser.MaxMetadataLength
+                        || c.Scope is null || c.Scope.Length > ModCommandParser.MaxMetadataLength))
                     return null;
                 if (!ValidRelations(mod.Recommended, mod.Id)
                     || !ValidRelations(mod.IncompatibleWith, mod.Id)
@@ -180,7 +184,8 @@ public sealed class ModViewCache
 
     static bool ValidRelations(IReadOnlyList<ModRelation>? relations, string selfId)
     {
-        if (relations is null or { Count: 0 }) return true;
+        if (relations is null) return false;
+        if (relations.Count == 0) return true;
         if (relations.Count > ModRelationParser.MaxEntries) return false;
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var rel in relations)
@@ -196,11 +201,13 @@ public sealed class ModViewCache
 
     static bool ValidReasons(IReadOnlyDictionary<string, string>? reasons)
     {
-        if (reasons is null or { Count: 0 }) return true;
+        if (reasons is null) return false;
+        if (reasons.Count == 0) return true;
         if (reasons.Count > ModRelationParser.MaxEntries) return false;
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, reason) in reasons)
         {
-            if (!ModCatalog.ValidId(id) || reason is null || reason.Length > ModRelationParser.MaxReasonLength)
+            if (!ModCatalog.ValidId(id) || reason is null || reason.Length > ModRelationParser.MaxReasonLength || !seen.Add(id))
                 return false;
         }
         return true;

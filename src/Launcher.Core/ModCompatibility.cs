@@ -192,25 +192,62 @@ public static class ModCompatibilityResolver
         IReadOnlyList<ModRelation> IncompatibleWith,
         IReadOnlyList<ModRelation> OverlapsWith);
 
+    const int MaxDependencyDepth = 64;
+    const int MaxResolvedDependencies = 256;
+
     static ModMeta FromEntry(ModEntry entry) => new(
         entry.Depends ?? [],
-        ModRelationParser.SafeReasons(entry.DependencyReasons),
+        NormalizeReasons(entry.DependencyReasons),
         ModRelationParser.SafeRelations(entry.Recommended),
         ModRelationParser.SafeRelations(entry.IncompatibleWith),
         ModRelationParser.SafeRelations(entry.OverlapsWith));
 
     static ModMeta FromListing(ModListing listing) => new(
         listing.Depends ?? [],
-        ModRelationParser.SafeReasons(listing.DependencyReasons),
+        NormalizeReasons(listing.DependencyReasons),
         ModRelationParser.SafeRelations(listing.Recommended),
         ModRelationParser.SafeRelations(listing.IncompatibleWith),
         ModRelationParser.SafeRelations(listing.OverlapsWith));
+
+    static IReadOnlyDictionary<string, string> NormalizeReasons(IReadOnlyDictionary<string, string>? reasons)
+    {
+        if (reasons is null or { Count: 0 }) return ModRelationParser.EmptyReasons;
+        // Cached ModListing instances deserialize dictionaries with Ordinal comparer; normalize to OrdinalIgnoreCase.
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, value) in reasons)
+        {
+            if (!string.IsNullOrEmpty(key) && !string.IsNullOrEmpty(value))
+                map.TryAdd(key, value);
+        }
+        return map.Count == 0 ? ModRelationParser.EmptyReasons : map;
+    }
+
+    static ModMeta MergeMeta(ModMeta primary, ModMeta fallback)
+    {
+        IReadOnlyDictionary<string, string> reasons;
+        if (primary.DependencyReasons.Count == 0) reasons = fallback.DependencyReasons;
+        else if (fallback.DependencyReasons.Count == 0) reasons = primary.DependencyReasons;
+        else
+        {
+            var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (k, v) in primary.DependencyReasons) merged.TryAdd(k, v);
+            foreach (var (k, v) in fallback.DependencyReasons) merged.TryAdd(k, v);
+            reasons = merged;
+        }
+        return new(
+            primary.Depends.Length > 0 ? primary.Depends : fallback.Depends,
+            reasons,
+            primary.Recommended.Count > 0 ? primary.Recommended : fallback.Recommended,
+            primary.IncompatibleWith.Count > 0 ? primary.IncompatibleWith : fallback.IncompatibleWith,
+            primary.OverlapsWith.Count > 0 ? primary.OverlapsWith : fallback.OverlapsWith);
+    }
 
     public static ModCompatibilityReport Resolve(
         string modId,
         IReadOnlyList<ModEntry> installed,
         IReadOnlyDictionary<string, ModListing> catalog,
-        IReadOnlySet<string>? builtInModules = null)
+        IReadOnlySet<string>? builtInModules = null,
+        bool preferInstalled = false)
     {
         var installedById = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
         foreach (var entry in installed)
@@ -249,8 +286,12 @@ public static class ModCompatibilityResolver
 
         ModMeta? MetadataOf(string id)
         {
-            if (catalogById.TryGetValue(id, out var listing)) return FromListing(listing);
-            if (installedById.TryGetValue(id, out var entry)) return FromEntry(entry);
+            bool hasListing = catalogById.TryGetValue(id, out var listing);
+            bool hasEntry = installedById.TryGetValue(id, out var entry);
+            if (hasListing && hasEntry)
+                return preferInstalled ? MergeMeta(FromEntry(entry!), FromListing(listing!)) : MergeMeta(FromListing(listing!), FromEntry(entry!));
+            if (hasListing) return FromListing(listing!);
+            if (hasEntry) return FromEntry(entry!);
             return null;
         }
 
@@ -272,23 +313,25 @@ public static class ModCompatibilityResolver
         var visiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { modId };
         var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { modId };
 
-        void Visit(string id, string parentReason)
+        void Visit(string id, string parentReason, int depth)
         {
+            if (depth > MaxDependencyDepth || required.Count >= MaxResolvedDependencies) return;
             if (builtInModules?.Contains(id) == true) return;
             if (!ModCatalog.ValidId(id) || visiting.Contains(id) || visited.Contains(id)) return;
             visiting.Add(id);
             var meta = MetadataOf(id);
-            if (meta is { } m)
+            if (meta is { } m && depth < MaxDependencyDepth)
             {
                 foreach (string child in m.Depends)
                 {
+                    if (required.Count >= MaxResolvedDependencies) break;
                     if (!ModCatalog.ValidId(child) || builtInModules?.Contains(child) == true) continue;
                     string childReason = m.DependencyReasons.TryGetValue(child, out var r) ? r : "";
-                    Visit(child, childReason);
+                    Visit(child, childReason, depth + 1);
                 }
             }
             visiting.Remove(id);
-            if (visited.Add(id))
+            if (required.Count < MaxResolvedDependencies && visited.Add(id))
             {
                 var status = StatusOf(id, out bool isEnabled);
                 string reason = targetReasons.TryGetValue(id, out var directReason) && directReason.Length > 0
@@ -304,7 +347,7 @@ public static class ModCompatibilityResolver
             {
                 if (!ModCatalog.ValidId(dep) || builtInModules?.Contains(dep) == true) continue;
                 string reason = targetReasons.TryGetValue(dep, out var r) ? r : "";
-                Visit(dep, reason);
+                Visit(dep, reason, 0);
             }
         }
 

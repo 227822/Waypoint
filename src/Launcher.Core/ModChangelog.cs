@@ -6,19 +6,19 @@ namespace Launcher.Core;
 /// and counts updates newer than an installed version.</summary>
 public static partial class ModChangelog
 {
-    [GeneratedRegex(@"^ {0,3}(#{1,6})\s+(.+?)\s*#*\s*$", RegexOptions.CultureInvariant)]
-    private static partial Regex HeadingPattern();
+    public const int MaxMarkdownLength = 256 * 1024;
+    public const int MaxSections = 512;
 
-    [GeneratedRegex(@"^\[?[vV]?(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)\]?(?:\s|\(|$|:|-|–|—)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\[?[vV]?(\d{1,9}\.\d{1,9}\.\d{1,9}(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)\]?(?:\s|\(|$|:|-|–|—)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex VersionHeadingPattern();
 
-    [GeneratedRegex(@"^\[[^\]]+\]:\s+\S+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^\[[^\]]+\]:\s+\S+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex LinkRefPattern();
 
-    [GeneratedRegex(@"^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:[-*+]\s+(?:\[[ xX]\]\s+)?|\d+[.)]\s+)", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex ListPrefixPattern();
 
-    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 200)]
     private static partial Regex WhitespacePattern();
 
     /// <summary>Parses standard Markdown <c>CHANGELOG.md</c> version headings (such as <c>## [2.0.0] - 2026-12-14</c>,
@@ -26,7 +26,8 @@ public static partial class ModChangelog
     public static IReadOnlyDictionary<string, string> ParseChangelogMarkdown(string markdown)
     {
         var sections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (string.IsNullOrWhiteSpace(markdown)) return sections;
+        if (string.IsNullOrWhiteSpace(markdown) || markdown.Length > MaxMarkdownLength) return sections;
+        if (markdown[0] == '\uFEFF') markdown = markdown[1..];
 
         string? currentKey = null;
         int currentLevel = 0;
@@ -38,8 +39,11 @@ public static partial class ModChangelog
         void Flush()
         {
             if (currentKey is null) return;
-            string body = string.Join('\n', currentLines).Trim();
-            sections.TryAdd(currentKey, body);
+            if (sections.Count < MaxSections)
+            {
+                string body = string.Join('\n', currentLines).Trim();
+                sections.TryAdd(currentKey, body);
+            }
             currentKey = null;
             currentLines.Clear();
         }
@@ -63,14 +67,13 @@ public static partial class ModChangelog
                 continue;
             }
 
-            if (!inFence && HeadingPattern().Match(rawLine) is { Success: true } heading)
+            if (!inFence && TryParseHeading(rawLine, out int level, out string title))
             {
-                int level = heading.Groups[1].Value.Length;
-                string title = heading.Groups[2].Value.Trim();
                 if (VersionHeadingPattern().Match(title) is { Success: true } verMatch
                     && ReleaseVersion.Parse(verMatch.Groups[1].Value) is { } version)
                 {
                     Flush();
+                    if (sections.Count >= MaxSections) break;
                     currentKey = version.ToString();
                     currentLevel = level;
                     continue;
@@ -102,16 +105,34 @@ public static partial class ModChangelog
         return "";
     }
 
-    /// <summary>Extracts a clean single-line summary from Markdown (skipping headings, empty lines, and bullet prefixes).</summary>
+    /// <summary>Extracts a clean single-line summary from Markdown (skipping headings, code fences, empty lines, and bullet prefixes).</summary>
     public static string SummaryLine(string markdown, int maxLength = 160)
     {
         if (string.IsNullOrWhiteSpace(markdown) || maxLength <= 0) return "";
+        if (markdown.Length > MaxMarkdownLength) markdown = markdown[..MaxMarkdownLength];
+        bool inFence = false;
+        char fenceChar = '\0';
+        int fenceLength = 0;
         foreach (string rawLine in markdown.Replace("\r\n", "\n").Replace("\r", "\n").Split('\n'))
         {
             string line = rawLine.Trim();
+            if (TryMatchFence(line, out char ch, out int len))
+            {
+                if (!inFence)
+                {
+                    inFence = true;
+                    fenceChar = ch;
+                    fenceLength = len;
+                }
+                else if (ch == fenceChar && len >= fenceLength && line[len..].Trim().Length == 0)
+                {
+                    inFence = false;
+                }
+                continue;
+            }
+            if (inFence) continue;
             if (line.Length == 0) continue;
             if (line.StartsWith('#')) continue;
-            if (line.StartsWith("```", StringComparison.Ordinal) || line.StartsWith("~~~", StringComparison.Ordinal)) continue;
             if (IsThematicBreak(line)) continue;
             if (LinkRefPattern().IsMatch(line)) continue;
 
@@ -138,6 +159,34 @@ public static partial class ModChangelog
             .DistinctBy(r => r.Version)
             .OrderByDescending(r => r.Version)
             .ToArray();
+    }
+
+    static bool TryParseHeading(string rawLine, out int level, out string title)
+    {
+        level = 0;
+        title = "";
+        int i = 0;
+        while (i < rawLine.Length && i < 3 && rawLine[i] == ' ') i++;
+        int hashStart = i;
+        while (i < rawLine.Length && rawLine[i] == '#') i++;
+        int hashes = i - hashStart;
+        if (hashes is < 1 or > 6 || i >= rawLine.Length || !char.IsWhiteSpace(rawLine[i])) return false;
+
+        int start = i;
+        while (start < rawLine.Length && char.IsWhiteSpace(rawLine[start])) start++;
+        int end = rawLine.Length;
+        while (end > start && char.IsWhiteSpace(rawLine[end - 1])) end--;
+        int trailingHashEnd = end;
+        while (trailingHashEnd > start && rawLine[trailingHashEnd - 1] == '#') trailingHashEnd--;
+        if (trailingHashEnd < end && (trailingHashEnd == start || char.IsWhiteSpace(rawLine[trailingHashEnd - 1])))
+        {
+            end = trailingHashEnd;
+            while (end > start && char.IsWhiteSpace(rawLine[end - 1])) end--;
+        }
+        if (end <= start) return false;
+        level = hashes;
+        title = rawLine[start..end];
+        return true;
     }
 
     static bool TryMatchFence(string trimmed, out char fenceChar, out int length)

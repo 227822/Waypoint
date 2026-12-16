@@ -362,6 +362,77 @@ public class ModCompatibilityTests : IDisposable
         Assert.Equal("Up to date", ModsText.AppendInlineStatus("", "Up to date"));
     }
 
+    [Fact]
+    public void Resolver_merges_installed_metadata_normalizes_reason_casing_and_bounds_depth()
+    {
+        var installed = new[]
+        {
+            Entry(
+                "alpha",
+                enabled: true,
+                depends: ["CoreLib"],
+                dependencyReasons: new Dictionary<string, string>(StringComparer.Ordinal) { ["corelib"] = "Case-insensitive reason" },
+                recommended: [new ModRelation("helper", "Helpful companion")],
+                incompatibleWith: [new ModRelation("conflict-mod", "Crashes together")],
+                overlapsWith: [new ModRelation("overlap-mod", "Shared UI")]),
+            Entry("conflict-mod", enabled: true),
+        };
+        // Legacy mods.json listing omits optional compatibility fields.
+        var catalog = new Dictionary<string, ModListing>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["alpha"] = Listing("alpha", depends: ["CoreLib"]),
+            ["corelib"] = Listing("corelib"),
+            ["helper"] = Listing("helper"),
+        };
+
+        var report = ModCompatibilityResolver.Resolve("alpha", installed, catalog);
+        Assert.Single(report.Required);
+        Assert.Equal("Case-insensitive reason", report.Required[0].Reason);
+        Assert.Equal(["helper"], report.Recommended.Select(r => r.Id).ToArray());
+        Assert.Equal(["conflict-mod"], report.Incompatibilities.Select(r => r.Id).ToArray());
+        Assert.True(report.HasActiveConflicts);
+        Assert.Equal(["overlap-mod"], report.Overlaps.Select(r => r.Id).ToArray());
+
+        // Deep dependency chain terminates cleanly without stack overflow.
+        var deepCatalog = new Dictionary<string, ModListing>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < 120; i++)
+            deepCatalog[$"m{i}"] = Listing($"m{i}", depends: [$"m{i + 1}"]);
+        deepCatalog["m120"] = Listing("m120");
+        var deepReport = ModCompatibilityResolver.Resolve("m0", [], deepCatalog);
+        Assert.NotEmpty(deepReport.Required);
+        Assert.True(deepReport.Required.Count <= 256);
+
+        // Cache rejects explicit null compatibility arrays and duplicate case-insensitive reason keys.
+        var cache = new ModViewCache(Path.Combine(_root, "compat-cache"));
+        var publisher = new ModPublisher(ModPublisher.OfficialRepositoryId, ModPublisher.OfficialOwnerId, ModSource.Official);
+        var view = new ModRepositoryView(ModSource.Official, [Listing("alpha")], new Dictionary<string, IReadOnlyList<ModRelease>>(), DateTimeOffset.UtcNow)
+        {
+            Publisher = publisher,
+        };
+        cache.SaveView(ModSource.Official, view);
+        string cacheFile = Directory.GetFiles(Path.Combine(_root, "compat-cache"), "repo-*.json").Single();
+        string original = File.ReadAllText(cacheFile);
+
+        var nullRel = JsonNode.Parse(original)!.AsObject();
+        nullRel["Mods"]![0]!["Recommended"] = null;
+        File.WriteAllText(cacheFile, nullRel.ToJsonString());
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+
+        var dupReason = JsonNode.Parse(original)!.AsObject();
+        dupReason["Mods"]![0]!["DependencyReasons"] = new JsonObject { ["dep"] = "a", ["DEP"] = "b" };
+        File.WriteAllText(cacheFile, dupReason.ToJsonString());
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+
+        // Link safety: trims anchors, rejects non-HTTP(S) schemes and invalid base URLs.
+        Assert.Null(ModsText.Link("   #heading", "https://github.com/LocalExile/LocalExile-Mods/blob/main/mods/alpha/"));
+        Assert.Null(ModsText.Link("file:///etc/passwd", "https://github.com/LocalExile/LocalExile-Mods/blob/main/mods/alpha/"));
+        Assert.Null(ModsText.Link("javascript:alert(1)", "https://github.com/LocalExile/LocalExile-Mods/blob/main/mods/alpha/"));
+        Assert.Null(ModsText.Link("relative.md", "not a valid uri"));
+        Assert.Equal("https://example.com/docs", ModsText.Link("  https://example.com/docs  ", null));
+        Assert.Equal("https://github.com/LocalExile/LocalExile-Mods/blob/main/mods/alpha/guide.md",
+            ModsText.Link("guide.md", "https://github.com/LocalExile/LocalExile-Mods/blob/main/mods/alpha/"));
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);

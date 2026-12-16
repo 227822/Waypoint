@@ -277,6 +277,79 @@ public class ModChangelogAndCommandsTests : IDisposable
         Assert.True(Settings.Saved("{\"AdvancedModdingUi\":true}").AdvancedModdingUi);
     }
 
+    [Fact]
+    public async Task Commands_and_changelog_harden_against_injection_oversized_streams_and_redos()
+    {
+        string longDesc = new string('d', ModCommandParser.MaxDescriptionLength - 1) + "\U0001F525tail";
+        using var cmdDoc = JsonDocument.Parse($$"""
+        [
+          "/safe\n/injected",
+          "/also\rbad",
+          "/null\u0000byte",
+          "{{new string('x', ModCommandParser.MaxCommandLength + 1)}}",
+          {"command": "/ok", "description": "{{longDesc}}", "category": "{{new string('c', 100)}}", "scope": "{{new string('s', 100)}}"}
+        ]
+        """);
+        var parsedCmds = ModCommandParser.Read(cmdDoc.RootElement);
+        var okCmd = Assert.Single(parsedCmds);
+        Assert.Equal("/ok", okCmd.Command);
+        Assert.Equal(ModCommandParser.MaxDescriptionLength - 1, okCmd.Description.Length);
+        Assert.False(char.IsHighSurrogate(okCmd.Description[^1]));
+        Assert.Equal(ModCommandParser.MaxMetadataLength, okCmd.Category.Length);
+        Assert.Equal(ModCommandParser.MaxMetadataLength, okCmd.Scope.Length);
+
+        Assert.Empty(ModCommandParser.Combine([new ModCommand("/bad\ncmd")], null));
+
+        // Cache rejects commands with embedded control characters.
+        var cache = new ModViewCache(Path.Combine(_root, "cmd-cache"));
+        var publisher = new ModPublisher(ModPublisher.OfficialRepositoryId, ModPublisher.OfficialOwnerId, ModSource.Official);
+        var listing = new ModListing("alpha", "Alpha", "", "", "1.0.0", "feature", false, "mods/alpha", [], false)
+        {
+            Commands = [new ModCommand("/ok", "Valid")],
+        };
+        cache.SaveView(ModSource.Official, new ModRepositoryView(ModSource.Official, [listing], new Dictionary<string, IReadOnlyList<ModRelease>>(), DateTimeOffset.UtcNow)
+        {
+            Publisher = publisher,
+        });
+        string cacheFile = Directory.GetFiles(Path.Combine(_root, "cmd-cache"), "repo-*.json").Single();
+        var rawCache = JsonNode.Parse(File.ReadAllText(cacheFile))!.AsObject();
+        rawCache["Mods"]![0]!["Commands"]![0]!["Command"] = "/ok\n/evil";
+        File.WriteAllText(cacheFile, rawCache.ToJsonString());
+        Assert.Null(cache.TryLoadView(ModSource.Official));
+
+        // Pathological heading line parses in linear time (no ReDoS) and BOM-prefixed markdown works.
+        string pathological = "\uFEFF## [2.0.0]\n- BOM heading\n# a" + new string(' ', 10000) + "b\n## [1.0.0]\n- Fast";
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var sections = ModChangelog.ParseChangelogMarkdown(pathological);
+        sw.Stop();
+        Assert.True(sw.Elapsed < TimeSpan.FromSeconds(1), $"ParseChangelogMarkdown took {sw.Elapsed}");
+        Assert.Equal("- BOM heading", sections["2.0.0"]);
+        Assert.Equal("- Fast", sections["1.0.0"]);
+
+        // SummaryLine skips fenced code blocks.
+        Assert.Equal("Real summary", ModChangelog.SummaryLine("```csharp\nvar x = 1;\n```\n- Real summary"));
+
+        // Oversized chunked/unknown-Content-Length CHANGELOG.md is rejected safely.
+        using var streamClient = new HttpClient(new StubHandler(_ =>
+        {
+            var payload = System.Text.Encoding.UTF8.GetBytes("## 1.0.0\n" + new string('a', ModChangelog.MaxMarkdownLength + 1024));
+            var content = new PushStreamContent(payload);
+            return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
+        }));
+        Assert.Equal("", await ModRepository.ChangelogAsync(streamClient, ModSource.Official, listing));
+    }
+
+    sealed class PushStreamContent(byte[] data) : HttpContent
+    {
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context) =>
+            stream.WriteAsync(data, 0, data.Length);
+        protected override bool TryComputeLength(out long length)
+        {
+            length = 0;
+            return false;
+        }
+    }
+
     sealed class StubHandler(Func<HttpRequestMessage, HttpResponseMessage> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>

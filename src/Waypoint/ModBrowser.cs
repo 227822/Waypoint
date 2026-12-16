@@ -847,26 +847,43 @@ sealed class ModBrowser(Shared shared) : IDisposable
         foreach (var src in ordered)
         {
             foreach (var item in Items(src, installed))
-                items.TryAdd(item.Listing.Id, item);
+            {
+                if (!items.TryGetValue(item.Listing.Id, out var existing)
+                    || (existing.Trust != ModTrust.Ready && item.Trust == ModTrust.Ready))
+                    items[item.Listing.Id] = item;
+            }
         }
         return items;
     }
 
-    public IReadOnlyDictionary<string, ModListing> CatalogListings(IReadOnlyList<ModEntry> installed, ModSource? preferredSource = null, ModListing? targetOverride = null)
+    public IReadOnlyDictionary<string, ModListing> CatalogListings(
+        IReadOnlyList<ModEntry> installed,
+        ModSource? preferredSource = null,
+        ModListing? targetOverride = null,
+        bool onlyInstallable = false)
     {
         var listings = new Dictionary<string, ModListing>(StringComparer.OrdinalIgnoreCase);
         foreach (var (id, item) in CatalogItems(installed, preferredSource))
+        {
+            if (onlyInstallable && item.Installed is null && item.Trust != ModTrust.Ready)
+                continue;
             listings[id] = item.Listing;
+        }
         if (targetOverride is not null)
             listings[targetOverride.Id] = targetOverride;
         return listings;
     }
 
-    public ModCompatibilityReport ResolveCompatibility(string modId, IReadOnlyList<ModEntry> installed, ModSource? preferredSource = null, ModListing? targetOverride = null) =>
-        ModCompatibilityResolver.Resolve(modId, installed, CatalogListings(installed, preferredSource, targetOverride), BuiltInModules());
+    public ModCompatibilityReport ResolveCompatibility(
+        string modId,
+        IReadOnlyList<ModEntry> installed,
+        ModSource? preferredSource = null,
+        ModListing? targetOverride = null,
+        bool preferInstalled = false) =>
+        ModCompatibilityResolver.Resolve(modId, installed, CatalogListings(installed, preferredSource, targetOverride), BuiltInModules(), preferInstalled);
 
     public ModInstallPlan BuildInstallPlan(BrowseItem item, IReadOnlyList<ModEntry> installed) =>
-        ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, installed, CatalogListings(installed, item.BrowseSource, item.Listing), BuiltInModules());
+        ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, installed, CatalogListings(installed, item.BrowseSource, item.Listing, onlyInstallable: true), BuiltInModules());
 
     /// <summary>Orders required dependencies first, then target, then selected optional mods (with any missing available dependencies of those optional mods).</summary>
     public static IReadOnlyList<string> BuildDependencyInstallOrder(
@@ -2134,9 +2151,15 @@ static class ModsText
     /// <paramref name="baseUrl"/>; null for anything else (anchors, mail, files).</summary>
     public static string? Link(string? url, string? baseUrl)
     {
-        if (string.IsNullOrWhiteSpace(url) || url.StartsWith('#')) return null;
-        if (Uri.TryCreate(url, UriKind.Absolute, out var uri)) return uri.Scheme is "https" or "http" ? uri.AbsoluteUri : null;
-        return baseUrl is not null && Uri.TryCreate(new Uri(baseUrl), url, out var resolved) && resolved.Scheme == "https" ? resolved.AbsoluteUri : null;
+        string? trimmed = url?.Trim();
+        if (string.IsNullOrEmpty(trimmed) || trimmed.StartsWith('#')) return null;
+        if (Uri.TryCreate(trimmed, UriKind.Absolute, out var uri)) return uri.Scheme is "https" or "http" ? uri.AbsoluteUri : null;
+        return baseUrl is not null
+            && Uri.TryCreate(baseUrl, UriKind.Absolute, out var baseUri)
+            && Uri.TryCreate(baseUri, trimmed, out var resolved)
+            && resolved.Scheme == "https"
+            ? resolved.AbsoluteUri
+            : null;
     }
 
     public static string Details(ModEntry mod) =>
