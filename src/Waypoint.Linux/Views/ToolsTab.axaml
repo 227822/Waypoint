@@ -31,6 +31,17 @@
         </Border>
         <Border Classes="card" Width="340" Margin="0,0,14,14">
           <DockPanel>
+            <Button x:Name="UniqueCrafterButton" Classes="accent" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,12,0,0" Click="OpenUniqueCrafter" />
+            <icons:MaterialIcon DockPanel.Dock="Left" Kind="DiamondStone" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Top"
+                                Foreground="{DynamicResource Shell.Accent}" />
+            <StackPanel>
+              <TextBlock x:Name="UniqueCrafterTitle" FontSize="15" FontWeight="SemiBold" />
+              <TextBlock x:Name="UniqueCrafterText" Classes="note" Margin="0,4,0,0" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+        <Border Classes="card" Width="340" Margin="0,0,14,14">
+          <DockPanel>
             <Button x:Name="PobButton" Classes="accent" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Margin="0,12,0,0" Click="OpenPobImporter"
                     ToolTip.ShowOnDisabled="True" />
             <icons:MaterialIcon DockPanel.Dock="Left" Kind="AccountArrowRightOutline" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Top"

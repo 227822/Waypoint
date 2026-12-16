@@ -1,0 +1,308 @@
+<l:FormWindow x:Class="Waypoint.UniqueCrafterWindow"
+              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+              xmlns:md="http://materialdesigninxaml.net/winfx/xaml/themes"
+              xmlns:l="clr-namespace:Waypoint"
+              Title="{l:Loc 'Unique crafter'}" Width="1360" Height="840" MinWidth="1110" MinHeight="620"
+              ShowInTaskbar="True">
+    <l:FormWindow.Resources>
+        <Style x:Key="Crafter.Tag" TargetType="Border">
+            <Setter Property="CornerRadius" Value="3" />
+            <Setter Property="Padding" Value="5,1" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource Shell.RowHover}" />
+        </Style>
+        <Style x:Key="Crafter.Heading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource Shell.TextSecondary}" />
+            <Setter Property="Margin" Value="0,10,0,4" />
+            <Setter Property="TextWrapping" Value="NoWrap" />
+        </Style>
+        <Style x:Key="Crafter.Chip" TargetType="ToggleButton">
+            <Setter Property="Height" Value="26" />
+            <Setter Property="Padding" Value="11,0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Foreground" Value="{DynamicResource Shell.Text}" />
+            <Setter Property="Background" Value="{DynamicResource Shell.Background}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Shell.Border}" />
+            <Setter Property="FocusVisualStyle" Value="{StaticResource Shell.Focus}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToggleButton">
+                        <Border x:Name="Pill" CornerRadius="13" BorderThickness="1" Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Shell.RowHover}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Shell.Primary}" />
+                                <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Shell.Primary}" />
+                                <Setter Property="Foreground" Value="{DynamicResource Shell.OnAccent}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value=".5" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </l:FormWindow.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="27*" MinWidth="340" />
+            <ColumnDefinition Width="44*" MinWidth="440" />
+            <ColumnDefinition Width="29*" MinWidth="290" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: the uniques, the corruption implicits to choose, the saved items. -->
+        <Border Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,0,1,0">
+            <DockPanel Margin="14,10,14,10">
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                    <RadioButton x:Name="UniquesPage" Style="{StaticResource MaterialDesignTabRadioButton}" IsChecked="True" Checked="PageChanged"
+                                 Content="{l:Loc 'Uniques'}" Padding="12,6" Margin="0,0,2,0" />
+                    <RadioButton x:Name="CorruptionPage" Style="{StaticResource MaterialDesignTabRadioButton}" Checked="PageChanged"
+                                 Content="{l:Loc 'Corruption implicits'}" Padding="12,6" Margin="0,0,2,0" />
+                    <RadioButton x:Name="SavedPage" Style="{StaticResource MaterialDesignTabRadioButton}" Checked="PageChanged"
+                                 Content="{l:Loc 'Saved'}" Padding="12,6" />
+                </WrapPanel>
+
+                <Grid>
+                    <DockPanel x:Name="UniquesView">
+                        <TextBox x:Name="UniqueSearch" DockPanel.Dock="Top" Margin="0,0,0,6" md:HintAssist.Hint="{l:Loc 'Search uniques'}"
+                                 md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" md:TextFieldAssist.HasClearButton="True"
+                                 TextChanged="UniqueSearchChanged" />
+                        <ListBox x:Name="UniqueList" HorizontalContentAlignment="Stretch" SelectionChanged="UniqueChosen" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,1">
+                                        <md:PackIcon DockPanel.Dock="Left" Kind="{Binding Icon}" Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                     Foreground="{DynamicResource Shell.Accent}" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <DockPanel x:Name="CorruptionView" Visibility="Collapsed">
+                        <TextBox x:Name="CorruptionSearch" DockPanel.Dock="Top" Margin="0,0,0,6" md:HintAssist.Hint="{l:Loc 'Search corruption implicits'}"
+                                 md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" md:TextFieldAssist.HasClearButton="True"
+                                 TextChanged="CorruptionSearchChanged" />
+                        <TextBlock x:Name="CorruptionHint" DockPanel.Dock="Top" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
+                        <ListBox x:Name="CorruptionList" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 MouseDoubleClick="CorruptionListDoubleClick" KeyDown="CorruptionListKeyDown"
+                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <DockPanel Margin="0,2" Opacity="{Binding Opacity}">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Width="28" Height="28" Click="AddCorruptionClicked"
+                                                Tag="{Binding}" ToolTip="{l:Loc 'Choose this corruption implicit'}" AutomationProperties.Name="{l:Loc 'Choose this corruption implicit'}" VerticalAlignment="Center">
+                                            <md:PackIcon Kind="Plus" Width="18" Height="18" />
+                                        </Button>
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Text}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Detail}" Style="{StaticResource Shell.Secondary}" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </DockPanel>
+
+                    <DockPanel x:Name="SavedView" Visibility="Collapsed">
+                        <DockPanel DockPanel.Dock="Top">
+                            <Button x:Name="DeleteButton" DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Click="DeleteItem" IsEnabled="False"
+                                    Margin="0,0,0,6" ToolTip="{l:Loc 'Delete the selected items (Delete key); Ctrl or Shift selects several'}"
+                                    AutomationProperties.Name="{l:Loc 'Delete'}" ToolTipService.ShowOnDisabled="True">
+                                <md:PackIcon Kind="DeleteOutline" Width="20" Height="20" />
+                            </Button>
+                            <Button x:Name="DuplicateButton" DockPanel.Dock="Right" Style="{StaticResource Shell.IconButton}" Click="DuplicateItem" IsEnabled="False"
+                                    Margin="0,0,2,6" ToolTip="{l:Loc 'Duplicate'}" AutomationProperties.Name="{l:Loc 'Duplicate'}" ToolTipService.ShowOnDisabled="True">
+                                <md:PackIcon Kind="ContentCopy" Width="18" Height="18" />
+                            </Button>
+                            <WrapPanel>
+                                <Button Content="{l:Loc 'New item'}" Click="ResetCrafter" />
+                            </WrapPanel>
+                        </DockPanel>
+                        <TextBox x:Name="SavedSearch" DockPanel.Dock="Top" Margin="0,0,0,6" md:HintAssist.Hint="{l:Loc 'Search saved items'}"
+                                 md:TextFieldAssist.HasLeadingIcon="True" md:TextFieldAssist.LeadingIcon="Magnify" TextChanged="SavedSearchChanged" />
+                        <Grid>
+                            <ListBox x:Name="SavedList" HorizontalContentAlignment="Stretch" SelectionChanged="SavedChosen" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                     SelectionMode="Extended" KeyDown="SavedListKeyDown">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <DockPanel Margin="0,2">
+                                            <Button DockPanel.Dock="Right" Width="28" Height="28" VerticalAlignment="Center" Click="DeleteRowClicked" Tag="{Binding}"
+                                                    ToolTip="{l:Loc 'Delete this item'}" AutomationProperties.Name="{l:Loc 'Delete this item'}">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource Shell.IconButton}">
+                                                        <Setter Property="Visibility" Value="Hidden" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                                <md:PackIcon Kind="DeleteOutline" Width="18" Height="18" />
+                                            </Button>
+                                            <md:PackIcon DockPanel.Dock="Left" Kind="{Binding Icon}" Width="22" Height="22" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                         Foreground="{Binding Brush}" />
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{Binding Brush}" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Detail}" Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock x:Name="SavedEmpty" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
+                                       HorizontalAlignment="Center" MaxWidth="240" IsHitTestVisible="False"
+                                       Text="{l:Loc 'No saved uniques yet. Make one and press Save.'}" />
+                        </Grid>
+                    </DockPanel>
+
+                    <TextBlock x:Name="Loading" Style="{StaticResource Shell.Secondary}" TextAlignment="Center" VerticalAlignment="Center"
+                               HorizontalAlignment="Center" MaxWidth="260" Background="{DynamicResource Shell.Panel}" />
+                </Grid>
+            </DockPanel>
+        </Border>
+
+        <!-- Center: the unique. -->
+        <ScrollViewer Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel x:Name="Editor" Margin="20,12,20,16" IsEnabled="False">
+                <DockPanel>
+                    <md:PackIcon x:Name="UniqueIcon" Kind="DiamondStone" Width="40" Height="40" Margin="0,0,12,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Accent}" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock x:Name="UniqueTitle" Text="{l:Loc 'Choose a unique on the left'}" FontSize="18" FontWeight="SemiBold" />
+                        <TextBlock x:Name="UniqueSummary" Style="{StaticResource Shell.Secondary}" />
+                    </StackPanel>
+                </DockPanel>
+
+                <Grid Margin="0,4,0,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="16" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel>
+                        <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'ITEM LEVEL'}" />
+                        <DockPanel>
+                            <TextBox x:Name="LevelBox" DockPanel.Dock="Right" Width="44" Margin="10,0,0,0" TextAlignment="Center" LostFocus="LevelTyped" KeyDown="NumberKeyDown" />
+                            <Slider x:Name="LevelSlider" Minimum="1" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                                    ValueChanged="LevelChanged" />
+                        </DockPanel>
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" x:Name="QualityPanel">
+                        <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'QUALITY'}" />
+                        <DockPanel>
+                            <TextBox x:Name="QualityBox" DockPanel.Dock="Right" Width="44" Margin="10,0,0,0" TextAlignment="Center" LostFocus="QualityTyped" KeyDown="NumberKeyDown" />
+                            <Slider x:Name="QualitySlider" Minimum="0" Maximum="30" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                                    ValueChanged="QualityChanged" />
+                        </DockPanel>
+                    </StackPanel>
+                </Grid>
+
+                <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'CORRUPTION'}" />
+                <WrapPanel x:Name="ModeButtons" />
+                <StackPanel x:Name="VolatilePanel" Visibility="Collapsed">
+                    <TextBlock Style="{StaticResource Shell.Secondary}" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,6"
+                               Text="{l:Loc 'Volatile Vaal Orb result: the unique is corrupted and each explicit mod is rolled in its 0.78-1.22 range. The destroyed outcome is not made.'}" />
+                    <Button x:Name="RollVolatileButton" Click="RollVolatile" HorizontalAlignment="Left" Margin="0,0,0,4"
+                            ToolTip="{l:Loc 'Roll the surviving Volatile Vaal Orb result'}" AutomationProperties.Name="{l:Loc 'Roll volatile'}">
+                        <StackPanel Orientation="Horizontal">
+                            <md:PackIcon Kind="DiceMultiple" Margin="0,0,6,0" VerticalAlignment="Center" />
+                            <TextBlock Text="{l:Loc 'Roll volatile'}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+
+                <DockPanel Margin="0,14,0,0">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Style="{StaticResource Crafter.Heading}" Text="{l:Loc 'MODIFIERS'}" Margin="0" />
+                        <TextBlock x:Name="ModHint" Style="{StaticResource Shell.Secondary}" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </DockPanel>
+                <StackPanel x:Name="ModRows" Margin="0,8,0,0" />
+                <TextBlock x:Name="NoMods" Style="{StaticResource Shell.Secondary}" Margin="0,6,0,0" TextWrapping="Wrap"
+                           Text="{l:Loc 'Choose a unique on the left.'}" />
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Right: how the unique looks, and what to do with it. -->
+        <Border Grid.Column="2" Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1,0,0,0">
+            <DockPanel Margin="16,14,16,12">
+                <StackPanel DockPanel.Dock="Bottom">
+                    <TextBox x:Name="LabelBox" md:HintAssist.Hint="{l:Loc 'Label in the saved list (optional)'}" Margin="0,0,0,8" TextChanged="LabelChanged" />
+                    <WrapPanel>
+                        <Button x:Name="SaveButton" Click="SaveItem" IsEnabled="False" ToolTip="{l:Loc 'Keep the unique in the saved list to come back to it'}"
+                                AutomationProperties.Name="{l:Loc 'Save'}">
+                            <StackPanel Orientation="Horizontal">
+                                <md:PackIcon Kind="ContentSaveOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{l:Loc 'Save'}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="GiveButton" Style="{StaticResource Shell.PrimaryButton}" Click="GiveItem" IsEnabled="False"
+                                ToolTip="{l:Loc 'Put the unique into the inventory of the character in game (the Waypoint Tools mod)'}"
+                                AutomationProperties.Name="{l:Loc 'Give item'}" ToolTipService.ShowOnDisabled="True">
+                            <StackPanel Orientation="Horizontal">
+                                <md:PackIcon Kind="GiftOutline" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{l:Loc 'Give item'}" />
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="CopyButton" Click="CopyCommand" IsEnabled="False" ToolTip="{l:Loc 'Copy the chat command that gives this item'}"
+                                AutomationProperties.Name="{l:Loc 'Copy the chat command that gives this item'}">
+                            <md:PackIcon Kind="ContentCopy" />
+                        </Button>
+                        <Button Click="ResetCrafter" AutomationProperties.Name="{l:Loc 'Reset'}"
+                                ToolTip="{l:Loc 'Start over with an empty item: no unique, no modifiers, the searches cleared. Saved items stay.'}">
+                            <StackPanel Orientation="Horizontal">
+                                <md:PackIcon Kind="Broom" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock Text="{l:Loc 'Reset'}" />
+                            </StackPanel>
+                        </Button>
+                    </WrapPanel>
+                </StackPanel>
+                <TextBlock Style="{StaticResource Crafter.Heading}" DockPanel.Dock="Top" Text="{l:Loc 'PREVIEW'}" Margin="0,0,0,8" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Margin="0,0,0,10">
+                    <Border x:Name="PreviewCard" CornerRadius="6" BorderThickness="1" Background="{DynamicResource Shell.Background}" VerticalAlignment="Top">
+                        <StackPanel>
+                            <Border x:Name="PreviewHeader" CornerRadius="5,5,0,0" Padding="12,10">
+                                <StackPanel x:Name="PreviewTitle" />
+                            </Border>
+                            <StackPanel x:Name="PreviewBody" Margin="14,8,14,12" />
+                        </StackPanel>
+                    </Border>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
+        <!-- What happened last. -->
+        <Border Grid.Row="1" Grid.ColumnSpan="3" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Padding="14,6">
+            <DockPanel>
+                <md:PackIcon x:Name="StatusIcon" Kind="InformationOutline" Margin="0,0,8,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.TextSecondary}" />
+                <TextBlock x:Name="StatusText" Style="{StaticResource Shell.Secondary}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" VerticalAlignment="Center" />
+            </DockPanel>
+        </Border>
+    </Grid>
+</l:FormWindow>

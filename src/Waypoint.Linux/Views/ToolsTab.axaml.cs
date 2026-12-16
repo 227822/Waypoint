@@ -23,6 +23,9 @@ partial class ToolsTab : UserControl
         CrafterButton.Content = L.Text("Open item crafter");
         CrafterTitle.Text = L.Text("Item crafter");
         CrafterText.Text = L.Text("Make any item: a base, its rarity, modifiers with their values, sockets and influences. Save it to come back to it, and give it to the character in game.");
+        UniqueCrafterButton.Content = L.Text("Open unique crafter");
+        UniqueCrafterTitle.Text = L.Text("Unique crafter");
+        UniqueCrafterText.Text = L.Text("Spawn any unique with a chosen corruption implicit or a Volatile Vaal Orb result. Save it or give it to the character in game.");
         PobButton.Content = L.Text("Open PoB importer");
         PobTitle.Text = L.Text("Path of Building importer");
         PobText.Text = L.Text("Import a Path of Building 3.29 share code or XML file offline into a character: gear, gems, flasks, passive tree, ascendancy, and tattoos.");
@@ -40,6 +43,7 @@ partial class ToolsTab : UserControl
 
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
+    UniqueCrafterWindow? _uniqueCrafter;
     PobImportWindow? _pobImporter;
 
     MapViewerWindow? _mapViewer;
@@ -130,6 +134,20 @@ partial class ToolsTab : UserControl
         _crafter = new ItemCrafterWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
         _crafter.Closed += (_, _) => _crafter = null;
         _crafter.Show();
+    }
+
+    /// <summary>The unique crafter's window, or the one already open brought forward.</summary>
+    void OpenUniqueCrafter(object? sender, RoutedEventArgs e)
+    {
+        if (_uniqueCrafter is { IsVisible: true })
+        {
+            if (_uniqueCrafter.WindowState == WindowState.Minimized) _uniqueCrafter.WindowState = WindowState.Normal;
+            _uniqueCrafter.Activate();
+            return;
+        }
+        _uniqueCrafter = new UniqueCrafterWindow(_shared) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        _uniqueCrafter.Closed += (_, _) => _uniqueCrafter = null;
+        _uniqueCrafter.Show();
     }
 
     /// <summary>The offline Path of Building 3.29 importer window, or the one already open brought forward.</summary>

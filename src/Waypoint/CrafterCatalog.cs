@@ -4,11 +4,11 @@ using System.Text.RegularExpressions;
 
 namespace Waypoint;
 
-sealed record CraftStat(string Id, int Min, int Max);
+sealed record CraftStat(string Id, int Min, int Max, bool Scalable = true);
 
 /// <param name="Generation">Mods.dat GenerationType: 1 prefix, 2 suffix, 3 implicit, 5 corruption, 28/29 Eldritch …</param>
 sealed record CraftMod(string Id, string Name, int Generation, int Domain, int Level, IReadOnlyList<int> Families,
-    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats)
+    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats, bool Unscalable = false)
 {
     public bool Prefix => Generation == 1;
     public bool Suffix => Generation == 2;
@@ -45,6 +45,14 @@ sealed record StatDescription(IReadOnlyList<string> Stats, IReadOnlyList<Descrip
 
 sealed record RareWord(int List, uint Key, string Text);
 
+/// <summary>A unique modifier from a catalog "unique" line: its list, a representative roll and the unique's own range
+/// per stat.</summary>
+sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges);
+
+/// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
+sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
+    bool Volatile, IReadOnlyList<UniqueMod> Mods);
+
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
 /// Agents/docs/dev/item-crafter.md): item classes, bases, the mods each base can have, how the game words their stats,
@@ -57,6 +65,7 @@ sealed class CrafterCatalog
     public IReadOnlyDictionary<string, CraftMod> Mods { get; }
     public IReadOnlyDictionary<int, IReadOnlyList<CraftMod>> Pools { get; }
     public IReadOnlyList<RareWord> Words { get; }
+    public IReadOnlyList<CraftUnique> Uniques { get; }
     readonly Dictionary<string, StatDescription> _descriptions;
     readonly Dictionary<int, Dictionary<string, int>> _tiers = [];
 
@@ -64,7 +73,8 @@ sealed class CrafterCatalog
     public DateTime Built { get; private set; }
 
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
-        Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words)
+        Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
+        List<CraftUnique>? uniques = null)
     {
         Classes = classes;
         Bases = bases;
@@ -72,6 +82,7 @@ sealed class CrafterCatalog
         Pools = pools;
         _descriptions = descriptions;
         Words = words;
+        Uniques = uniques ?? [];
     }
 
     static CrafterCatalog? _loaded;
@@ -130,6 +141,7 @@ sealed class CrafterCatalog
         var poolIds = new Dictionary<int, List<string>>();
         var descriptions = new Dictionary<string, StatDescription>(StringComparer.Ordinal);
         var words = new List<RareWord>();
+        var uniques = new List<CraftUnique>();
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -147,7 +159,9 @@ sealed class CrafterCatalog
                     var mod = new CraftMod(Str(e, "id"), Str(e, "name"), Int(e, "generation"), Int(e, "domain"), Int(e, "level"),
                         [.. e.GetProperty("families").EnumerateArray().Select(f => f.GetInt32())],
                         [.. e.GetProperty("tags").EnumerateArray().Select(t => t.GetString()!)],
-                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max")))]);
+                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max"),
+                            Bool(s, "scalable", true)))],
+                        Bool(e, "unscalable", false));
                     mods[mod.Id] = mod;
                     break;
                 case "base":
@@ -169,10 +183,18 @@ sealed class CrafterCatalog
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
                     break;
+                case "unique":
+                    uniques.Add(new CraftUnique(Str(e, "name"), Str(e, "base"), Str(e, "class"), Int(e, "itemLevel"),
+                        e.TryGetProperty("states", out var stateArray) ? [.. stateArray.EnumerateArray().Select(s => s.GetString()!)] : [],
+                        Int(e, "fractured"), Bool(e, "volatile", false),
+                        [.. e.GetProperty("mods").EnumerateArray().Select(m => new UniqueMod(Str(m, "id"), Str(m, "section"),
+                            m.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+                            m.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []))]));
+                    break;
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words);
+        return new(classes, bases, mods, resolved, descriptions, words, uniques);
     }
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
@@ -199,6 +221,9 @@ sealed class CrafterCatalog
 
     static string Str(JsonElement e, string name) => e.GetProperty(name).GetString() ?? "";
     static int Int(JsonElement e, string name) => e.GetProperty(name).GetInt32();
+    static bool Bool(JsonElement e, string name, bool fallback) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean() : fallback;
 
     /// <summary>A base's pool, for an item with these mods: a cluster jewel's affixes ("pool") are its theme's, where its
     /// notables are; without a theme, and for every other pool, the base's own.</summary>

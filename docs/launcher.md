@@ -123,7 +123,7 @@ work from, beside a source checkout. It has no `live.ps1`, source or git, so `Re
   client control bridge or Frida. Nothing can read the replies.
 - **Tools** offers the item crafter as on a source copy. Its window reads the release Gateway's assembly before asking it for
   the `crafter` mode ([below](#tools-the-item-crafter)), so a release older than the hook says so instead of starting a server.
-  **Give item** goes through the Waypoint Tools mod, as on a source copy.
+  The unique crafter uses the same hook and the same Waypoint Tools mod for **Give item**.
 
 Waypoint drives it only through `LocalExile.exe --json` (`LocalExileTool`), one JSON event per line:
 
@@ -559,7 +559,7 @@ A link to a section Simple mode's list lacks (a log, from a failure) shows that 
 | Logs | every server's `logs\live-*.log` with its `.err`, the walk-map recorder, the dev host, the client's `Client\logs\Client.txt`, the launcher's own lines, and "All errors" from all of them | follows each file twice a second; a file `live.ps1` recreates starts over; a large file from its last 512 KB |
 | Accounts | the accounts and their characters, searchable; registering an account; creating a character; creating, duplicating, renaming, setting a password and deleting with everything stopped | the list and those changes are the adapter's (`QueryAccounts`, `Register`, `ManageAccount`, powered natively by `AccountStore.cs` with `AccountData.py` fallback when run standalone; [account-management.md](account-management.md)); Register and Create go through the server's dev account service (`GameServer.Host`, its `Agents/docs/dev-server.md`): `register`, `create_character`; Waypoint builds and starts it when needed |
 | Console | the Gateway's chat commands for the character in game, with suggestions, usages, pinned lines and history | the server's client control bridge (`scripts/dev/client_control.py --stdio`); the lists come from the built Gateway (`GameServer.Gateway commands` and `values`) |
-| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the Path of Building importer, the lab layout, the loot filter editor | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; read-only `data/client.db` (and `data/world.db`) for the Path of Building importer; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout; nothing from the server for the loot filter. The map viewer and Path of Building importer cards re-check game-data availability off the UI thread when Tools opens, after setup/updates, and when Gateway or Auth starts or stops listening (`ToolsAvailability`) |
+| Tools | tools for the game itself, each in its own window: the map viewer, the item crafter, the unique crafter, the Path of Building importer, the lab layout, the loot filter editor | the server's item crafter hook (its `Agents/docs/dev/item-crafter.md`): `GameServer.Gateway crafter`, and items given through the Waypoint Tools mod; read-only `data/client.db` (and `data/world.db`) for the Path of Building importer; the Gateway's `labyrinth <yyyy-mm-dd>` mode for the lab layout; nothing from the server for the loot filter. The map viewer and Path of Building importer cards re-check game-data availability off the UI thread when Tools opens, after setup/updates, and when Gateway or Auth starts or stops listening (`ToolsAvailability`) |
 | Settings | the appearance, the language, what closing the window does, updates, the checkout and its local launch profile (Advanced mode only) | saved as chosen; `Settings.cs` |
 
 ### No longer reached
@@ -1720,6 +1720,28 @@ moved to the `gm-commands` mod in v0.4.0-beta, so the `commands` list no longer 
 checkout needs updating and building; nothing starts. A release has the hook from v0.2.2-beta; its modifier wording comes
 from `client.db` from v0.4.0-beta.
 
+### Tools: the unique crafter
+
+**Open unique crafter** opens a window like the item crafter for spawning any unique LocalExile knows, including
+selectable variants such as `Name (Variant)` and Forbidden Flame/Flesh class or Uber variants. It reads the Gateway's
+additive `unique` catalog lines and gives items through the same Waypoint Tools mod as the item crafter. A Gateway
+without `unique` lines shows an empty unique list.
+
+- **Uniques** (left): search by name, base or class; choosing one puts its implicits, hidden mods and explicit modifiers
+  on the item with the unique's own ranges. Hidden modifiers are kept when giving the item but are not shown.
+- **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
+  - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
+    page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
+    Corrupted.
+  - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. It marks the item Corrupted
+    with no chosen corruption implicit, expands each explicit scalable stat's slider and box to its 0.78-1.22x
+    possible range, and **Roll volatile** rolls a surviving result the way the server does. The destroyed outcome is not
+    made. Switching back to None clamps explicit values to their native ranges.
+- **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits and
+  corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's settings, separate from item
+  crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the additive `unique` field.
+  **Reset** starts over.
+
 ### Tools: the Path of Building importer
 
 The importer accepts a Path of Building share code or XML and previews it before saving the character.
@@ -2045,7 +2067,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 | `AppearanceDialog.cs`, `ColorPickerDialog.cs`, `AccountActionDialog.cs`, `WindowBehaviorChoices.cs` | the appearance, an account change, the close choices |
 | `Workspace.cs`, `OutputPanel.xaml` | the app's side of the adapter: the last inspection, the operations and their output |
 | `SetupTab`, `ModsTab`, `BackupsTab`, `SettingsTab` | those sections |
-| `ToolsTab`, `ItemCrafterWindow`, `CrafterCatalog.cs`, `CraftedItems.cs`, `ItemImport.cs`, `ItemImportWindow`, `src/Launcher.Core/WaypointToolsMod.cs` | the Tools section; the item crafter, the Gateway's crafter data and the game's wording of modifiers, the saved items, importing an item copied from Path of Building or the game, giving it through the Waypoint Tools mod |
+| `ToolsTab`, `ItemCrafterWindow`, `UniqueCrafterWindow`, `CrafterCatalog.cs`, `UniqueCrafting.cs`, `CraftedItems.cs`, `ItemImport.cs`, `ItemImportWindow`, `src/Launcher.Core/WaypointToolsMod.cs` | the Tools section; the item crafter and unique crafter, the Gateway's crafter data and the game's wording of modifiers, Volatile Vaal ranges, the saved items, importing an item copied from Path of Building or the game, giving it through the Waypoint Tools mod |
 | `Loc.cs`, `src/Launcher.Core/Localization.cs`, `src/Launcher.Core/Resources/` | interface text in XAML and code, the languages (`L.Languages`) and their catalogs |
 | `src/Launcher.Core/` | the adapter's client (`RuntimeClient.cs`, `BridgeScripts.cs`), the mods, backups, accounts, setup guidance, checkout discovery, diagnostics, the single instance |
 | `scripts/` | the adapter: `RuntimeBridge.ps1` and its parts, `SaveBackup.py`, `AccountData.py` |

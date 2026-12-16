@@ -9,6 +9,7 @@ public partial class ToolsTab : UserControl
 {
     Shared _shared = null!;
     ItemCrafterWindow? _crafter;
+    UniqueCrafterWindow? _uniqueCrafter;
     PobImportWindow? _pobImporter;
     MapViewerWindow? _mapViewer;
     LabLayoutWindow? _labLayout;
@@ -141,6 +142,27 @@ public partial class ToolsTab : UserControl
         else _crafter.WindowStartupLocation = WindowStartupLocation.CenterScreen;
         _crafter.Closed += (_, _) => _crafter = null;
         _crafter.Show();
+    }
+
+    /// <summary>The unique crafter's window, or the one already open brought forward.</summary>
+    void OpenUniqueCrafter(object sender, RoutedEventArgs e)
+    {
+        if (_uniqueCrafter is { IsLoaded: true })
+        {
+            if (_uniqueCrafter.WindowState == WindowState.Minimized) _uniqueCrafter.WindowState = WindowState.Normal;
+            _uniqueCrafter.Activate();
+            return;
+        }
+        _uniqueCrafter = new UniqueCrafterWindow(_shared);
+        if (Window.GetWindow(this) is { WindowState: WindowState.Normal, IsVisible: true } main)
+        {
+            _uniqueCrafter.WindowStartupLocation = WindowStartupLocation.Manual;
+            _uniqueCrafter.Left = main.Left + (main.ActualWidth - _uniqueCrafter.Width) / 2;
+            _uniqueCrafter.Top = main.Top + (main.ActualHeight - _uniqueCrafter.Height) / 2;
+        }
+        else _uniqueCrafter.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        _uniqueCrafter.Closed += (_, _) => _uniqueCrafter = null;
+        _uniqueCrafter.Show();
     }
 
     /// <summary>The offline Path of Building 3.29 importer window, or the one already open brought forward.</summary>

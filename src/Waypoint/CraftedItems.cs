@@ -18,6 +18,10 @@ sealed class CraftedItem
     public string Key { get; set; } = Guid.NewGuid().ToString("N");
     public string Label { get; set; } = "";
     public string Base { get; set; } = "";
+    /// <summary>A unique's name as the Gateway's catalog calls it; null for normal, magic and rare items.</summary>
+    public string? Unique { get; set; }
+    /// <summary>The Unique crafter's corruption mode (none, vaal or volatile); saved with the item.</summary>
+    public string? UniqueMode { get; set; }
     public string Rarity { get; set; } = "rare";
     public int ItemLevel { get; set; } = 84;
     public int Quality { get; set; }
@@ -38,6 +42,7 @@ sealed class CraftedItem
     public string Spec() => JsonSerializer.Serialize(new
     {
         @base = Base,
+        unique = string.IsNullOrEmpty(Unique) ? null : Unique,
         rarity = Rarity,
         itemLevel = ItemLevel,
         quality = Quality > 0 ? Quality : (int?)null,
@@ -55,19 +60,24 @@ static class CraftedItems
 {
     internal static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
-    static string File => Path.Combine(Settings.Home, "crafted-items.json");
+    public const string DefaultFile = "crafted-items.json";
+    public const string UniqueFile = "unique-crafted-items.json";
 
-    public static List<CraftedItem> Load()
+    static string File(string fileName) => Path.Combine(Settings.Home, fileName);
+
+    public static List<CraftedItem> Load(string fileName = DefaultFile)
     {
-        try { return System.IO.File.Exists(File) ? JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(File), Json) ?? [] : []; }
+        string file = File(fileName);
+        try { return System.IO.File.Exists(file) ? JsonSerializer.Deserialize<List<CraftedItem>>(System.IO.File.ReadAllText(file), Json) ?? [] : []; }
         catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { return []; }
     }
 
-    public static void Save(IEnumerable<CraftedItem> items)
+    public static void Save(IEnumerable<CraftedItem> items, string fileName = DefaultFile)
     {
-        Directory.CreateDirectory(Path.GetDirectoryName(File)!);
-        string temp = File + ".tmp";
+        string file = File(fileName);
+        Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+        string temp = file + ".tmp";
         System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(items.ToList(), Json));
-        System.IO.File.Move(temp, File, overwrite: true);
+        System.IO.File.Move(temp, file, overwrite: true);
     }
 }
