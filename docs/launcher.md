@@ -1163,6 +1163,11 @@ or Accounts: it blocks only a start, and the message names it. **Update** and
 **Update all** appear when the confirmed repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
 Build all mods, Check live status (Python with Frida), Gateway log, the operation log, and the backup choice.
 
+**Browse** opens on **All mods**. Each row has a small **Official**, **Community** or **Custom** badge.
+The picker can narrow the list to the official repository, the community catalogue or a repository you added.
+When a repository you added also appears in the catalogue, All mods shows its own listing once per mod and channel.
+Different publishers keep separate rows even when their mods share an ID. Select a specific repository to open it on GitHub.
+
 The community catalogue v1 reader in Launcher.Core reads the published `LocalExile/Archives` snapshot
 (`https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json`) over CDN with zero GitHub API calls
 and lists it under **Browse → Community mods (LocalExile/Archives)** once published (a 404 before publication is handled
@@ -1182,7 +1187,7 @@ calls for third-party repositories that publish one — and falls back seamlessl
 index is present. Repository snapshots and HTTP ETags are cached on disk under Waypoint's data directory (`mod-cache\`
 and `github-cache\`) for browsing, sequential digest-pinned installs reuse a fresh in-process live verification window or
 perform targeted single-tag lookups instead of re-paginating full release history (disk-cached views and source choices
-verify live), and custom repositories that own no installed mods load lazily when selected in Browse. If GitHub's API rate
+verify live), and custom repositories that own no installed mods load when you open All mods or select them in Browse. If GitHub's API rate
 limit is reached, Waypoint records the reset time, preserves previously cached mod lists instead of marking them
 unavailable, and shows when requests will resume.
 

@@ -35,7 +35,8 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public ModPublisher? Publisher { get; init; }
     /// <summary>True when this row came from the LocalExile/Archives community catalogue snapshot rather than a configured repository.</summary>
     public bool FromCommunityCatalogue { get; init; }
-    /// <summary>The Browse picker entry that displays this row.</summary>
+    public string SourceBadge => FromCommunityCatalogue ? L.Text("Community")
+        : Publisher?.Official == true ? L.Text("Official") : L.Text("Custom");
     public ModSource BrowseSource => FromCommunityCatalogue ? ModSource.Community : Source;
     public ModTrust Trust { get; init; }
     // Installed is the occupant of the runtime slot. Only a verified listing owns its controls.
@@ -821,6 +822,36 @@ sealed class ModBrowser(Shared shared) : IDisposable
         return view.Mods.Select(m => Resolve(source, view, m, byId.GetValueOrDefault(m.Id), Error(source) is null) with
             { Job = Job(m.Id), NativeModsDisabled = disabled, TotalDownloads = view.TotalDownloads(m.Id) })
             .OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+
+    // All mods is a view only. Each row keeps its own source for details, downloads and trust checks.
+    public IEnumerable<ModSource> BrowseSources(ModSource? selected) => selected is null ? Listings : [selected];
+
+    public bool NeedsBrowseRead(ModSource? selected) => BrowseSources(selected).Any(NeedsRead);
+    bool NeedsRead(ModSource source) => !IsFresh(source) && Error(source) is null
+        && !(source.IsCommunityCatalogue && CommunityNotPublished);
+
+    public async Task ReadBrowseAsync(ModSource? selected, bool again)
+    {
+        foreach (var source in BrowseSources(selected).ToArray())
+            if (IsStillConfigured(source) && (again || NeedsRead(source)))
+                await ReadAsync(source, again);
+    }
+
+    public IEnumerable<BrowseItem> BrowseItems(ModSource? selected, IReadOnlyList<ModEntry> installed) =>
+        selected is not null ? Items(selected, installed)
+            : CombinedItems(Listings.SelectMany(source => Items(source, installed)));
+
+    // Prefer the configured repository's full history when Archives also lists that publisher.
+    internal static IEnumerable<BrowseItem> CombinedItems(IEnumerable<BrowseItem> rows) =>
+        rows.OrderBy(row => row.FromCommunityCatalogue)
+            .DistinctBy(row => (row.Listing.Id, row.Publisher?.RepositoryId, row.Publisher?.OwnerId,
+                row.Publisher is null ? row.Source.CacheKey : row.Canonical.Channel));
+
+    public string? BrowseProblem(ModSource? selected)
+    {
+        var problems = BrowseSources(selected).Select(source => ModsText.BrowseProblem(this, source)).OfType<string>().Distinct();
+        return string.Join("\n", problems) is { Length: > 0 } message ? message : null;
     }
 
     string? _cachedModuleRoot;
@@ -2223,6 +2254,8 @@ static class ModsText
     public static string SourceName(ModSource source) => source.IsOfficial ? L.Text("Official mods ({0})", source.Key)
         : source.IsCommunityCatalogue ? L.Text("Community mods ({0})", source.Key)
         : source.Selection;
+
+    public static string BrowseCount(int count) => count == 1 ? L.Text("1 mod") : L.Text("{0} mods", count);
 
     public static string Downloads(long? count) => count switch
     {

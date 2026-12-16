@@ -11,6 +11,38 @@ public class ModBrowserTests : IDisposable
         new("bossloot", "Boss Loot", "Repository description", "Repository author", version, "feature", true, "mods/bossloot", [], true), null, entry);
 
     [Fact]
+    public void All_mods_keeps_distinct_publishers_and_channels_and_prefers_configured_history()
+    {
+        var official = Offer(Installed()) with
+        {
+            Publisher = new(ModPublisher.OfficialRepositoryId, ModPublisher.OfficialOwnerId, ModSource.Official)
+        };
+        var repo = new ModSource("author", "mods");
+        var community = official with { Source = repo, Publisher = new(21, 31, repo), FromCommunityCatalogue = true };
+        var alias = new ModSource("author", "old-name");
+        var configured = community with { Source = alias, FromCommunityCatalogue = false };
+        var branch = repo with { Branch = "dev", SourceOnly = true };
+        var development = configured with { Source = branch, Publisher = new(21, 31, branch) };
+        var transferred = community with { Publisher = new(21, 32, repo) };
+        var other = community with { Listing = community.Listing with { Id = "other" } };
+
+        var rows = ModBrowser.CombinedItems([community, official, configured, development, transferred, other]).ToList();
+        Assert.Equal(5, rows.Count);
+        Assert.DoesNotContain(community, rows);
+        Assert.Contains(configured, rows);
+        Assert.Contains(development, rows);
+        Assert.Contains(transferred, rows);
+        Assert.Contains(other, rows);
+        Assert.Contains(official, rows);
+        Assert.Equal(L.Text("Official"), official.SourceBadge);
+        Assert.Equal(L.Text("Community"), community.SourceBadge);
+        Assert.Equal(L.Text("Custom"), configured.SourceBadge);
+        Assert.Equal(L.Text("Custom"), (official with { Publisher = new(21, 31, ModSource.Official) }).SourceBadge);
+        Assert.Equal(ModSource.Community, community.BrowseSource);
+        Assert.Equal(alias, configured.BrowseSource);
+    }
+
+    [Fact]
     public void Browse_shows_the_repository_total_and_each_version_shows_its_own_count()
     {
         var release = new ModRelease("bossloot", ReleaseVersion.Parse("1.0.0")!, "bossloot-v1.0.0", "", "", "", 0, null, null);

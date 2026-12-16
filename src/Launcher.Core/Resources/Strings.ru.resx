@@ -1115,6 +1115,9 @@
   <data name="Text_144d877d3f41" xml:space="preserve">
     <value>Дублировать аккаунт</value>
   </data>
+  <data name="Text_145157d29869" xml:space="preserve">
+    <value>1 мод</value>
+  </data>
   <data name="Text_145f571c3001" xml:space="preserve">
     <value>Длительность уведомления об автосборе (с)</value>
   </data>
@@ -2139,6 +2142,9 @@
   <data name="Text_26c452056aad" xml:space="preserve">
     <value>Эта лига остаётся отдельной от Standard. Смерть в режиме Hardcore окончательна.</value>
   </data>
+  <data name="Text_26f44c86a9d9" xml:space="preserve">
+    <value>Все моды</value>
+  </data>
   <data name="Text_27122bb3324c" xml:space="preserve">
     <value>Выберите лигу, затем настройте её режим игры и модули.</value>
   </data>
@@ -2370,6 +2376,9 @@
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Сегодня</value>
+  </data>
+  <data name="Text_2b1b3ec43637" xml:space="preserve">
+    <value>Моды пока не установлены. Откройте обзор официальных модов и модов сообщества.</value>
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>Настройка остановлена</value>
@@ -9849,6 +9858,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>«{0}» — неизвестный редактору базовый тип; фильтр видит его как написано.</value>
   </data>
+  <data name="Text_bb501d7877eb" xml:space="preserve">
+    <value>Сообщество</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Далее выберите модули и проверьте свою лигу.</value>
   </data>
@@ -12410,9 +12422,6 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ed85a6063327" xml:space="preserve">
     <value>Сведения о модуле и зависимости ({0})</value>
-  </data>
-  <data name="Text_ed9e4659eee6" xml:space="preserve">
-    <value>Моды ещё не установлены. В «Каталоге» есть официальные моды для установки.</value>
   </data>
   <data name="Text_edab1377682d" xml:space="preserve">
     <value>Перед запуском проверьте подготовку ниже.</value>
