@@ -10513,6 +10513,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c86ca7b723e9" xml:space="preserve">
     <value>A mod that runs in every league. Untick it to take it off the list.</value>
   </data>
+  <data name="Text_c87ca5410091" xml:space="preserve">
+    <value>These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings.</value>
+  </data>
   <data name="Text_c87d285421d0" xml:space="preserve">
     <value>The tested version could not be chosen (git exit {0}).</value>
   </data>

@@ -754,13 +754,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
     public bool IsLeceReady => NativeModsEnabled && NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory);
 
     /// <summary>Whether LECE needs to be installed, enabled, or auto-updated to satisfy <paramref name="nativeClient"/>.</summary>
-    public bool NeedsLeceSetupOrUpdate(NativeClientSummary? nativeClient)
+    public bool NeedsLeceSetupOrUpdate(NativeClientSummary? nativeClient) =>
+        nativeClient is not null && NeedsLeceSetupOrUpdate(Environment.CurrentDirectory, IsLeceReady, nativeClient);
+
+    internal static bool NeedsLeceSetupOrUpdate(string root, bool ready, NativeClientSummary nativeClient)
     {
-        if (nativeClient is null) return false;
-        string root = Environment.CurrentDirectory;
-        if (nativeClient.Required)
-            return !IsLeceReady || !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(root, nativeClient.SdkVersionRange);
-        return IsLeceReady && !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(root, nativeClient.SdkVersionRange);
+        if (!ready) return nativeClient.Required;
+        return !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(root, nativeClient.SdkVersionRange)
+            || (nativeClient.NeedsCacheBridge && !NativeModsSdkCompatibility.HasInstalledBridge(root));
     }
 
     /// <summary>Returns a blocking error message when a mod requires LECE and LECE is missing or disabled; null when allowed.</summary>
@@ -1157,6 +1158,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (enabled && RequiredExtenderError(mod.DisplayTitle, mod.NativeClient?.Required == true,
             NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory), NativeModsEnabled) is { } leceError)
             throw new InvalidOperationException(leceError);
+        if (enabled && mod.NativeClient is { NeedsCacheBridge: true } && IsLeceReady
+            && !NativeModsSdkCompatibility.HasInstalledBridge(Environment.CurrentDirectory))
+            throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
         if (enabled && mod.NativeClient is { Required: true } reqNc && IsLeceReady &&
             !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(Environment.CurrentDirectory, reqNc.SdkVersionRange))
             throw new InvalidOperationException(OutdatedExtenderError(
@@ -1304,11 +1308,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
             try { modName = DualModManifest.LoadFromFile(Path.Combine(sourceDir, "mod.json")).DisplayName; }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException) { }
 
-            var sdkReq = new ModSdkRequirement(modId, modName, stagedNative.SdkVersionRange, stagedNative.Required);
+            var sdkReq = ModSdkRequirement.FromClient(modId, modName, stagedNative);
             bool ready = await ensureExtender(sdkReq, msg => job?.Show(msg, 0, indeterminate: true));
-            if (!ready && stagedNative.Required)
+            if (!ready && (stagedNative.Required || stagedNative.NeedsCacheBridge))
                 return (new BridgeResult(false, L.Text("Operation cancelled."), serverResult.Snapshot, Cancelled: true), false);
         }
+
+        if (stagedNative.NeedsCacheBridge && IsLeceReady && !NativeModsSdkCompatibility.HasInstalledBridge(root))
+            throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
 
         job?.Show(L.Text("Building client…"), 0, indeterminate: true);
         using var built = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, modId);
@@ -1925,7 +1932,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
         // Mods that require LECE (or dual-side mods requiring a newer LECE SDK while LECE is enabled) need LECE ready & up to date.
         if (needsLeceSetup && stagedNative is not null)
         {
-            var sdkReq = new ModSdkRequirement(staged.Id, audit.ModName, stagedNative.SdkVersionRange, requiresLece);
+            var sdkReq = ModSdkRequirement.FromClient(staged.Id, audit.ModName, stagedNative);
             if (ensureExtender is not null)
             {
                 bool ready = await ensureExtender(sdkReq, msg => job.Show(msg, 0, indeterminate: true));
@@ -1953,9 +1960,18 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 End(job);
                 if (requiresLece && !IsLeceReady)
                     throw new InvalidOperationException(RequiredExtenderError(audit.ModName, true, NativeModsExtender.IsInstalledOnDisk(root), NativeModsEnabled)!);
+                if (stagedNative.NeedsCacheBridge && !NativeModsSdkCompatibility.HasInstalledBridge(root))
+                    throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
                 throw new InvalidOperationException(OutdatedExtenderError(
                     audit.ModName, stagedNative.SdkVersionRange, WaypointExtenderManager.ReadState(root)?.ExtenderVersion));
             }
+        }
+        // Setup may have returned success for an optional client on an incomplete
+        // runtime. A legacy bridge warning must not become a successful install.
+        if (CacheBridgeError(stagedNative, IsLeceReady, audit) is { } bridgeError)
+        {
+            End(job);
+            throw new InvalidOperationException(bridgeError);
         }
         foreach (var warning in audit.Validation.Warnings)
             shared.Logs.Write($"[nativemods] {warning.Code} {warning.Message}", Severity.Warning);
@@ -1978,6 +1994,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
         try { return await CommitPackageAsync(job, split, operationName, item, true, staged.Folder, audit.RawAccessRequested, stop); }
         finally { ModRepository.Discard(split); }
     }
+
+    internal static string? CacheBridgeError(NativeClientSummary? client, bool ready, InstallAuditReport audit) =>
+        ready && client is { NeedsCacheBridge: true }
+            ? audit.Validation.Warnings.FirstOrDefault(w => w.Code == "LECE001")?.Message
+            : null;
 
     readonly SemaphoreSlim _nativeInstall = new(1, 1);
 

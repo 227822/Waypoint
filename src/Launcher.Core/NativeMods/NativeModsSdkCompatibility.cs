@@ -9,7 +9,12 @@ public sealed record ModSdkRequirement(
     string ModId,
     string ModName,
     string SdkVersionRange,
-    bool Required);
+    bool Required,
+    bool NeedsCacheBridge = false)
+{
+    public static ModSdkRequirement FromClient(string id, string name, NativeClientSummary client) =>
+        new(id, name, client.SdkVersionRange, client.Required, client.NeedsCacheBridge);
+}
 
 /// <summary>Result of evaluating the installed LECE version against one or more mods' <c>sdkVersionRange</c> expressions.</summary>
 public enum SdkCompatibilityStatus
@@ -36,6 +41,7 @@ public sealed record SdkCompatibilityReport(
     IReadOnlyList<ModSdkRequirement> UnsatisfiedRequirements,
     IReadOnlyList<ModSdkRequirement> InvalidRequirements)
 {
+    public bool MissingCacheBridge { get; init; }
     public bool IsSatisfied => Status == SdkCompatibilityStatus.Satisfied;
     public bool NeedsUpdate => Status == SdkCompatibilityStatus.UpdateRequired;
 }
@@ -77,7 +83,7 @@ public sealed record SdkEnsureResult(
 /// <summary>
 /// Evaluates mod <c>nativeClient.sdkVersionRange</c> requirements against the installed LECE version and
 /// automatically downloads, verifies, and deploys a compatible <c>LocalExile/LocalExile-ClientExtender</c> release
-/// when a mod requires a newer SDK version.
+/// when a mod requires a newer SDK version or the cache bridge.
 /// </summary>
 public static class NativeModsSdkCompatibility
 {
@@ -111,33 +117,56 @@ public static class NativeModsSdkCompatibility
         var ledger = WaypointModInstaller.ReadLedger(root);
         var choices = NativeModsClientStore.ActiveChoices(serverModsRoot, ledger);
 
-        // 1. Live client mod manifests under Client/Mods/<id>/mod.json
-        string clientModsRoot = WaypointModInstaller.GetClientModsRoot(root);
-        CollectFromModDirectories(clientModsRoot, choices, requirements);
+        // Use the cache builder's view of standalone mods, excluding disabled and parked payloads.
+        foreach (var manifest in NativeModsClientStore.StandaloneClientMods(root, ledger))
+        {
+            if (manifest.NativeClient is not { } nc) continue;
+            requirements[manifest.Id] = new ModSdkRequirement(manifest.Id, manifest.DisplayName,
+                nc.SdkVersionRange, nc.Required, NativeModsClientStore.HasMergedCacheContent(nc));
+        }
 
-        // 2. Deployed dual-side mods recorded in Client/Mods/.nativemods-ledger.json (fallback when not already collected)
+        // Managed mods follow the active server folder, including pending re-enables.
         foreach (var mod in ledger.Mods)
         {
-            if (requirements.ContainsKey(mod.Id)) continue;
             if (!choices.GetValueOrDefault(mod.Id, mod.Manifest.Enabled)) continue;
             if (mod.Manifest.NativeClient is not { } nc) continue;
             requirements[mod.Id] = new ModSdkRequirement(
                 mod.Id,
                 string.IsNullOrWhiteSpace(mod.Name) ? mod.Id : mod.Name,
                 nc.SdkVersionRange,
-                nc.Required);
+                nc.Required,
+                NativeModsClientStore.HasMergedCacheContent(mod));
         }
 
-        // 3. Enabled dual-side mods in the active mod folder not yet deployed to Client/Mods/
+        // Enabled dual-side mods in the active mod folder not yet deployed to Client/Mods/
         CollectFromModDirectories(serverModsRoot, choices, requirements);
 
-        // 4. Incoming mod (install / update / enable) overrides any older installed requirement for the same ID
+        // Incoming mod (install / update / enable) overrides any older installed requirement for the same ID
         if (incomingMod is not null)
             requirements[incomingMod.ModId] = incomingMod;
 
         return requirements.Values
             .OrderBy(r => r.ModId, StringComparer.OrdinalIgnoreCase)
             .ToArray();
+    }
+
+    public static bool HasInstalledBridge(string root) =>
+        !LeceBridgeInvoker.IsLinkedClient(root)
+        && LeceBridgeInvoker.HasCacheBridge(WaypointExtenderManager.GetManagedHostDir(root));
+
+    public static SdkCompatibilityReport EvaluateInstalled(string root, string? version, IReadOnlyList<ModSdkRequirement> requirements)
+    {
+        var report = Evaluate(version, requirements);
+        if (!requirements.Any(r => r.NeedsCacheBridge) || HasInstalledBridge(root)) return report;
+        if (report.Status == SdkCompatibilityStatus.InvalidRange)
+            return report with { MissingCacheBridge = true };
+
+        return report with
+        {
+            Status = SdkCompatibilityStatus.UpdateRequired,
+            MissingCacheBridge = true,
+            UnsatisfiedRequirements = report.UnsatisfiedRequirements.Union(requirements.Where(r => r.NeedsCacheBridge)).ToArray(),
+        };
     }
 
     /// <summary>Evaluates <paramref name="installedVersionText"/> against every requirement in <paramref name="requirements"/>.</summary>
@@ -184,7 +213,7 @@ public static class NativeModsSdkCompatibility
 
     /// <summary>
     /// Ensures the installed LECE extender in <paramref name="root"/> satisfies every enabled mod's (and optional
-    /// <paramref name="incomingMod"/>'s) <c>sdkVersionRange</c>. When a newer SDK is required, queries GitHub releases
+    /// <paramref name="incomingMod"/>'s) <c>sdkVersionRange</c>. When the SDK or cache bridge needs updating, queries GitHub releases
     /// for <see cref="NativeModsReleases.Repository"/>, selects the latest non-prerelease release satisfying all active
     /// mods, verifies SHA-256, deploys it via <see cref="NativeModsExtender.InstallAsync"/>, and rebuilds
     /// <c>Client/Mods/.merged-cache/</c> when stale.
@@ -211,14 +240,19 @@ public static class NativeModsSdkCompatibility
         if (requirements.Count == 0)
             return new SdkEnsureResult(SdkEnsureOutcome.AlreadySatisfied, rawInstalled, rawInstalled, null);
 
+        var report = EvaluateInstalled(root, rawInstalled, requirements);
+        SdkEnsureResult MissingBridge() => new(SdkEnsureOutcome.NoCompatibleRelease, rawInstalled, rawInstalled,
+            L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
+            ConflictingOrUnsatisfied: requirements.Where(r => r.NeedsCacheBridge).ToArray());
+
         // Preserve developer local builds (staged without version.txt) instead of clobbering them with a GitHub release.
         if (installedOnDisk && string.Equals(rawInstalled, "local", StringComparison.OrdinalIgnoreCase))
         {
+            if (report.MissingCacheBridge) return MissingBridge();
             log?.Invoke("[nativemods] installed LECE version is 'local'; skipping automatic SDK version update.");
             return new SdkEnsureResult(SdkEnsureOutcome.AlreadySatisfied, rawInstalled, rawInstalled, null);
         }
 
-        var report = Evaluate(rawInstalled, requirements);
         if (report.Status == SdkCompatibilityStatus.InvalidRange)
         {
             string summary = FormatRequirements(report.InvalidRequirements);
@@ -298,6 +332,11 @@ public static class NativeModsSdkCompatibility
                 ConflictingOrUnsatisfied: report.AllRequirements.Count > 1 ? report.AllRequirements : report.UnsatisfiedRequirements);
         }
 
+        // Do not download the same legacy build on every launch.
+        if (report.MissingCacheBridge && report.InstalledVersion is { } previous
+            && SemVer.Parse(candidate.Version).CompareTo(previous) == 0)
+            return MissingBridge();
+
         // Never silently downgrade an installed LECE release when a mod's upper bound is older than what is installed.
         if (report.InstalledVersion is { } currentVer &&
             SemVer.TryParse(candidate.Version, out var candidateVer) &&
@@ -345,6 +384,9 @@ public static class NativeModsSdkCompatibility
 
         try
         {
+            if (requirements.Any(r => r.NeedsCacheBridge) && !LeceBridgeInvoker.HasCacheBridge(staged.ManagedHostDir))
+                return MissingBridge();
+
             progress?.Invoke(L.Text("Installing LECE {0}…", staged.Version));
             var installed = await NativeModsExtender.InstallAsync(root, staged, mode, optedIn, isReleaseInstall, patcher, stop);
             if (!installed.Succeeded)
@@ -461,7 +503,7 @@ public static class NativeModsSdkCompatibility
                 if (requirements.ContainsKey(id)) continue;
                 if (!choices.GetValueOrDefault(id, manifestEnabled)) continue;
 
-                requirements[id] = new ModSdkRequirement(id, name, nc.SdkVersionRange, nc.Required);
+                requirements[id] = ModSdkRequirement.FromClient(id, name, nc);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
             {

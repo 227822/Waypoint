@@ -97,6 +97,36 @@ internal sealed class LeceBridgeInvoker
         Error = L.Text("Cannot modify LECE in a linked Client folder."),
     };
 
+    // Older distributions shipped the same DLL without the bridge. Inspect the exact
+    // entry point used by Invoke without calling it or locking files during an upgrade.
+    private static MethodInfo? EntryPoint(Assembly assembly)
+    {
+        var type = assembly.GetType("LocalExile.Client.Waypoint.LeceCacheBridge");
+        var method = type?.GetMethod("InvokeJson", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
+        return method?.ReturnType == typeof(string) && !method.ContainsGenericParameters ? method : null;
+    }
+
+    internal static bool HasCacheBridge(string hostDirectory)
+    {
+        string path = Path.GetFullPath(Path.Combine(hostDirectory, FileName));
+        if (!File.Exists(path) || !DualModPackageValidator.IsPhysicalPath(path)) return false;
+        BridgeContext? context = null;
+        try
+        {
+            context = new BridgeContext(path, new AssemblyDependencyResolver(path));
+            return EntryPoint(context.ReadAssembly(path)) is not null;
+        }
+        catch (Exception)
+        {
+            // An unreadable or incompatible assembly cannot supply the required API.
+            return false;
+        }
+        finally
+        {
+            context?.Unload();
+        }
+    }
+
     private BridgeResponse Invoke(BridgeRequest request)
     {
         if (IsLinkedClient(request.RootDirectory) || !DualModPackageValidator.IsPhysicalPath(_path))
@@ -118,9 +148,8 @@ internal sealed class LeceBridgeInvoker
         try
         {
             context = new BridgeContext(_path, new AssemblyDependencyResolver(_path));
-            var type = context.ReadAssembly(_path).GetType("LocalExile.Client.Waypoint.LeceCacheBridge");
-            var method = type?.GetMethod("InvokeJson", BindingFlags.Public | BindingFlags.Static, [typeof(string)]);
-            if (method?.ReturnType != typeof(string) || method.ContainsGenericParameters)
+            var method = EntryPoint(context.ReadAssembly(_path));
+            if (method is null)
                 return Legacy();
 
             string json = JsonSerializer.Serialize(request, Json);

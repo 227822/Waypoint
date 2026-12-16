@@ -81,6 +81,10 @@ public sealed class LeceBridgeTests : IDisposable
         var audit = NativeModsClientStore.AuditPackage(package, _root);
         Assert.True(audit.Succeeded);
         Assert.Contains(audit.Validation.Warnings, w => w.Code == "LECE001");
+        var patch = NativeModsClientStore.ReadNativeClientSummary(package)!;
+        Assert.NotNull(Waypoint.ModBrowser.CacheBridgeError(patch, true, audit));
+        Assert.Null(Waypoint.ModBrowser.CacheBridgeError(patch, false, audit));
+        Assert.Null(Waypoint.ModBrowser.CacheBridgeError(new NativeClientSummary(false, HasClientAssembly: true), true, audit));
         Assert.True((await NativeModsExtender.GetHealthAsync(_root, true, false)).MergedCacheStale);
         var outcome = NativeModsClientStore.RebuildMergedCacheForEnabledMods(_root);
         Assert.False(outcome.Rebuilt);
@@ -264,6 +268,9 @@ public sealed class LeceBridgeTests : IDisposable
         Directory.CreateDirectory(Path.Combine(mods, "parked", "files.off"));
         Standalone("off");
         File.WriteAllText(NativeModsClientStore.GetClientModStatePath(_root), """{"OFF":false}""");
+        var requirement = Assert.Single(NativeModsSdkCompatibility.CollectEnabledRequirements(_root));
+        Assert.Equal("standalone", requirement.ModId);
+        Assert.True(requirement.NeedsCacheBridge);
         var installer = new WaypointModInstaller();
         Assert.True(installer.Install(Package(_root), _root).Succeeded);
         Assert.Equal(["example", "standalone"], NativeModsClientStore.RebuildMergedCacheForEnabledMods(_root).IncludedMods);
@@ -409,6 +416,7 @@ public sealed class LeceBridgeTests : IDisposable
     public void Real_bridge_validates_invalid_data_and_builds_checks_and_cleans_a_loose_sprite_overlay()
     {
         var runtime = new LeceBridgeInvoker(_root, ["example"], bridgePath: RealBridge);
+        Assert.True(LeceBridgeInvoker.HasCacheBridge(Path.GetDirectoryName(RealBridge)!));
         var invalid = runtime.ValidatePackage(Package(_root));
         Assert.False(invalid.Ok);
         Assert.Contains(invalid.Diagnostics, d => d.Code.StartsWith("DAT", StringComparison.Ordinal));

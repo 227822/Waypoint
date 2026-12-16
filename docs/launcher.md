@@ -1999,14 +1999,18 @@ When a monitored server or the client stops, Waypoint checks the current workspa
   (with a warning icon when the extender is off). Installing or enabling a mod with `nativeClient.required: true` while LECE
   is not installed or disabled prompts the user to install and enable LECE first before allowing the mod to be installed or
   enabled. When LECE is already installed and enabled and an enabled or incoming mod's `nativeClient.sdkVersionRange`
-  requires a newer LECE SDK version than currently installed, Waypoint automatically queries
+  requires a newer LECE SDK version, Waypoint checks for updates. DAT, sprite, text and animation patches and action
+  aliases also require the LECE cache bridge. Waypoint checks the actual bridge entry point even when the SDK version
+  matches, including after unpacking a mod whose listing omitted these details. Waypoint automatically queries
   `LocalExile/LocalExile-ClientExtender` releases on GitHub, selects the latest non-prerelease release satisfying all active
-  mods' ranges, verifies its SHA-256, updates LECE in place, and rebuilds `Client/Mods/.merged-cache/` if needed (on both
+  mods' ranges, verifies its SHA-256 and any required bridge before replacing LECE, and rebuilds `Client/Mods/.merged-cache/` if needed (on both
   mod install/enable and pre-launch preflight; offline or conflicting-range cases report an actionable warning/error without
   silently downgrading). Waypoint checks the manifest, paths, file limits, hashes, `.ui` layouts and
   conflicts between declared resources. It asks before granting `rawAccess` or replacing stock paths. The installed LECE
   validates DAT, skill, sprite, text and VFX content and reports conflicts. If LECE is missing or too old for this check,
-  Waypoint warns during the audit. Optional client features can be installed before LECE is enabled.
+  Waypoint warns during the audit. With LECE enabled, installing or enabling a mod that needs the bridge stops if
+  no suitable build is available. Existing installations can still launch with a warning. Optional client features
+  can be installed before LECE is enabled. Local developer builds are never automatically replaced.
 - **Client data**. Server files install into `Mods/Binaries/<id>/` and client payloads into `Client/Mods/<id>/`.
   Waypoint includes the active mod folder's choices and enabled standalone mods in `Client/Mods/` when LECE checks or
   refreshes `Client/Mods/.merged-cache/` on install, enable, disable, uninstall and before an opted-in launch. Parked

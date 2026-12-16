@@ -284,7 +284,7 @@ partial class ModsTab : UserControl
             if (entry.Fingerprint.Length == 0) throw new InvalidOperationException(L.Text("Build or install this mod first; its binary manifest is missing."));
             if (enabled && entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
             {
-                var req = new ModSdkRequirement(entry.Id, entry.DisplayTitle, nc.SdkVersionRange, nc.Required);
+                var req = ModSdkRequirement.FromClient(entry.Id, entry.DisplayTitle, nc);
                 if (!await EnsureLeceForModAsync(req)) { Render(); return; }
             }
             if (!await _browser.SetEnabledAsync(entry, enabled))
@@ -351,7 +351,7 @@ partial class ModsTab : UserControl
             && !Dialog.Ask(Owner, DialogKind.Warning, entry.DisplayTitle, ModBrowser.IncompatibleQuestion(), L.Text("Build"), L.Text("Cancel"))) return;
         if (entry.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
         {
-            var req = new ModSdkRequirement(entry.Id, entry.DisplayTitle, nc.SdkVersionRange, nc.Required);
+            var req = ModSdkRequirement.FromClient(entry.Id, entry.DisplayTitle, nc);
             if (!await EnsureLeceForModAsync(req)) return;
         }
         try
@@ -512,7 +512,7 @@ partial class ModsTab : UserControl
         if (item.Incompatible && !Dialog.Ask(Owner, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel"))) return false;
         if (item.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
         {
-            var req = new ModSdkRequirement(item.Listing.Id, item.Title, nc.SdkVersionRange, nc.Required);
+            var req = ModSdkRequirement.FromClient(item.Listing.Id, item.Title, nc);
             if (!await EnsureLeceForModAsync(req)) return false;
         }
         try

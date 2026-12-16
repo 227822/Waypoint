@@ -10513,6 +10513,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_c86ca7b723e9" xml:space="preserve">
     <value>在所有联盟中运行的模组。取消勾选即可将其从列表中移除。</value>
   </data>
+  <data name="Text_c87ca5410091" xml:space="preserve">
+    <value>这些模组需要支持合并客户端游戏数据的 LECE 版本。请在设置中检查是否有更新的 LECE 版本。</value>
+  </data>
   <data name="Text_c87d285421d0" xml:space="preserve">
     <value>无法选择经过测试的版本（git 退出代码 {0}）。</value>
   </data>
