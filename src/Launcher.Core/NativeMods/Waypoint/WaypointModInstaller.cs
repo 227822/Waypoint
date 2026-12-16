@@ -303,7 +303,11 @@ public sealed class WaypointModInstaller
             if (options.IncludeLeceBridge && !validation.Errors.Any(d => d.Code != "ENC001"))
             {
                 var active = NativeModsClientStore.ActiveClientMods(root, ledger, options.ModFolder);
-                var bridge = new LeceBridgeInvoker(root, active.EnabledModIds, options.StockClientDirectory);
+                // Exclude the candidate ID so an upgrade or reinstall can repair a damaged installed copy.
+                string[] otherEnabledIds = active.EnabledModIds
+                    .Where(id => !id.Equals(manifest.Id, StringComparison.OrdinalIgnoreCase))
+                    .ToArray();
+                var bridge = new LeceBridgeInvoker(root, otherEnabledIds, options.StockClientDirectory);
                 validation = MergeValidation(validation, conflicts, bridge.ValidatePackage(packageDir));
             }
         }

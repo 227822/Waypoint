@@ -432,6 +432,61 @@ public sealed class LeceBridgeTests : IDisposable
         Assert.False(Directory.Exists(Cache));
     }
 
+    [RealBridgeFact]
+    public void Real_bridge_upgrade_audit_repairs_broken_same_id_mod_while_catching_other_conflicts()
+    {
+        string sourceDir = Path.GetDirectoryName(RealBridge)!;
+        string hostDir = Directory.CreateDirectory(WaypointExtenderManager.GetManagedHostDir(_root)).FullName;
+        foreach (string dll in Directory.EnumerateFiles(sourceDir, "*.dll"))
+            if (Path.GetFileName(dll).StartsWith("LocalExile.Client.", StringComparison.OrdinalIgnoreCase)
+                || Path.GetFileName(dll).Equals("OozSharp.dll", StringComparison.OrdinalIgnoreCase))
+                File.Copy(dll, Path.Combine(hostDir, Path.GetFileName(dll)), overwrite: true);
+
+        string ValidPatch(string modId, string key) => $$"""
+            {"schemaVersion":1,"modId":"{{modId}}","tables":{"ClientStrings":{"append":[{"key":"{{key}}","fields":{"Id":"{{key}}","Text":"Hi"} }] } } }
+            """;
+
+        string pkgExample = Package(_root, "example");
+        File.WriteAllText(Path.Combine(pkgExample, "client", "data.datpatch.json"), ValidPatch("example", "ExampleKey"));
+        string pkgOther = Package(_root, "other");
+        File.WriteAllText(Path.Combine(pkgOther, "client", "data.datpatch.json"), ValidPatch("other", "OtherKey"));
+
+        var installer = new WaypointModInstaller();
+        var opts = new InstallOptions { RebuildMergedCache = false };
+        Assert.True(installer.Install(pkgExample, _root, opts).Succeeded);
+        Assert.True(installer.Install(pkgOther, _root, opts).Succeeded);
+
+        // Corrupt the installed copy of "example" so LECE would fail if it loaded the old mod during upgrade audit.
+        File.Delete(Path.Combine(WaypointModInstaller.GetClientModsRoot(_root), "example", "files", "data.datpatch.json"));
+
+        var repairAudit = NativeModsClientStore.AuditPackage(pkgExample, _root);
+        Assert.True(repairAudit.Succeeded, repairAudit.ToHumanReadableSummary());
+
+        // Conflicts against other active mods must still be detected.
+        File.WriteAllText(Path.Combine(pkgExample, "client", "data.datpatch.json"), ValidPatch("example", "OtherKey"));
+        var conflictAudit = NativeModsClientStore.AuditPackage(pkgExample, _root);
+        Assert.False(conflictAudit.Succeeded);
+        Assert.Contains(conflictAudit.Conflicts, c => c.Code == "CNF007");
+    }
+
+    [Fact]
+    public void Upgrade_audit_excludes_candidate_id_while_keeping_other_enabled_mods()
+    {
+        LeceCacheBridge.Install(_root);
+        var installer = new WaypointModInstaller();
+        string pkgOne = Package(_root, "example");
+        string pkgTwo = Package(_root, "other");
+        Assert.True(installer.Install(pkgOne, _root).Succeeded);
+        Assert.True(installer.Install(pkgTwo, _root).Succeeded);
+
+        File.Delete(Requests);
+        var audit = NativeModsClientStore.AuditPackage(pkgOne, _root);
+        Assert.True(audit.Succeeded);
+        using var doc = JsonDocument.Parse(File.ReadLines(Requests).Single());
+        Assert.Equal("validate-package", doc.RootElement.GetProperty("action").GetString());
+        Assert.Equal(["other"], doc.RootElement.GetProperty("enabledModIds").Deserialize<string[]>()!);
+    }
+
     [Fact]
     public void Bridge_shares_framework_assemblies_and_rejects_null_response_elements()
     {
