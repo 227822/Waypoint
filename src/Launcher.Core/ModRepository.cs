@@ -3,10 +3,12 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Net;
 using System.Net.Http;
+using System.Reflection.PortableExecutable;
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Launcher.Core.NativeMods;
+using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core;
 
@@ -803,33 +805,82 @@ public static class ModRepository
             throw new InvalidDataException(L.Text("{0} has neither {1} nor scripts; nothing was installed", id, assembly));
     }
 
-    /// <summary>True when a staged community package contains any undeclared or declared LECE client payload
-    /// (manifest <c>nativeClient</c> key, top-level <c>Client/</c> folder, <c>*.Client.dll</c>, or <c>.exe</c>).</summary>
-    public static bool HasDisallowedCommunityClientPayload(string folder)
+    /// <summary>Bind the staged client half to the feed before the regular LECE audit and deployment.</summary>
+    public static bool HasDisallowedCommunityClientPayload(string folder, NativeClientSummary? expected = null)
     {
-        if (NativeModsClientStore.HasNativeClientManifest(folder)) return true;
         string manifest = Path.Combine(folder, "mod.json");
-        if (File.Exists(manifest) && ModCatalog.Physical(manifest) && new FileInfo(manifest).Length <= 131072)
+        if (!File.Exists(manifest) || !ModCatalog.Physical(manifest) || new FileInfo(manifest).Length > 131072) return true;
+        string? assets = null;
+        try
         {
-            try
+            string json = File.ReadAllText(manifest);
+            using var doc = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object || root.EnumerateObject().Any(p =>
+                p.Name.Equals("nativeClient", StringComparison.OrdinalIgnoreCase) && p.Name != "nativeClient")) return true;
+            if (root.TryGetProperty("nativeClient", out var nc) != (expected is not null)) return true;
+            if (expected is not null)
             {
-                using var doc = JsonDocument.Parse(File.ReadAllText(manifest), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
-                if (doc.RootElement.ValueKind == JsonValueKind.Object)
-                    foreach (var prop in doc.RootElement.EnumerateObject())
-                        if (prop.Name.Equals("nativeClient", StringComparison.OrdinalIgnoreCase)) return true;
+                if (nc.ValueKind != JsonValueKind.Object || expected.RawAccess) return true;
+                var ncNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var prop in nc.EnumerateObject())
+                {
+                    if (!ncNames.Add(prop.Name)
+                        || prop.Name.Equals("hasClientAssembly", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("replacesCount", StringComparison.OrdinalIgnoreCase)
+                        || prop.Name.Equals("datPatchesCount", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+                if (!nc.TryGetProperty("required", out var required) || required.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+                    || !nc.TryGetProperty("supportedBuilds", out var builds) || builds.ValueKind != JsonValueKind.Array
+                    || !nc.TryGetProperty("sdkVersionRange", out var sdk) || sdk.ValueKind != JsonValueKind.String
+                    || !CommunityCatalogue.SameClient(expected, NativeModsClientStore.TryReadSummary(nc))) return true;
+                var actual = DualModManifest.Parse(json).NativeClient;
+                if (actual is null || actual.RawAccess || actual.Assembly != expected.ClientAssembly
+                    || actual.Required != expected.Required || actual.SdkVersionRange != expected.SdkVersionRange
+                    || actual.SupportedBuilds is null || !actual.SupportedBuilds.SequenceEqual(expected.SupportedBuilds ?? [])
+                    || actual.DatPatches?.Count != expected.DatPatchCount || actual.Replaces?.Count != expected.ReplacesCount)
+                    return true;
+                assets = actual.PayloadDir;
+                if (string.IsNullOrWhiteSpace(assets) || assets is "." or ".." || assets.IndexOfAny(['/', '\\', ':']) >= 0
+                    || assets.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
+                    || assets.Equals("settings.json", StringComparison.OrdinalIgnoreCase))
+                    return true;
+                if (actual.BundleFile is { } bundle && (string.IsNullOrWhiteSpace(bundle) || bundle is "." or ".."
+                    || bundle.IndexOfAny(['/', '\\', ':']) >= 0
+                    || bundle.Equals("mod.json", StringComparison.OrdinalIgnoreCase)
+                    || bundle.Equals("settings.json", StringComparison.OrdinalIgnoreCase)
+                    || bundle.Equals(assets, StringComparison.OrdinalIgnoreCase)
+                    || Path.GetExtension(bundle).ToLowerInvariant() is ".cs" or ".dll" or ".csproj"
+                    || !File.Exists(Path.Combine(folder, bundle))))
+                    return true;
             }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return true; }
         }
-        if (Directory.EnumerateDirectories(folder).Any(d => Path.GetFileName(d).Equals("Client", StringComparison.OrdinalIgnoreCase)))
-            return true;
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return true; }
+
+        if (expected is null && Directory.EnumerateDirectories(folder).Any(d =>
+            Path.GetFileName(d).Equals("Client", StringComparison.OrdinalIgnoreCase))) return true;
+        bool found = false, hasAssets = false;
         foreach (string file in Directory.EnumerateFiles(folder, "*", SearchOption.AllDirectories))
         {
             string name = Path.GetFileName(file);
-            if (name.EndsWith(".client.dll", StringComparison.OrdinalIgnoreCase)
-                || name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
-                return true;
+            if (Path.GetExtension(name).ToLowerInvariant() is ".exe" or ".so" or ".dylib" or ".sys") return true;
+            string relative = Path.GetRelativePath(folder, file);
+            if (assets is not null && relative.StartsWith(assets + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                hasAssets = true;
+            if (!name.EndsWith(".client.dll", StringComparison.OrdinalIgnoreCase)) continue;
+            if (relative != expected?.ClientAssembly) return true;
+            try
+            {
+                using var stream = File.OpenRead(file);
+                using var image = new PEReader(stream);
+                if (!image.HasMetadata || image.PEHeaders.CorHeader is not { } header || !header.Flags.HasFlag(CorFlags.ILOnly))
+                    return true;
+            }
+            catch (Exception e) when (e is BadImageFormatException or IOException or UnauthorizedAccessException) { return true; }
+            found = true;
         }
-        return false;
+        return found != (expected?.ClientAssembly is not null) || expected is not null && !found && !hasAssets;
     }
 
     static string ReadVersion(string folder)

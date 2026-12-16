@@ -35,7 +35,8 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public ModPublisher? Publisher { get; init; }
     /// <summary>True when this row came from the LocalExile/Archives community catalogue snapshot rather than a configured repository.</summary>
     public bool FromCommunityCatalogue { get; init; }
-    /// <summary>The Browse picker entry that displays this row.</summary>
+    public string SourceBadge => FromCommunityCatalogue ? L.Text("Community")
+        : Publisher?.Official == true ? L.Text("Official") : L.Text("Custom");
     public ModSource BrowseSource => FromCommunityCatalogue ? ModSource.Community : Source;
     public ModTrust Trust { get; init; }
     // Installed is the occupant of the runtime slot. Only a verified listing owns its controls.
@@ -91,7 +92,7 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool IsUpdate => Offer == ModOffer.Update;
     public string Origin => Release is not null ? L.Text("Release {0}", Release.Tag)
         : Listing.IsProject ? L.Text("No release: installs the source") : L.Text("Scripts: no build needed");
-    public string SearchText => $"{Publisher?.Label} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
+    public string SearchText => $"{Publisher?.Label} {NativeModsBadgeText} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
     public string Initial => ModsText.Initial(Title);
     public ModIconKind Icon => ModsText.Icon(Listing.Id);
     /// <summary>The installed mod's own icon.png, else the repository's.</summary>
@@ -823,6 +824,47 @@ sealed class ModBrowser(Shared shared) : IDisposable
             .OrderBy(i => i.Title, StringComparer.CurrentCultureIgnoreCase).ToList();
     }
 
+    // All mods is a view only. Each row keeps its own source for details, downloads and trust checks.
+    public IEnumerable<ModSource> BrowseSources(ModSource? selected) => selected is null ? Listings : [selected];
+
+    public bool NeedsBrowseRead(ModSource? selected) => BrowseSources(selected).Any(NeedsRead);
+    bool NeedsRead(ModSource source) => !IsFresh(source) && Error(source) is null
+        && !(source.IsCommunityCatalogue && CommunityNotPublished);
+
+    public async Task ReadBrowseAsync(ModSource? selected, bool again)
+    {
+        foreach (var source in BrowseSources(selected).ToArray())
+            if (IsStillConfigured(source) && (again || NeedsRead(source)))
+                await ReadAsync(source, again);
+    }
+
+    public IEnumerable<BrowseItem> BrowseItems(ModSource? selected, IReadOnlyList<ModEntry> installed) =>
+        selected is not null ? Items(selected, installed)
+            : CombinedItems(Listings.SelectMany(source => Items(source, installed)));
+
+    // Prefer the configured repository's full history when Archives also lists that publisher.
+    internal static IEnumerable<BrowseItem> CombinedItems(IEnumerable<BrowseItem> rows) =>
+        rows.OrderBy(row => row.FromCommunityCatalogue)
+            .DistinctBy(row => (row.Listing.Id, row.Publisher?.RepositoryId, row.Publisher?.OwnerId,
+                row.Publisher is null ? row.Source.CacheKey : row.Canonical.Channel));
+
+    public string? BrowseProblem(ModSource? selected) => CombineBrowseProblems(selected,
+        BrowseSources(selected).Select(source => (source, ModsText.BrowseProblem(this, source))),
+        CommunityNotPublished);
+
+    internal static string? CombineBrowseProblems(
+        ModSource? selected,
+        IEnumerable<(ModSource Source, string? Problem)> problems,
+        bool communityNotPublished = false)
+    {
+        var messages = problems
+            .Where(p => !(selected is null && p.Source.IsCommunityCatalogue && communityNotPublished))
+            .Select(p => p.Problem)
+            .OfType<string>()
+            .Distinct();
+        return string.Join("\n", messages) is { Length: > 0 } message ? message : null;
+    }
+
     string? _cachedModuleRoot;
     IReadOnlySet<string>? _cachedModules;
 
@@ -838,21 +880,45 @@ sealed class ModBrowser(Shared shared) : IDisposable
         return _cachedModules;
     }
 
-    public IReadOnlyDictionary<string, BrowseItem> CatalogItems(IReadOnlyList<ModEntry> installed, ModSource? preferredSource = null)
+    public IReadOnlyDictionary<string, BrowseItem> CatalogItems(
+        IReadOnlyList<ModEntry> installed,
+        ModSource? preferredSource = null,
+        ModPublisher? preferredPublisher = null)
+    {
+        IEnumerable<ModSource> configured = Listings.Where(s => !s.IsCommunityCatalogue);
+        if (preferredSource is { IsCommunityCatalogue: false })
+            configured = configured.Prepend(preferredSource).DistinctBy(s => s.CacheKey);
+        return ResolveCatalogItems(
+            configured.SelectMany(src => Items(src, installed)),
+            Items(ModSource.Community, installed),
+            preferredPublisher);
+    }
+
+    internal static IReadOnlyDictionary<string, BrowseItem> ResolveCatalogItems(
+        IEnumerable<BrowseItem> configuredItems,
+        IEnumerable<BrowseItem> communityItems,
+        ModPublisher? preferredPublisher = null)
     {
         var items = new Dictionary<string, BrowseItem>(StringComparer.OrdinalIgnoreCase);
-        IEnumerable<ModSource> ordered = Listings.Where(s => !s.IsCommunityCatalogue).Append(ModSource.Community);
-        if (preferredSource is not null)
-            ordered = ordered.Prepend(preferredSource).DistinctBy(s => s.CacheKey);
-        foreach (var src in ordered)
+        void Merge(IEnumerable<BrowseItem> rows)
         {
-            foreach (var item in Items(src, installed))
+            foreach (var item in rows)
             {
                 if (!items.TryGetValue(item.Listing.Id, out var existing)
                     || (existing.Trust != ModTrust.Ready && item.Trust == ModTrust.Ready))
                     items[item.Listing.Id] = item;
             }
         }
+
+        var configured = configuredItems as IReadOnlyList<BrowseItem> ?? configuredItems.ToArray();
+        var community = communityItems as IReadOnlyList<BrowseItem> ?? communityItems.ToArray();
+        if (preferredPublisher is not null)
+        {
+            Merge(configured.Where(i => i.Publisher == preferredPublisher));
+            Merge(community.Where(i => i.Publisher == preferredPublisher));
+        }
+        Merge(configured);
+        Merge(community);
         return items;
     }
 
@@ -860,10 +926,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
         IReadOnlyList<ModEntry> installed,
         ModSource? preferredSource = null,
         ModListing? targetOverride = null,
-        bool onlyInstallable = false)
+        bool onlyInstallable = false,
+        ModPublisher? preferredPublisher = null)
     {
         var listings = new Dictionary<string, ModListing>(StringComparer.OrdinalIgnoreCase);
-        foreach (var (id, item) in CatalogItems(installed, preferredSource))
+        foreach (var (id, item) in CatalogItems(installed, preferredSource, preferredPublisher))
         {
             if (onlyInstallable && item.Installed is null && item.Trust != ModTrust.Ready)
                 continue;
@@ -879,11 +946,12 @@ sealed class ModBrowser(Shared shared) : IDisposable
         IReadOnlyList<ModEntry> installed,
         ModSource? preferredSource = null,
         ModListing? targetOverride = null,
-        bool preferInstalled = false) =>
-        ModCompatibilityResolver.Resolve(modId, installed, CatalogListings(installed, preferredSource, targetOverride), BuiltInModules(), preferInstalled);
+        bool preferInstalled = false,
+        ModPublisher? preferredPublisher = null) =>
+        ModCompatibilityResolver.Resolve(modId, installed, CatalogListings(installed, preferredSource, targetOverride, preferredPublisher: preferredPublisher), BuiltInModules(), preferInstalled);
 
     public ModInstallPlan BuildInstallPlan(BrowseItem item, IReadOnlyList<ModEntry> installed) =>
-        ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, installed, CatalogListings(installed, item.BrowseSource, item.Listing, onlyInstallable: true), BuiltInModules());
+        ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, installed, CatalogListings(installed, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher), BuiltInModules());
 
     /// <summary>Orders required dependencies first, then target, then selected optional mods (with any missing available dependencies of those optional mods).</summary>
     public static IReadOnlyList<string> BuildDependencyInstallOrder(
@@ -1535,6 +1603,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (!view.HistoryComplete) throw new InvalidDataException(L.Text("Source unavailable. Updates paused.") + " " + view.ReleasesError);
         if (view.Publisher is null || item.Publisher != view.Publisher || listing is null ||
             item.Installed is { } entry && entry.Id != item.Listing.Id ||
+            item.FromCommunityCatalogue && !CommunityCatalogue.SameClient(listing.NativeClient, item.Listing.NativeClient) ||
             listing.Version != item.Listing.Version || listing.IsProject != item.Listing.IsProject ||
             !listing.Path.Equals(item.Listing.Path, StringComparison.Ordinal) ||
             !((listing.ClientVersions ?? []).SequenceEqual(item.Listing.ClientVersions ?? [])) ||
@@ -1811,17 +1880,24 @@ sealed class ModBrowser(Shared shared) : IDisposable
     {
         string root = Environment.CurrentDirectory;
         bool restart = ModCatalog.RestartToApply(staged.Folder);
-        if (item?.FromCommunityCatalogue == true && ModRepository.HasDisallowedCommunityClientPayload(staged.Folder))
+        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
+        if (item?.FromCommunityCatalogue == true &&
+            (isDualSide != item.Listing.HasNativeClient ||
+             ModRepository.HasDisallowedCommunityClientPayload(staged.Folder, item.Listing.NativeClient)))
         {
             End(job);
-            throw new InvalidDataException(L.Text("Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods."));
+            throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
         }
-        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
         if (!isDualSide)
             return await CommitPackageAsync(job, staged, operationName, item, restart, null, false, stop);
 
         // Dual-side LECE package: validate .ui layouts, datPatches, closed tables, SHA-256, encoding, and cross-mod conflicts.
         var audit = await Task.Run(() => NativeModsClientStore.AuditPackage(staged.Folder, root, allowRawAccess: false, allowConflicts: false));
+        if (item?.FromCommunityCatalogue == true && (!audit.HasNativeClient || audit.RawAccessRequested || confirmAudit is null))
+        {
+            End(job);
+            throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
+        }
         bool hasBlockingErrors = audit.Validation.Errors.Any();
         if (hasBlockingErrors || audit.Conflicts.Count > 0)
         {
@@ -1860,7 +1936,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
             throw new InvalidOperationException(linkedError);
         }
 
-        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
+        bool needsConfirmation = item?.FromCommunityCatalogue == true || audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
         if (needsConfirmation && confirmAudit is not null && !confirmAudit(audit))
         {
             End(job);
@@ -2224,6 +2300,8 @@ static class ModsText
         : source.IsCommunityCatalogue ? L.Text("Community mods ({0})", source.Key)
         : source.Selection;
 
+    public static string BrowseCount(int count) => count == 1 ? L.Text("1 mod") : L.Text("{0} mods", count);
+
     public static string Downloads(long? count) => count switch
     {
         null => "",
@@ -2282,7 +2360,7 @@ static class ModsText
         return L.Text("{0} enabled mod(s) include LECE client payloads, but LECE is currently off in Settings.", count);
     }
 
-    /// <summary>Builds the human-readable confirmation prompt when installing a LECE dual-side mod that requests RawAccess, replaces stock paths, or when LECE is off.</summary>
+    /// <summary>Builds the human-readable confirmation prompt for an LECE package requiring review, including every community client package.</summary>
     public static (string Title, string Message, string Details) AuditPrompt(InstallAuditReport audit, bool nativeModsEnabled)
     {
         var reasons = new List<string>();
@@ -2292,6 +2370,8 @@ static class ModsText
             reasons.Add(L.Text("This mod overrides {0} stock game path(s) via overlay.", audit.ReplacedStockPaths.Count));
         if (!nativeModsEnabled)
             reasons.Add(L.Text("LECE is currently off in Settings. You can still install the mod now and enable LECE in Settings later."));
+        if (reasons.Count == 0)
+            reasons.Add(L.Text("This mod includes a client component. Review the LECE audit before installing."));
         string name = L.Text(audit.ModName);
         string title = audit.RawAccessRequested ? L.Text("Approve RawAccess for {0}?", name) : L.Text("Install LECE mod {0}?", name);
         return (title, string.Join("\n\n", reasons), audit.ToHumanReadableSummary());

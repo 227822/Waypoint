@@ -1115,6 +1115,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_144d877d3f41" xml:space="preserve">
     <value>Duplicate account</value>
   </data>
+  <data name="Text_145157d29869" xml:space="preserve">
+    <value>1 mod</value>
+  </data>
   <data name="Text_145f571c3001" xml:space="preserve">
     <value>Auto-Collect Toast Duration (sec)</value>
   </data>
@@ -2139,6 +2142,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_26c452056aad" xml:space="preserve">
     <value>This league stays separate from Standard. Hardcore death is permanent.</value>
   </data>
+  <data name="Text_26f44c86a9d9" xml:space="preserve">
+    <value>All mods</value>
+  </data>
   <data name="Text_27122bb3324c" xml:space="preserve">
     <value>Choose a league, then manage its game mode and modules.</value>
   </data>
@@ -2370,6 +2376,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>Today</value>
+  </data>
+  <data name="Text_2b1b3ec43637" xml:space="preserve">
+    <value>No mods installed yet. Browse official and community mods to get started.</value>
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>Setup stopped</value>
@@ -6009,9 +6018,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>Vendors</value>
-  </data>
-  <data name="Text_721bb9d3495e" xml:space="preserve">
-    <value>Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods.</value>
   </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>Not loaded (last checked)</value>
@@ -9849,6 +9855,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>"{0}" is not a base type the editor knows; the filter sees it as written.</value>
   </data>
+  <data name="Text_bb501d7877eb" xml:space="preserve">
+    <value>Community</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Next, choose modules and review your league.</value>
   </data>
@@ -12411,9 +12420,6 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_ed85a6063327" xml:space="preserve">
     <value>Module details and dependencies ({0})</value>
   </data>
-  <data name="Text_ed9e4659eee6" xml:space="preserve">
-    <value>No mods installed yet. Browse lists the official mods to install.</value>
-  </data>
   <data name="Text_edab1377682d" xml:space="preserve">
     <value>Check the setup below before starting.</value>
   </data>
@@ -12596,6 +12602,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_f117c7088bdf" xml:space="preserve">
     <value>A league or game mode turned off is not offered for new characters or migration. Its characters stay saved, with their stashes: they are listed, marked and can't be played until it is turned on again. Applies at the next server start.</value>
+  </data>
+  <data name="Text_f136f44bd19a" xml:space="preserve">
+    <value>This mod includes a client component. Review the LECE audit before installing.</value>
   </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>Already prepared for LocalExile</value>

@@ -25,7 +25,6 @@ partial class ModsTab : UserControl
     ModBrowser _browser = null!;
     ModEntry[] _entries = [];
     IReadOnlyDictionary<string, BrowseItem> _offers = new Dictionary<string, BrowseItem>();
-    IReadOnlyList<BrowseItem> _items = [];
     bool _busy, _filling;
     ModSort _sort = ModSort.Name, _browseSort = ModSort.Name;
     bool _descending, _browseDescending;
@@ -180,7 +179,7 @@ partial class ModsTab : UserControl
         Empty.Text = text.Length > 0 ? L.Text("No mods match your search.")
             : State is null ? L.Text("Choose and check a workspace to see its mods.")
             : State.ModEnvironment is not { Supported: true } ? L.Text("This revision does not have a supported mod host.")
-            : L.Text("No mods installed yet. Browse lists the official mods to install.");
+            : L.Text("No mods installed yet. Browse official and community mods to get started.");
     }
 
     void SearchChanged(object? sender, TextChangedEventArgs e)
@@ -196,8 +195,7 @@ partial class ModsTab : UserControl
         bool browse = Pages.SelectedItem == BrowsePage;
         InstalledView.IsVisible = !browse;
         BrowseView.IsVisible = browse;
-        if (browse && Source is { } source && !_browser.IsFresh(source) && _browser.Error(source) is null
-            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished))
+        if (browse && _browser.NeedsBrowseRead(Source))
             _ = ReadBrowseAsync(again: false);
     }
 
@@ -419,8 +417,8 @@ partial class ModsTab : UserControl
         if (item.Trust != ModTrust.Ready) return;
         if (interactive && _shared.Settings.AdvancedModdingUi)
         {
-            var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource);
-            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true);
+            var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource, item.Publisher);
+            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true, preferredPublisher: item.Publisher);
             var builtInModules = _browser.BuiltInModules();
             var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogListings, builtInModules);
             if (plan.NeedsPrompt)
@@ -673,60 +671,63 @@ partial class ModsTab : UserControl
         string? key = (preferred ?? Source) is { } current ? _browser.ListingKey(current) : null;
         _filling = true;
         SourcePicker.Items.Clear();
+        SourcePicker.Items.Add(new ComboBoxItem { Content = L.Text("All mods") });
         foreach (var source in _browser.Listings) SourcePicker.Items.Add(new ComboBoxItem { Content = ModsText.SourceName(source), Tag = source });
         SourcePicker.SelectedItem = SourcePicker.Items.OfType<ComboBoxItem>().FirstOrDefault(i => i.Tag is ModSource s && _browser.ListingKey(s) == key) ?? SourcePicker.Items[0];
         _filling = false;
+        UpdateRepositoryActions();
+    }
+
+    void UpdateRepositoryActions()
+    {
+        OpenRepositoryItem.IsEnabled = Source is not null;
         RemoveRepositoryItem.IsEnabled = Source is { IsOfficial: false, IsCommunityCatalogue: false };
     }
 
     async void SourceChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_browser is null || _filling || Source is not { } source) return;
-        RemoveRepositoryItem.IsEnabled = !source.IsOfficial && !source.IsCommunityCatalogue;
-        if (!_browser.IsFresh(source) && _browser.Error(source) is null
-            && !(source.IsCommunityCatalogue && _browser.CommunityNotPublished)
-            && BrowseView.IsVisible)
-        {
-            if (_browser.HasLoaded(source)) ShowBrowse();
-            await ReadBrowseAsync(again: false, source);
-        }
+        if (_browser is null || _filling) return;
+        UpdateRepositoryActions();
+        ShowBrowse();
+        if (BrowseView.IsVisible && _browser.NeedsBrowseRead(Source))
+            await ReadBrowseAsync(again: false);
         else
         {
             _browseGeneration++;
             RefreshButton.IsEnabled = true;
-            ShowBrowse();
         }
     }
 
-    async Task ReadBrowseAsync(bool again, ModSource? target = null)
+    async Task ReadBrowseAsync(bool again)
     {
-        var source = target ?? Source;
-        if (source is null) return;
+        var source = Source;
         int generation = ++_browseGeneration;
         RefreshButton.IsEnabled = false;
-        BrowseStatus.Text = L.Text("Reading {0} …", source.Selection);
+        BrowseStatus.Text = L.Text("Reading {0} …", source?.Selection ?? L.Text("All mods"));
         BrowseStatus.IsVisible = true;
-        try { await _browser.ReadAsync(source, again); }
+        try { await _browser.ReadBrowseAsync(source, again); }
         finally { if (generation == _browseGeneration) RefreshButton.IsEnabled = true; }
         if (generation == _browseGeneration) Render();
     }
 
     void ShowBrowse()
     {
-        if (_browser is null || Source is not { } source) return;
-        _items = _browser.Items(source, _entries);
+        if (_browser is null) return;
+        var source = Source;
+        bool loaded = _browser.BrowseSources(source).Any(_browser.HasLoaded);
+        var items = _browser.BrowseItems(source, _entries);
         string text = (BrowseSearch.Text ?? "").Trim();
-        var shown = ModSorting.Sort(_items.Where(i => i.SearchText.Contains(text, StringComparison.OrdinalIgnoreCase)), _browseSort, _browseDescending).ToList();
+        var shown = ModSorting.Sort(items.Where(i => i.SearchText.Contains(text, StringComparison.OrdinalIgnoreCase)), _browseSort, _browseDescending).ToList();
         ShowHeadings();
         BrowseList.ItemsSource = shown;
-        BrowseCount.Text = !_browser.HasLoaded(source) ? "" : L.Text("{0} mods", _items.Count);
-        string? problem = ModsText.BrowseProblem(_browser, source) ?? UnavailableReason();
+        BrowseCount.Text = loaded ? ModsText.BrowseCount(shown.Count) : "";
+        string? problem = _browser.BrowseProblem(source) ?? UnavailableReason();
         BrowseStatus.Text = problem ?? "";
         BrowseStatus.IsVisible = problem is not null;
         BrowseEmpty.IsVisible = shown.Count == 0;
         BrowseEmpty.Text = text.Length > 0 ? L.Text("No mods match your search.")
-            : source.IsCommunityCatalogue && _browser.CommunityNotPublished ? L.Text("The community catalogue has not been published yet.")
-            : !_browser.HasLoaded(source) ? L.Text("Refresh reads the repository's mods.")
+            : source?.IsCommunityCatalogue == true && _browser.CommunityNotPublished ? L.Text("The community catalogue has not been published yet.")
+            : !loaded ? L.Text("Refresh reads the repository's mods.")
             : L.Text("This repository lists no mods.");
     }
 
@@ -917,7 +918,8 @@ partial class ModsTab : UserControl
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
         if (_shared.Settings.AdvancedModdingUi)
         {
-            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update);
+            var compatibilityPublisher = item?.Publisher ?? entry?.Origin?.Publisher;
+            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update, preferredPublisher: compatibilityPublisher);
             var compatibilitySummary = ModsText.CompatibilitySummary(compatibilityReport, entry is null || entry.Enabled);
             if (compatibilitySummary.ConflictTip is { } bannerText)
             {
@@ -933,7 +935,7 @@ partial class ModsTab : UserControl
                 PageCompatibilityText.Text = "";
                 SettingsEditor.Show(PageCompatibilityBanner, false);
             }
-            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource));
+            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource, compatibilityPublisher));
         }
         else
         {

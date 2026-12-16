@@ -125,7 +125,7 @@
                         <TextBox x:Name="BrowseSearch" Width="220" Margin="0,0,8,0" VerticalAlignment="Center" PlaceholderText="{l:Loc 'Search mods'}" AutomationProperties.Name="{l:Loc 'Search mods'}" TextChanged="BrowseSearchChanged" />
                         <Button x:Name="RefreshButton" Classes="icon" Click="RefreshBrowse" ToolTip.Tip="{l:Loc 'Refresh repository'}" AutomationProperties.Name="{l:Loc 'Refresh repository'}"><icons:MaterialIcon Kind="Refresh" Width="18" Height="18" /></Button>
                         <Button Classes="icon" ToolTip.Tip="{l:Loc 'More'}" AutomationProperties.Name="{l:Loc 'Repository tools'}"><icons:MaterialIcon Kind="DotsVertical" Width="18" Height="18" />
-                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add repository…'}" Click="ShowAddRepository" /><MenuItem Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
+                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add repository…'}" Click="ShowAddRepository" /><MenuItem x:Name="OpenRepositoryItem" Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
                         </Button>
                     </StackPanel>
                     <ComboBox x:Name="SourcePicker" MinWidth="230" MaxWidth="300" HorizontalAlignment="Left" VerticalAlignment="Center" SelectionChanged="SourceChanged" AutomationProperties.Name="{l:Loc 'Mod repository'}" />
@@ -148,6 +148,9 @@
                             <Button Classes="modLink" Click="OpenRowDetails" Content="{Binding}" ContentTemplate="{StaticResource ModIdentity}" AutomationProperties.Name="{Binding Title}" />
                             <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ClientCell}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <Border Classes="tag" HorizontalAlignment="Left" Padding="6,1" Margin="0,0,0,3">
+                                    <TextBlock Text="{Binding SourceBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Shell.Text}" />
+                                </Border>
                                 <TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" />
                                 <TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" IsVisible="{Binding HasVersionChange}" />
                                 <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />

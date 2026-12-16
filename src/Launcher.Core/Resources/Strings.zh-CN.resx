@@ -1115,6 +1115,9 @@
   <data name="Text_144d877d3f41" xml:space="preserve">
     <value>复制账号</value>
   </data>
+  <data name="Text_145157d29869" xml:space="preserve">
+    <value>1 个模组</value>
+  </data>
   <data name="Text_145f571c3001" xml:space="preserve">
     <value>自动收集提示时长（秒）</value>
   </data>
@@ -2139,6 +2142,9 @@
   <data name="Text_26c452056aad" xml:space="preserve">
     <value>此联盟与标准联盟相互独立。专家模式下的死亡是永久的。</value>
   </data>
+  <data name="Text_26f44c86a9d9" xml:space="preserve">
+    <value>所有模组</value>
+  </data>
   <data name="Text_27122bb3324c" xml:space="preserve">
     <value>选择一个联盟，然后管理其游戏模式和模块。</value>
   </data>
@@ -2370,6 +2376,9 @@
   </data>
   <data name="Text_2b065c7c9ce4" xml:space="preserve">
     <value>今天</value>
+  </data>
+  <data name="Text_2b1b3ec43637" xml:space="preserve">
+    <value>尚未安装模组。请浏览官方和社区模组。</value>
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>安装已停止</value>
@@ -6009,9 +6018,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>商人</value>
-  </data>
-  <data name="Text_721bb9d3495e" xml:space="preserve">
-    <value>社区目录中的包不能包含 LECE 客户端负载。请手动添加仓库以审核并安装双端模组。</value>
   </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>未加载（上次检查时）</value>
@@ -9849,6 +9855,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_bb4f5d64a99b" xml:space="preserve">
     <value>编辑器不认识基础类型 “{0}”；过滤器按原文处理。</value>
   </data>
+  <data name="Text_bb501d7877eb" xml:space="preserve">
+    <value>社区</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>接下来请选择模块并确认联盟配置。</value>
   </data>
@@ -12411,9 +12420,6 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ed85a6063327" xml:space="preserve">
     <value>模块详情与依赖项（{0}）</value>
   </data>
-  <data name="Text_ed9e4659eee6" xml:space="preserve">
-    <value>尚未安装模组。“浏览”中列出了可安装的官方模组。</value>
-  </data>
   <data name="Text_edab1377682d" xml:space="preserve">
     <value>开始前请检查下方的安装状态。</value>
   </data>
@@ -12596,6 +12602,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f117c7088bdf" xml:space="preserve">
     <value>已关闭的联盟或游戏模式不会再提供给新角色或迁移。其角色和仓库都会保留：它们会在列表中显示并带有标记，但在重新开启之前无法游玩。将在下次启动服务器时生效。</value>
+  </data>
+  <data name="Text_f136f44bd19a" xml:space="preserve">
+    <value>此模组包含客户端组件。安装前请查看 LECE 审核报告。</value>
   </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>已为 LocalExile 准备好</value>
