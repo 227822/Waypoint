@@ -32,6 +32,10 @@ partial class ModsTab : UserControl
     BrowseItem? _pageItem;
     ModEntry? _pageEntry;
     string _pageReadme = "";
+    IReadOnlyDictionary<string, string> _pageChangelogSections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    bool _pageChangelogLoaded;
+    readonly Dictionary<string, bool> _versionExpanded = new(StringComparer.Ordinal);
+    IReadOnlyList<ModCommand> _pageCommands = [];
     int _pageGeneration;
     int _browseGeneration;
     ModSettingsForm? _form;
@@ -45,6 +49,7 @@ partial class ModsTab : UserControl
 
     public ModsTab() => InitializeComponent();
 
+    bool AdvancedModdingUi => _shared.Settings.AdvancedModdingUi;
     RuntimeSnapshot? State => _shared.Workspace.Latest;
     ModSource? Source => SourcePicker.SelectedItem is ComboBoxItem { Tag: ModSource source } ? source : null;
     Window? Owner => ViewTools.Owner(this);
@@ -72,6 +77,12 @@ partial class ModsTab : UserControl
             FillSources();
             Render();
         };
+        AppTheme.Changed += () => Dispatcher.UIThread.Post(() =>
+        {
+            if (!PageOpen) return;
+            ShowOverview(_pageReadme.Length > 0 ? _pageReadme : PageDescription.Text ?? "");
+            RefreshVersions(_pageItem, _pageEntry);
+        });
         ViewTools.WhenShown(this, async () =>
         {
             await shared.Workspace.RefreshAsync();
@@ -96,6 +107,11 @@ partial class ModsTab : UserControl
     {
         await ModBrowser.RefreshClientVersionAsync();
         Render();
+    }
+
+    public void RefreshAdvancedModdingUi()
+    {
+        if (_shared is not null) Render();
     }
 
     // ---- Lists ----
@@ -359,7 +375,7 @@ partial class ModsTab : UserControl
 
     /// <summary>Starts every update at once: they download side by side, then install one after another.</summary>
     async void UpdateAll(object? sender, RoutedEventArgs e) =>
-        await Task.WhenAll(_entries.Select(m => _offers.GetValueOrDefault(m.Id)).Where(i => i?.Offer == ModOffer.Update).Select(i => InstallItemAsync(i!)).ToList());
+        await Task.WhenAll(_entries.Select(m => _offers.GetValueOrDefault(m.Id)).Where(i => i?.Offer == ModOffer.Update).Select(i => InstallItemAsync(i!, interactive: false)).ToList());
 
     async void InstallFromBrowse(object? sender, RoutedEventArgs e)
     {
@@ -376,9 +392,9 @@ partial class ModsTab : UserControl
         if (_pageItem is { CanAct: true } item) await InstallItemAsync(item);
     }
 
-    /// <summary>Installs or updates one mod, after the warnings it needs (source to build later, a repository other than the
-    /// official one). Its row shows the download and install; others can start meanwhile.</summary>
-    async Task InstallItemAsync(BrowseItem item)
+    /// <summary>Installs or updates one mod, after the dependency/compatibility dialog (when interactive) and warnings it needs.
+    /// Its row shows the download and install; others can start meanwhile.</summary>
+    async Task InstallItemAsync(BrowseItem item, bool interactive = true)
     {
         if (_browser.Job(item.Listing.Id) is not null) return;
         if (!CanUse)
@@ -401,27 +417,140 @@ partial class ModsTab : UserControl
             return;
         }
         if (item.Trust != ModTrust.Ready) return;
+        if (interactive && _shared.Settings.AdvancedModdingUi)
+        {
+            var catalogItems = _browser.CatalogItems(_entries, item.BrowseSource);
+            var catalogListings = _browser.CatalogListings(_entries, item.BrowseSource, item.Listing, onlyInstallable: true);
+            var builtInModules = _browser.BuiltInModules();
+            var plan = ModCompatibilityResolver.BuildInstallPlan(item.Listing.Id, _entries, catalogListings, builtInModules);
+            if (plan.NeedsPrompt)
+            {
+                var dialog = new ModInstallDialog(Owner, item, plan, catalogItems);
+                if (dialog.ShowDialog() != true) return;
+                var order = dialog.IncludeRequired
+                    ? ModBrowser.BuildDependencyInstallOrder(item.Listing.Id, plan, dialog.SelectedOptionalIds, _entries, catalogListings, builtInModules)
+                    : [item.Listing.Id];
+                var approvedRepos = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                var requiredSet = new HashSet<string>(plan.AvailableMissingRequired.Select(r => r.Id), StringComparer.OrdinalIgnoreCase);
+                var failedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (string modId in order)
+                {
+                    bool isTarget = string.Equals(modId, item.Listing.Id, StringComparison.OrdinalIgnoreCase);
+                    if (!isTarget && failedIds.Count > 0)
+                    {
+                        var stepReport = ModCompatibilityResolver.Resolve(modId, _entries, catalogListings, builtInModules);
+                        if (stepReport.Required.Any(dep => failedIds.Contains(dep.Id)))
+                        {
+                            failedIds.Add(modId);
+                            continue;
+                        }
+                    }
+                    var stepItem = isTarget
+                        ? item
+                        : catalogItems.GetValueOrDefault(modId);
+                    if (stepItem is null)
+                    {
+                        failedIds.Add(modId);
+                        if (isTarget || requiredSet.Contains(modId)) return;
+                        continue;
+                    }
+                    bool ok = await InstallSingleVerifiedAsync(stepItem, approvedRepos);
+                    if (!ok)
+                    {
+                        failedIds.Add(modId);
+                        if (isTarget || requiredSet.Contains(modId))
+                            return;
+                    }
+                }
+                if (dialog.ConflictsToDisable.Count > 0)
+                    await DisableConflictingModsAsync(dialog.ConflictsToDisable);
+                return;
+            }
+        }
+        await InstallSingleVerifiedAsync(item);
+    }
+
+    async Task<bool> InstallSingleVerifiedAsync(BrowseItem item, HashSet<string>? approvedRepos = null)
+    {
+        if (_browser.Job(item.Listing.Id) is not null) return false;
+        if (item.NeedsChoice)
+        {
+            if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Choose update source"), item.ChoiceQuestion,
+                L.Text("Use this source"), L.Text("Cancel"), cancelByDefault: true)) return false;
+            try
+            {
+                var chooseResult = await _browser.ChooseAsync(item);
+                if (chooseResult is { Ok: false }) ShowLog(true);
+                Render();
+                return chooseResult?.Ok == true;
+            }
+            catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException
+                or InvalidOperationException or System.Text.Json.JsonException or TaskCanceledException)
+            { Dialog.Tell(Owner, DialogKind.Warning, L.Text("Choose update source"), ex.Message); return false; }
+        }
+        if (item.Trust != ModTrust.Ready)
+        {
+            if (item.SourceStatus.Length > 0)
+                Dialog.Tell(Owner, DialogKind.Warning, item.Title, item.SourceStatus);
+            return false;
+        }
         if (item.NeedsBuild)
         {
-            if (ModBrowser.CannotInstallSource(State) is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return; }
-            if (!Dialog.Ask(Owner, DialogKind.Info, L.Text("Install from source"), ModBrowser.SourceWarning(item), L.Text("Install"), L.Text("Cancel"))) return;
+            if (ModBrowser.CannotInstallSource(State) is { } reason) { Dialog.Tell(Owner, DialogKind.Warning, item.Title, reason); return false; }
+            if (!Dialog.Ask(Owner, DialogKind.Info, L.Text("Install from source"), ModBrowser.SourceWarning(item), L.Text("Install"), L.Text("Cancel"))) return false;
         }
-        if (item.Publisher?.Official != true && !Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", item.Publisher?.Label ?? item.Source.Selection), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return;
-        if (item.Incompatible && !Dialog.Ask(Owner, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel"))) return;
+        if (item.Publisher?.Official != true)
+        {
+            string repoLabel = item.Publisher?.Label ?? item.Source.Selection;
+            string repoKey = item.Publisher is { } pub
+                ? $"{pub.RepositoryId}:{pub.OwnerId}:{pub.Source.Channel}"
+                : item.Source.CacheKey;
+            if (approvedRepos is null || !approvedRepos.Contains(repoKey))
+            {
+                if (!Dialog.Ask(Owner, DialogKind.Warning, L.Text("Install from {0}", repoLabel), ModsText.Untrusted(item), L.Text("Install"), L.Text("Cancel"))) return false;
+                approvedRepos?.Add(repoKey);
+            }
+        }
+        if (item.Incompatible && !Dialog.Ask(Owner, DialogKind.Warning, item.Title, ModBrowser.IncompatibleQuestion(), L.Text("Install"), L.Text("Cancel"))) return false;
         if (item.NativeClient is { } nc && _browser.NeedsLeceSetupOrUpdate(nc))
         {
             var req = new ModSdkRequirement(item.Listing.Id, item.Title, nc.SdkVersionRange, nc.Required);
-            if (!await EnsureLeceForModAsync(req)) return;
+            if (!await EnsureLeceForModAsync(req)) return false;
         }
         try
         {
-            if (await _browser.InstallAsync(item, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report)) is { Ok: false, Cancelled: false }) ShowLog(true);
+            var result = await _browser.InstallAsync(item, ConfirmNativeAudit, (req, report) => EnsureLeceForModAsync(req, report));
+            if (result is { Ok: false, Cancelled: false }) { ShowLog(true); return false; }
+            return result is { Ok: true };
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidDataException or InvalidOperationException
             or System.Text.Json.JsonException or TaskCanceledException)
         {
             Dialog.Tell(Owner, DialogKind.Warning, L.Text("{0} not installed", item.Title), ex.Message);
+            return false;
         }
+    }
+
+    async Task DisableConflictingModsAsync(IReadOnlyList<string> conflictIds)
+    {
+        var currentEntries = _entries;
+        try { if (State is not null) currentEntries = ModCatalog.Read(State); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException) { }
+        foreach (string id in conflictIds)
+        {
+            var entry = currentEntries.FirstOrDefault(e => string.Equals(e.Id, id, StringComparison.OrdinalIgnoreCase));
+            if (entry is not { Enabled: true }) continue;
+            try
+            {
+                if (!await _browser.SetEnabledAsync(entry, false))
+                    Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, L.Text("A workspace operation is in progress."));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or InvalidOperationException)
+            {
+                Dialog.Tell(Owner, DialogKind.Warning, entry.DisplayTitle, ex.Message);
+            }
+        }
+        Render();
     }
 
     async Task UninstallAsync(ModEntry entry)
@@ -671,6 +800,10 @@ partial class ModsTab : UserControl
         _pageEntry = entry;
         _form = null;
         _pageReadme = "";
+        _pageChangelogSections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        _pageChangelogLoaded = false;
+        _versionExpanded.Clear();
+        CommandsSearch.Text = "";
         _pageGeneration++;
         InstalledView.IsVisible = BrowseView.IsVisible = false;
         ModPage.IsVisible = true;
@@ -678,7 +811,11 @@ partial class ModsTab : UserControl
         PageTabs.SelectedItem = ModOverviewPage;
         PageScroll.ScrollToHome();
         RefreshPage(loadReadme: false);
-        if (PageOpen) _ = LoadReadmeAsync(_pageItem, _pageEntry);
+        if (PageOpen)
+        {
+            _ = LoadReadmeAsync(_pageItem, _pageEntry);
+            if (AdvancedModdingUi && !_pageChangelogLoaded) _ = LoadChangelogAsync(_pageItem, _pageEntry);
+        }
     }
 
     void PageTabChanged(object? sender, SelectionChangedEventArgs e)
@@ -718,6 +855,9 @@ partial class ModsTab : UserControl
         {
             _pageGeneration++;
             _pageReadme = "";
+            _pageChangelogSections = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            _pageChangelogLoaded = false;
+            _versionExpanded.Clear();
         }
         _pageItem = item;
         _pageEntry = entry;
@@ -729,10 +869,10 @@ partial class ModsTab : UserControl
         BackText.Text = L.Text(Pages.SelectedItem == BrowsePage ? "Back to Browse" : "Back to My Mods");
         PageTitle.Text = title;
         string author = entry?.Author is { Length: > 0 } a ? a : item?.Author ?? "";
-        PageByline.Text = ModsText.PageSource(item, entry, author, _browser.SourceProblem(id));
+        string byline = ModsText.PageSource(item, entry, author, _browser.SourceProblem(id));
+        string stats = ModsText.Stats(item, entry);
+        string packageStatus = entry is null || item is { Trust: not ModTrust.Ready } ? "" : new InstalledRow(entry, item).PackageStatus;
         PageDescription.Text = entry is null ? item!.Description : new InstalledRow(entry, item).Description;
-        PageTags.ItemsSource = ModsText.Tags(item, entry);
-        PageStats.Text = ModsText.Stats(item, entry);
         PageEnabled.IsVisible = entry is not null;
         PageEnabled.IsChecked = entry?.Enabled == true;
         PageEnabled.IsEnabled = entry?.Fingerprint.Length > 0;
@@ -740,19 +880,284 @@ partial class ModsTab : UserControl
         ShowPageJob(_browser.Job(item?.Listing.Id ?? entry!.Id));
         PageAction.IsEnabled = item?.CanAct == true && _pageJob is null && CanUse;
         ToolTip.SetTip(PageAction, PageAction.IsEnabled ? null : UnavailableReason());
-        var history = item is null ? [] : _browser.HistoryFor(item);
-        VersionList.ItemsSource = history.Select(r => new VersionRow(item!, r)).ToList();
-        ModVersionsPage.IsVisible = history.Count > 0;
+        if (AdvancedModdingUi)
+        {
+            PageByline.Text = entry is not null && _pageJob is null ? ModsText.AppendInlineStatus(byline, packageStatus) : byline;
+            PageEnabled.Content = L.Text("Enabled");
+            PagePackageStatus.Text = "";
+            SettingsEditor.Show(PagePackageStatus, false);
+            PageStatsInline.Text = stats;
+            SettingsEditor.Show(PageStatsInline, stats.Length > 0);
+            PageStats.Text = "";
+            SettingsEditor.Show(PageStats, false);
+            PageTags.ItemsSource = Array.Empty<string>();
+            SettingsEditor.Show(PageTags, false);
+        }
+        else
+        {
+            PageByline.Text = byline;
+            PageEnabled.Content = L.Text("Enabled for this checkout");
+            PagePackageStatus.Text = packageStatus;
+            SettingsEditor.Show(PagePackageStatus, entry is not null && _pageJob is null);
+            PageStatsInline.Text = "";
+            SettingsEditor.Show(PageStatsInline, false);
+            PageStats.Text = stats;
+            SettingsEditor.Show(PageStats, true);
+            PageTags.ItemsSource = ModsText.Tags(item, entry);
+            SettingsEditor.Show(PageTags, true);
+        }
+        RefreshVersions(item, entry);
+        _pageCommands = ModCommandParser.Combine(entry?.Commands, item?.Listing.Commands);
+        ModCommandsPage.IsVisible = AdvancedModdingUi && _pageCommands.Count > 0;
+        ModCommandsPage.Header = L.Text("Commands ({0})", _pageCommands.Count);
+        FilterCommands();
         SettingsEditor.Show(ModSettingsPage, entry is not null);
-        if (PageTabs.SelectedItem is TabItem { IsVisible: false }) PageTabs.SelectedItem = ModOverviewPage;
-        PagePackageStatus.Text = entry is null || item is { Trust: not ModTrust.Ready } ? "" : new InstalledRow(entry, item).PackageStatus;
-        SettingsEditor.Show(PagePackageStatus, entry is not null && _pageJob is null);
         string? incompatible = entry is not null ? new InstalledRow(entry, item).IncompatibleTip : item?.IncompatibleTip;
         PageIncompatibleText.Text = incompatible ?? "";
         SettingsEditor.Show(PageIncompatible, incompatible is not null);
+        if (_shared.Settings.AdvancedModdingUi)
+        {
+            var compatibilityReport = _browser.ResolveCompatibility(id, _entries, item?.BrowseSource, item?.Listing, preferInstalled: entry is not null && item?.Offer != ModOffer.Update);
+            var compatibilitySummary = ModsText.CompatibilitySummary(compatibilityReport, entry is null || entry.Enabled);
+            if (compatibilitySummary.ConflictTip is { } bannerText)
+            {
+                PageCompatibilityBanner.Bind(Border.BorderBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
+                PageCompatibilityIcon.Kind = MaterialIconKind.AlertOctagon;
+                PageCompatibilityIcon.Bind(TemplatedControl.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
+                PageCompatibilityText.Text = bannerText;
+                PageCompatibilityText.Bind(TextBlock.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Error"));
+                SettingsEditor.Show(PageCompatibilityBanner, true);
+            }
+            else
+            {
+                PageCompatibilityText.Text = "";
+                SettingsEditor.Show(PageCompatibilityBanner, false);
+            }
+            ShowCompatibility(compatibilityReport, _browser.CatalogItems(_entries, item?.BrowseSource));
+        }
+        else
+        {
+            PageCompatibilityText.Text = "";
+            SettingsEditor.Show(PageCompatibilityBanner, false);
+            CompatibilityPanel.Children.Clear();
+            InlineCompatibilityPanel.Children.Clear();
+            SettingsEditor.Show(ModCompatibilityPage, false);
+            SettingsEditor.Show(InlineCompatibilityPanel, false);
+        }
+        if (PageTabs.SelectedItem is TabItem { IsVisible: false }) PageTabs.SelectedItem = ModOverviewPage;
         ShowSettings(entry);
         if (_pageReadme.Length == 0) ShowOverview(PageDescription.Text ?? "");
         if (loadReadme && sourceChanged) _ = LoadReadmeAsync(_pageItem, _pageEntry);
+        if (AdvancedModdingUi && !_pageChangelogLoaded && loadReadme) _ = LoadChangelogAsync(_pageItem, _pageEntry);
+    }
+
+    void ShowCompatibility(ModCompatibilityReport report, IReadOnlyDictionary<string, BrowseItem> catalogItems)
+    {
+        bool inline = _shared.Settings.ShowModCompatibilityInline;
+        bool hasAny = report.HasAnyRelationships;
+        CompatibilityPanel.Children.Clear();
+        InlineCompatibilityPanel.Children.Clear();
+        SettingsEditor.Show(ModCompatibilityPage, !inline && hasAny);
+        SettingsEditor.Show(InlineCompatibilityPanel, inline && hasAny);
+        if (!hasAny) return;
+
+        var targetPanel = inline ? InlineCompatibilityPanel : CompatibilityPanel;
+        var installedById = new Dictionary<string, ModEntry>(StringComparer.OrdinalIgnoreCase);
+        foreach (var e in _entries) installedById.TryAdd(e.Id, e);
+
+        if (report.Required.Count > 0)
+        {
+            targetPanel.Children.Add(CompatibilitySectionCard(L.Text("Required Mods"), report.Required, dep =>
+            {
+                string tip = dep.Status switch
+                {
+                    ModRelationStatus.Installed => dep.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
+                    ModRelationStatus.Available => L.Text("Missing"),
+                    _ => L.Text("Unavailable"),
+                };
+                string reason = dep.Reason.Length > 0 ? dep.Reason : (!dep.IsDirect ? L.Text("Required by another dependency.") : "");
+                Button? action = null;
+                if (dep.Status == ModRelationStatus.Available && catalogItems.TryGetValue(dep.Id, out var depItem))
+                {
+                    action = new Button
+                    {
+                        Content = L.Text("Install"),
+                        IsEnabled = CanUse && _browser.Job(dep.Id) is null && depItem.CanAct,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => _ = InstallItemAsync(depItem);
+                }
+                return CompatibilityRow(dep.Id, dep.Title, dep.Status == ModRelationStatus.Installed && dep.IsEnabled, tip, reason, catalogItems, installedById, action);
+            }));
+        }
+
+        if (report.Recommended.Count > 0)
+        {
+            targetPanel.Children.Add(CompatibilitySectionCard(L.Text("Optional & Recommended"), report.Recommended, rec =>
+            {
+                string tip = rec.Status switch
+                {
+                    ModRelationStatus.Installed => rec.IsEnabled ? L.Text("Installed") : L.Text("Installed (disabled)"),
+                    ModRelationStatus.Available => L.Text("Missing"),
+                    _ => L.Text("Unavailable"),
+                };
+                Button? action = null;
+                if (rec.Status == ModRelationStatus.Available && catalogItems.TryGetValue(rec.Id, out var recItem))
+                {
+                    action = new Button
+                    {
+                        Content = L.Text("Install"),
+                        IsEnabled = CanUse && _browser.Job(rec.Id) is null && recItem.CanAct,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => _ = InstallItemAsync(recItem);
+                }
+                return CompatibilityRow(rec.Id, rec.Title, rec.Status == ModRelationStatus.Installed && rec.IsEnabled, tip, rec.Reason, catalogItems, installedById, action);
+            }));
+        }
+
+        if (report.Incompatibilities.Count > 0)
+        {
+            targetPanel.Children.Add(CompatibilitySectionCard(L.Text("Known Incompatibilities"), report.Incompatibilities, rel =>
+            {
+                Button? action = null;
+                if (rel.IsActive && installedById.TryGetValue(rel.Id, out var conflictEntry))
+                {
+                    action = new Button
+                    {
+                        Content = L.Text("Disable"),
+                        IsEnabled = CanUse,
+                        Margin = new Thickness(8, 0, 0, 0),
+                    };
+                    action.Click += (_, _) => Toggle(conflictEntry, false);
+                }
+                string tip = rel.IsActive ? L.Text("Enabled in this checkout") : L.Text("Not enabled in this checkout");
+                return CompatibilityRow(rel.Id, rel.Title, rel.IsActive, tip, rel.Reason, catalogItems, installedById, action);
+            }));
+        }
+
+        if (report.Overlaps.Count > 0)
+        {
+            targetPanel.Children.Add(CompatibilitySectionCard(L.Text("Feature Overlap"), report.Overlaps, rel =>
+            {
+                string tip = rel.IsActive ? L.Text("Enabled in this checkout") : L.Text("Not enabled in this checkout");
+                return CompatibilityRow(rel.Id, rel.Title, rel.IsActive, tip, rel.Reason, catalogItems, installedById, action: null);
+            }));
+        }
+    }
+
+    static Border CompatibilitySectionCard<T>(string heading, IReadOnlyList<T> items, Func<T, Control> buildRow)
+    {
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = heading, FontSize = 15, FontWeight = FontWeight.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
+        foreach (var item in items)
+            stack.Children.Add(buildRow(item));
+        var card = new Border
+        {
+            CornerRadius = new CornerRadius(9),
+            BorderThickness = new Thickness(1),
+            Padding = new Thickness(16),
+            Margin = new Thickness(0, 0, 0, 10),
+            Child = stack,
+        };
+        card.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Panel"));
+        card.Bind(Border.BorderBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Border"));
+        return card;
+    }
+
+    static Border ActiveCheckBox(bool active, string tip)
+    {
+        var check = new MaterialIcon
+        {
+            Kind = MaterialIconKind.Check,
+            Width = 12,
+            Height = 12,
+            HorizontalAlignment = HorizontalAlignment.Center,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        check.Bind(MaterialIcon.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Good"));
+        var box = new Border
+        {
+            Width = 16,
+            Height = 16,
+            CornerRadius = new CornerRadius(3),
+            BorderThickness = new Thickness(1.5),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = active ? check : null,
+        };
+        box.Bind(Border.BackgroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Background"));
+        box.Bind(Border.BorderBrushProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension(active ? "Shell.Good" : "Shell.Border"));
+        ToolTip.SetTip(box, tip);
+        Avalonia.Automation.AutomationProperties.SetName(box, tip);
+        return box;
+    }
+
+    Control CompatibilityRow(
+        string id,
+        string title,
+        bool checkedState,
+        string checkTip,
+        string reason,
+        IReadOnlyDictionary<string, BrowseItem> catalogItems,
+        IReadOnlyDictionary<string, ModEntry> installedById,
+        Button? action)
+    {
+        var container = new StackPanel { Margin = new Thickness(0, 6, 0, 2) };
+        var row = new DockPanel();
+        if (action is not null)
+        {
+            action.VerticalAlignment = VerticalAlignment.Center;
+            DockPanel.SetDock(action, Dock.Right);
+            row.Children.Add(action);
+        }
+
+        var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center, ItemSpacing = 8, LineSpacing = 4 };
+        left.Children.Add(ActiveCheckBox(checkedState, checkTip));
+        var targetEntry = installedById.GetValueOrDefault(id);
+        var targetItem = _offers.GetValueOrDefault(id) ?? catalogItems.GetValueOrDefault(id);
+        if (targetEntry is not null || targetItem is not null)
+        {
+            var linkText = new TextBlock
+            {
+                Text = title,
+                FontWeight = FontWeight.SemiBold,
+                TextDecorations = TextDecorations.Underline,
+            };
+            linkText.Bind(TextBlock.ForegroundProperty, new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("Shell.Accent"));
+            var link = new Button
+            {
+                Margin = new Thickness(0),
+                Padding = new Thickness(2),
+                MinHeight = 0,
+                Background = Brushes.Transparent,
+                BorderThickness = new Thickness(0),
+                Cursor = new Cursor(StandardCursorType.Hand),
+                Content = linkText,
+            };
+            link.Click += (_, _) => OpenPage(targetItem, targetEntry);
+            left.Children.Add(link);
+        }
+        else
+        {
+            left.Children.Add(new TextBlock { Text = title, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+        }
+
+        row.Children.Add(left);
+        container.Children.Add(row);
+
+        if (reason.Length > 0)
+        {
+            var note = new TextBlock
+            {
+                Text = reason,
+                FontSize = 12,
+                TextWrapping = TextWrapping.Wrap,
+                Margin = new Thickness(0, 3, 0, 0),
+            };
+            note.Classes.Add("note");
+            container.Children.Add(note);
+        }
+        return container;
     }
 
     /// <summary>The page's button follows the mod's job while one runs: "40%", "Installing…".</summary>
@@ -789,6 +1194,88 @@ partial class ModsTab : UserControl
         if (generation != _pageGeneration || text.Length == 0) return;
         _pageReadme = text;
         ShowOverview(text);
+    }
+
+    async Task LoadChangelogAsync(BrowseItem? item, ModEntry? entry)
+    {
+        int generation = _pageGeneration;
+        _pageChangelogLoaded = true;
+        string text = await _browser.ChangelogAsync(item, entry);
+        if (generation != _pageGeneration || text.Length == 0) return;
+        var sections = ModChangelog.ParseChangelogMarkdown(text);
+        if (sections.Count == 0) return;
+        _pageChangelogSections = sections;
+        if (PageOpen && _pageItem is not null)
+            RefreshVersions(_pageItem, _pageEntry);
+    }
+
+    void RefreshVersions(BrowseItem? item, ModEntry? entry)
+    {
+        bool advanced = AdvancedModdingUi;
+        var history = item is null ? [] : _browser.HistoryFor(item);
+        VersionList.ItemsSource = history.Select((r, index) =>
+        {
+            string key = r.Version.ToString();
+            bool? expanded = _versionExpanded.TryGetValue(key, out bool saved) ? saved : null;
+            return new VersionRow(item!, r, _pageChangelogSections, IsLatest: index == 0, Expanded: expanded, AdvancedView: advanced);
+        }).ToList();
+        ModVersionsPage.IsVisible = history.Count > 0;
+        string banner = advanced ? ModsText.VersionsUpdateBanner(item, entry, history) : "";
+        VersionsUpdateText.Text = banner;
+        VersionsUpdateBanner.IsVisible = banner.Length > 0;
+        VersionsUpdateButton.IsEnabled = item?.CanAct == true && _pageJob is null && CanUse;
+        ToolTip.SetTip(VersionsUpdateButton, VersionsUpdateButton.IsEnabled ? null : UnavailableReason());
+    }
+
+    void ToggleVersionChangelog(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: VersionRow row }) return;
+        e.Handled = true;
+        row.IsExpanded = !row.IsExpanded;
+        _versionExpanded[row.Version] = row.IsExpanded;
+    }
+
+    void VersionChangelogBorderPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == IsVisibleProperty && sender is Border { Child: StackPanel panel })
+            UpdateVersionChangelogPanel(panel);
+    }
+
+    void VersionChangelogDataContextChanged(object? sender, EventArgs e) => UpdateVersionChangelogPanel(sender as StackPanel);
+
+    void UpdateVersionChangelogPanel(StackPanel? panel)
+    {
+        if (panel is null) return;
+        if (panel.DataContext is VersionRow { ShowChangelog: true } row)
+            MarkdownView.SetMarkdown(panel, row.FullChangelog, ModsText.ReadmeBase(row.Item), this);
+        else
+            panel.Children.Clear();
+    }
+
+    void FilterCommands()
+    {
+        var filtered = ModCommandParser.Filter(_pageCommands, CommandsSearch.Text ?? "");
+        CommandList.ItemsSource = filtered.Select(c => new CommandRow(c)).ToList();
+        CommandsEmpty.Text = L.Text("No commands match your filter.");
+        CommandsEmpty.IsVisible = filtered.Count == 0;
+    }
+
+    void CommandsSearchChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (_shared is not null) FilterCommands();
+    }
+
+    async void CopyCommand(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: CommandRow row } button) return;
+        e.Handled = true;
+        if (!await ViewTools.Copy(this, row.Command)) return;
+        var token = new object();
+        button.Tag = token;
+        button.Content = L.Text("Copied");
+        await Task.Delay(1500);
+        if (ReferenceEquals(button.Tag, token))
+            button.Content = L.Text("Copy");
     }
 
     /// <summary>The Overview: the README, drawn as Markdown (no HTML or images), or the description when there is none.</summary>

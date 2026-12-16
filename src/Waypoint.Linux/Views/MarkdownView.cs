@@ -26,6 +26,13 @@ static class MarkdownView
         return controls;
     }
 
+    public static void SetMarkdown(Panel target, string markdown, string? baseUrl, Control host)
+    {
+        target.Children.Clear();
+        if (!string.IsNullOrWhiteSpace(markdown))
+            target.Children.AddRange(Render(markdown, baseUrl, host));
+    }
+
     sealed class Renderer(string? baseUrl, Func<string, IBrush?> brush)
     {
         static readonly FontFamily Mono = new("Cascadia Mono, DejaVu Sans Mono, Liberation Mono, monospace");

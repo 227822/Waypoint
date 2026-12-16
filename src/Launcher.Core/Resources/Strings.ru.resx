@@ -533,6 +533,9 @@
   <data name="Text_0a6f2ed0b66a" xml:space="preserve">
     <value>Фильтр команд по имени или описанию</value>
   </data>
+  <data name="Text_0a73b56eb52c" xml:space="preserve">
+    <value>Включён в этой сборке</value>
+  </data>
   <data name="Text_0a8ea7377c82" xml:space="preserve">
     <value>Версия Steam</value>
   </data>
@@ -790,6 +793,9 @@
   </data>
   <data name="Text_0e4133cd4d29" xml:space="preserve">
     <value>Локальная оболочка запуска</value>
+  </data>
+  <data name="Text_0e4480af4e10" xml:space="preserve">
+    <value>Необязательные и рекомендуемые</value>
   </data>
   <data name="Text_0e47f09a748f" xml:space="preserve">
     <value>Приблизить</value>
@@ -1463,11 +1469,17 @@
   <data name="Text_1b18ebbc3f49" xml:space="preserve">
     <value>Сражение</value>
   </data>
+  <data name="Text_1b190bd81af6" xml:space="preserve">
+    <value>Проверьте зависимости и совместимость перед установкой {0}.</value>
+  </data>
   <data name="Text_1b275277ece1" xml:space="preserve">
     <value>Эта ревизия не поддерживает моды.</value>
   </data>
   <data name="Text_1b28bb60c464" xml:space="preserve">
     <value>Удаляет локальные ветки pr/&lt;n&gt; закрытых запросов на слияние (кроме текущей)</value>
+  </data>
+  <data name="Text_1b28bb97019e" xml:space="preserve">
+    <value>Команды ({0})</value>
   </data>
   <data name="Text_1b3077ef00f7" xml:space="preserve">
     <value>Добавляет наёмников Трарта из 3.26 для всех классов: постоянный найм, уникальные предметы во всех ячейках, включая нагрудник, и необязательные встречи во всех боевых областях с Илистых низин. Бонусы Светоча включены по умолчанию, каждый можно отключить отдельно.</value>
@@ -1761,6 +1773,9 @@
   <data name="Text_2125db5eddda" xml:space="preserve">
     <value>LocalExile готов</value>
   </data>
+  <data name="Text_2130a7515300" xml:space="preserve">
+    <value>Один или несколько обязательных модов недоступны в настроенных репозиториях.</value>
+  </data>
   <data name="Text_213d05dc1861" xml:space="preserve">
     <value>Клавиши: Ctrl+1–9 — выбор страницы · Ctrl+Tab / Ctrl+Shift+Tab — следующая / предыдущая страница · Ctrl+F — поиск на странице · F5 — обновить состояние. Используются тёмная тема Waypoint и режим высокой контрастности Windows.</value>
   </data>
@@ -1895,6 +1910,9 @@
   </data>
   <data name="Text_2331c395597e" xml:space="preserve">
     <value>Не удалось проверить службы перед выходом.</value>
+  </data>
+  <data name="Text_234d862d95a0" xml:space="preserve">
+    <value>Установить {0}</value>
   </data>
   <data name="Text_2352036acf65" xml:space="preserve">
     <value>Персональный токен доступа GitHub</value>
@@ -2957,6 +2975,9 @@
   <data name="Text_3659acba9aa2" xml:space="preserve">
     <value>Выбранное действие будет выполняться без диалога закрытия.</value>
   </data>
+  <data name="Text_366b77fe4ffc" xml:space="preserve">
+    <value>Активный конфликт</value>
+  </data>
   <data name="Text_36786280d525" xml:space="preserve">
     <value>Щиты</value>
   </data>
@@ -2971,6 +2992,9 @@
   </data>
   <data name="Text_3680fcad01f4" xml:space="preserve">
     <value>Купели</value>
+  </data>
+  <data name="Text_36829fce26a2" xml:space="preserve">
+    <value>Расширенный интерфейс модов</value>
   </data>
   <data name="Text_3697474827b1" xml:space="preserve">
     <value>Повышение скорости передвижения, получаемое каждый раз при выборе скорости передвижения.</value>
@@ -4091,6 +4115,9 @@
   </data>
   <data name="Text_4cc500db62ed" xml:space="preserve">
     <value>потоки</value>
+  </data>
+  <data name="Text_4cc5d6c8b99d" xml:space="preserve">
+    <value>Показывать совместимость на вкладке «Обзор»</value>
   </data>
   <data name="Text_4ccbd3505c23" xml:space="preserve">
     <value>Копировать: используемая папка получит собственную копию, {0:0.#} ГБ.</value>
@@ -5380,6 +5407,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_657233ccc108" xml:space="preserve">
     <value>Порт сервера занят</value>
   </data>
+  <data name="Text_65753b0ac166" xml:space="preserve">
+    <value>Известные несовместимости</value>
+  </data>
   <data name="Text_657bbc8a917a" xml:space="preserve">
     <value>Рунная сфера</value>
   </data>
@@ -5694,6 +5724,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_6bcc57656e43" xml:space="preserve">
     <value>Не удалось собрать клиентскую часть LECE для {0}.</value>
+  </data>
+  <data name="Text_6be36ca49ee8" xml:space="preserve">
+    <value>Отсутствует</value>
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>Припасы</value>
@@ -6397,6 +6430,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7ac5b6d5456b" xml:space="preserve">
     <value>Показать сведения о службе</value>
   </data>
+  <data name="Text_7ac67894d8a3" xml:space="preserve">
+    <value>Установить все ({0})</value>
+  </data>
   <data name="Text_7ad35008821d" xml:space="preserve">
     <value>Добавить имеющуюся папку…</value>
   </data>
@@ -6519,6 +6555,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_7cf77adcf36c" xml:space="preserve">
     <value>Запуск dev host …</value>
+  </data>
+  <data name="Text_7d07f7bf6afa" xml:space="preserve">
+    <value>Установить мод + обязательные ({0})</value>
   </data>
   <data name="Text_7d0a4fb5a543" xml:space="preserve">
     <value>Связан с {0}</value>
@@ -6696,6 +6735,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8086639ebb70" xml:space="preserve">
     <value>Поиск последнего релиза LECE на GitHub…</value>
+  </data>
+  <data name="Text_808ad119b3b4" xml:space="preserve">
+    <value>Отключить конфликтующие моды после установки</value>
   </data>
   <data name="Text_808fc010f815" xml:space="preserve">
     <value>{0}: {1} при копировании</value>
@@ -7047,6 +7089,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_883c6a4d10b7" xml:space="preserve">
     <value>Введите цвет в виде #RRGGBB, например #2584D7.</value>
+  </data>
+  <data name="Text_88545c385be9" xml:space="preserve">
+    <value>Конфликт с включёнными модами: {0}</value>
   </data>
   <data name="Text_885a693a2ff9" xml:space="preserve">
     <value>Репозиторий сервера LocalExile (папка с GameServer.slnx)</value>
@@ -7516,6 +7561,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_9189afb0e678" xml:space="preserve">
     <value>Удалить «{0}» из сохранённых?</value>
   </data>
+  <data name="Text_9191e1f1224c" xml:space="preserve">
+    <value>Скрыть список изменений</value>
+  </data>
   <data name="Text_9196973e506e" xml:space="preserve">
     <value>Скорость доставки</value>
   </data>
@@ -7545,6 +7593,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_920e9e98bd8c" xml:space="preserve">
     <value>Выберите режим для управления его модулями и доступностью. У каждого режима собственные персонажи и тайник.</value>
+  </data>
+  <data name="Text_92340695899b" xml:space="preserve">
+    <value>Активно</value>
   </data>
   <data name="Text_923f66176454" xml:space="preserve">
     <value>Загрузка {0} … {1:N0} КБ</value>
@@ -7627,6 +7678,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_934fef4b8819" xml:space="preserve">
     <value>На постоянного наёмника на 50% сильнее действуют ауры от умений, кроме проклятий. Его удары со 100% вероятностью провоцируют врага.</value>
+  </data>
+  <data name="Text_9353a6f13073" xml:space="preserve">
+    <value>Фильтр команд…</value>
   </data>
   <data name="Text_93638ea9e0b0" xml:space="preserve">
     <value>Оттенки серого</value>
@@ -8025,6 +8079,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_99efec87ba2a" xml:space="preserve">
     <value>Устраните конфликт рабочей папки</value>
   </data>
+  <data name="Text_9a01feecae67" xml:space="preserve">
+    <value>Копировать команду</value>
+  </data>
   <data name="Text_9a05eeed8b20" xml:space="preserve">
     <value>«Выдать предмет» работает через мод Waypoint Tools, а ни одна запущенная игра его не загрузила. Нажмите «Играть», включите мод в разделе «Моды», если он выключен, войдите в локацию персонажем и выдайте предмет снова.</value>
   </data>
@@ -8334,6 +8391,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9fbb51827afb" xml:space="preserve">
     <value>Сохранить выбор модулей для {0}? Он применится после перезапуска сервера. Существующие персонажи и другие лиги сохранятся.</value>
+  </data>
+  <data name="Text_9fcdcf08fa0a" xml:space="preserve">
+    <value>Не включён в этой сборке</value>
   </data>
   <data name="Text_9fd728c66c9a" xml:space="preserve">
     <value>Добавить</value>
@@ -8917,6 +8977,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_aaebb3beb0a2" xml:space="preserve">
     <value>Недопустимый путь модуля.</value>
   </data>
+  <data name="Text_aafa9f3a8e4d" xml:space="preserve">
+    <value>Установить только мод</value>
+  </data>
   <data name="Text_aafc7b0e9b9e" xml:space="preserve">
     <value>Оружие</value>
   </data>
@@ -8985,6 +9048,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_ac064df8bde5" xml:space="preserve">
     <value>Действие сферы Нашествия при достижении предела</value>
+  </data>
+  <data name="Text_ac0cf9c50aca" xml:space="preserve">
+    <value>Переносит разделы обязательных, рекомендуемых модов, несовместимостей и пересечений функций со вкладки «Совместимость» в начало «Обзора».</value>
   </data>
   <data name="Text_ac1488c5ec24" xml:space="preserve">
     <value>Копия и создать</value>
@@ -9374,6 +9440,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_b370dc0062ea" xml:space="preserve">
     <value>live.ps1: собирает и запускает серверы, затем игру (закрывает запущенную)</value>
+  </data>
+  <data name="Text_b37ddf1f6e0f" xml:space="preserve">
+    <value>Совместимость</value>
   </data>
   <data name="Text_b3919f6581ff" xml:space="preserve">
     <value>Служебные метки</value>
@@ -9900,6 +9969,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bd44702b0d22" xml:space="preserve">
     <value>Ссылка: используемая папка запускает игру из папки этого клиента. Ничего не копируется, и что меняется там, меняется и здесь.</value>
   </data>
+  <data name="Text_bd6bd8b403b5" xml:space="preserve">
+    <value>Пересечение функций</value>
+  </data>
   <data name="Text_bd6efebc21c0" xml:space="preserve">
     <value>LECE (LocalExile Client Extender)</value>
   </data>
@@ -10217,6 +10289,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c3f80698ef0a" xml:space="preserve">
     <value>Инструмент записи запущен.</value>
+  </data>
+  <data name="Text_c407003fa6a6" xml:space="preserve">
+    <value>Пересечение функций с включёнными модами: {0}</value>
   </data>
   <data name="Text_c409c66f71f2" xml:space="preserve">
     <value>Официальный</value>
@@ -10668,6 +10743,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_cd13023ca473" xml:space="preserve">
     <value>Выдаю {0} …</value>
   </data>
+  <data name="Text_cd19cddcf040" xml:space="preserve">
+    <value>Требуется для другой зависимости.</value>
+  </data>
   <data name="Text_cd27f46c485b" xml:space="preserve">
     <value>Настроить цвета</value>
   </data>
@@ -10733,6 +10811,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ce8500faa0de" xml:space="preserve">
     <value>Оплата рабочих</value>
+  </data>
+  <data name="Text_ce8b8ffd9ea9" xml:space="preserve">
+    <value>Доступно обновление: {0} → {1} (новых версий: {2})</value>
   </data>
   <data name="Text_cebea94648e1" xml:space="preserve">
     <value>Ловушки и головоломки</value>
@@ -11174,6 +11255,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_d7a2fea36f19" xml:space="preserve">
     <value>Мастер настройки скачает его. В нём будут свои персонажи, а ваши останутся здесь, в «Новейшей».</value>
+  </data>
+  <data name="Text_d7b33cae7f55" xml:space="preserve">
+    <value>Команды чата, добавляемые этим модом.</value>
   </data>
   <data name="Text_d7b563a3ba47" xml:space="preserve">
     <value>Не удалось записать сохранённые предметы: {0}</value>
@@ -11639,6 +11723,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e034e372a2fe" xml:space="preserve">
     <value>Моды из исходников собираются в Mods/Binaries. Выберите обычную папку модов перед установкой модов из исходников.</value>
   </data>
+  <data name="Text_e04835e71b94" xml:space="preserve">
+    <value>Нет команд, подходящих под фильтр.</value>
+  </data>
   <data name="Text_e07516dda33d" xml:space="preserve">
     <value>Клиент из Steam</value>
   </data>
@@ -11825,6 +11912,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e36bc30435af" xml:space="preserve">
     <value>Вулкан</value>
+  </data>
+  <data name="Text_e37a4b0d8c93" xml:space="preserve">
+    <value>Включает окна зависимостей и совместимости перед установкой, вкладку «Совместимость», уведомления о конфликтах, команды модов и раскрываемые списки изменений.</value>
   </data>
   <data name="Text_e37ad03c2650" xml:space="preserve">
     <value>Гнёзда {0}</value>
@@ -12176,6 +12266,12 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ea93d6a262ec" xml:space="preserve">
     <value>Инструменты</value>
+  </data>
+  <data name="Text_ea97989726bd" xml:space="preserve">
+    <value>Обязательные моды</value>
+  </data>
+  <data name="Text_ead07c84baac" xml:space="preserve">
+    <value>Список изменений</value>
   </data>
   <data name="Text_ead0b90e1990" xml:space="preserve">
     <value>Только профиль, созданный здесь, и никогда не активный или последний. Он перемещается в корзину.</value>
@@ -12750,6 +12846,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f596b21dfb42" xml:space="preserve">
     <value>Для создания предметов нужен исходный код LocalExile: в сервере этого выпуска нет такой функции, а в выпуски не входит мост управления клиентом, который выдаёт предмет.</value>
   </data>
+  <data name="Text_f59da61353e3" xml:space="preserve">
+    <value>Сначала установите обязательные зависимости или выберите «Установить мод + обязательные».</value>
+  </data>
   <data name="Text_f5bbcb40056e" xml:space="preserve">
     <value>Перезапустить {0}</value>
   </data>
@@ -12893,6 +12992,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f938c3286fd7" xml:space="preserve">
     <value>Очистить</value>
+  </data>
+  <data name="Text_f9482daabbc2" xml:space="preserve">
+    <value>Установлен (отключён)</value>
   </data>
   <data name="Text_f950109fcbe6" xml:space="preserve">
     <value>Кость</value>
@@ -13196,6 +13298,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fe73b3e30e31" xml:space="preserve">
     <value>Добыча и снаряжение</value>
+  </data>
+  <data name="Text_fea2a167cfec" xml:space="preserve">
+    <value>Необязательные / рекомендуемые моды</value>
   </data>
   <data name="Text_fea4f8f76fc1" xml:space="preserve">
     <value>Крепость</value>

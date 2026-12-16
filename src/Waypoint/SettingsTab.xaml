@@ -29,6 +29,17 @@
                 </DockPanel>
             </GroupBox>
 
+            <GroupBox Header="{l:Loc 'Mods'}">
+                <StackPanel>
+                    <CheckBox x:Name="AdvancedModdingUi" Content="{l:Loc 'Advanced modding UI'}"
+                              Checked="AdvancedModdingUiChangedHandler" Unchecked="AdvancedModdingUiChangedHandler"
+                              ToolTip="{l:Loc 'Enable pre-install dependency/compatibility prompts, the Compatibility tab, conflict notices, mod commands, and expandable version changelogs.'}" />
+                    <CheckBox x:Name="ShowModCompatibilityInline" Content="{l:Loc 'Show mod compatibility inline on Overview'}"
+                              Checked="ShowModCompatibilityInlineChanged" Unchecked="ShowModCompatibilityInlineChanged"
+                              ToolTip="{l:Loc 'Move Required, Optional / Recommended, Known Incompatibilities, and Feature Overlap from the Compatibility tab to the top of Overview.'}" />
+                </StackPanel>
+            </GroupBox>
+
             <!-- Where Waypoint keeps its own files (PathChoices): made in code. -->
             <GroupBox Header="{l:Loc 'Data directory'}">
                 <StackPanel x:Name="DataRows" />

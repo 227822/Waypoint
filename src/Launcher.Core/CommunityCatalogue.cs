@@ -152,7 +152,15 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
 
             var listing = new ModListing(id, Text(row, "name"), Text(row, "description"), Text(row, "author"),
                 release, kind, type == "project", layout == "single" ? "" : "mods/" + id,
-                depends, settings.GetBoolean(), clients) { Listed = leagues == "listed" };
+                depends, settings.GetBoolean(), clients)
+            {
+                Listed = leagues == "listed",
+                DependencyReasons = row.TryGetProperty("dependencyReasons", out var dr) ? ModRelationParser.ReadDependencyReasons(dr) : ModRelationParser.EmptyReasons,
+                Recommended = ModRelationParser.ReadRecommended(row, id),
+                IncompatibleWith = row.TryGetProperty("incompatibleWith", out var inc) ? ModRelationParser.Read(inc, id) : [],
+                OverlapsWith = row.TryGetProperty("overlapsWith", out var ovl) ? ModRelationParser.Read(ovl, id) : [],
+                Commands = row.TryGetProperty("commands", out var cmds) ? ModCommandParser.Read(cmds) : [],
+            };
             entries.Add(new(source, repo, owner, listing, releaseId, assetId, digest)
             {
                 PublishedUtc = OptionalTimestamp(row, "publishedUtc"),
