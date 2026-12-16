@@ -1,3 +1,4 @@
+using Launcher.Core.NativeMods;
 using System.Globalization;
 using System.Net;
 using System.Net.Http;
@@ -103,9 +104,17 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
         var releases = new HashSet<long>();
         var assets = new HashSet<long>();
         var seen = new HashSet<(long, string)>();
-        foreach (var row in mods.EnumerateArray())
+        // Older readers see only mods. Both lists share every identity and size constraint.
+        var rows = mods.EnumerateArray().Select(row => (row, client: false));
+        if (root.TryGetProperty("leceV1", out var clientsV1))
         {
-            if (row.ValueKind != JsonValueKind.Object || row.TryGetProperty("nativeClient", out _)
+            if (clientsV1.ValueKind != JsonValueKind.Array || clientsV1.GetArrayLength() > 10000 - mods.GetArrayLength())
+                throw new JsonException("Invalid LECE catalogue.");
+            rows = rows.Concat(clientsV1.EnumerateArray().Select(row => (row, client: true)));
+        }
+        foreach (var (row, client) in rows)
+        {
+            if (row.ValueKind != JsonValueKind.Object || row.TryGetProperty("nativeClient", out var nc) != client
                 || row.TryGetProperty("official", out _) || row.TryGetProperty("path", out _) || row.TryGetProperty("url", out _))
                 throw new JsonException("Invalid community listing.");
             string repository = Text(row, "repository"), id = Text(row, "id"), layout = Text(row, "layout");
@@ -154,6 +163,7 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
                 release, kind, type == "project", layout == "single" ? "" : "mods/" + id,
                 depends, settings.GetBoolean(), clients)
             {
+                NativeClient = client ? ReadClient(nc) : null,
                 Listed = leagues == "listed",
                 DependencyReasons = row.TryGetProperty("dependencyReasons", out var dr) ? ModRelationParser.ReadDependencyReasons(dr) : ModRelationParser.EmptyReasons,
                 Recommended = ModRelationParser.ReadRecommended(row, id),
@@ -171,6 +181,28 @@ public sealed record CommunityCatalogue(DateTimeOffset GeneratedUtc, IReadOnlyLi
         }
         return new(generated, entries);
     }
+
+    static NativeClientSummary ReadClient(JsonElement nc)
+    {
+        if (nc.ValueKind != JsonValueKind.Object || nc.EnumerateObject().Any(p =>
+            p.Name is not ("required" or "sdkVersionRange" or "supportedBuilds" or "assembly" or "replacesCount" or "datPatchesCount"))
+            || !nc.TryGetProperty("required", out var required) || required.ValueKind is not (JsonValueKind.True or JsonValueKind.False)
+            || OptionalInteger(nc, "replacesCount", 0, 2000) is null || OptionalInteger(nc, "datPatchesCount", 0, 2000) is null
+            || !Regex.IsMatch(Text(nc, "sdkVersionRange"), @"\A[ -~]{1,128}\z")
+            || nc.TryGetProperty("assembly", out _) && !Regex.IsMatch(Text(nc, "assembly"), @"\A[A-Za-z0-9_-][A-Za-z0-9_.-]{0,127}\.Client\.dll\z"))
+            throw new JsonException("Invalid community LECE summary.");
+        var builds = Strings(nc, "supportedBuilds", 64);
+        if (builds.Length == 0 || builds.Any(b => !Regex.IsMatch(b, @"\A[A-Za-z0-9._-]{1,64}\z")))
+            throw new JsonException("Invalid LECE supported builds.");
+        return NativeModsClientStore.TryReadSummary(nc)!;
+    }
+
+    public static bool SameClient(NativeClientSummary? left, NativeClientSummary? right) =>
+        left is null || right is null ? left == right :
+        left.Required == right.Required && left.SdkVersionRange == right.SdkVersionRange
+        && left.RawAccess == right.RawAccess && left.ClientAssembly == right.ClientAssembly
+        && left.HasClientAssembly == right.HasClientAssembly && left.ReplacesCount == right.ReplacesCount
+        && left.DatPatchCount == right.DatPatchCount && (left.SupportedBuilds ?? []).SequenceEqual(right.SupportedBuilds ?? []);
 
     static void CheckUnicode(JsonElement value)
     {

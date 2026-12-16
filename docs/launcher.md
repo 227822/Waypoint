@@ -1171,13 +1171,16 @@ Different publishers keep separate rows even when their mods share an ID. Select
 The community catalogue v1 reader in Launcher.Core reads the published `LocalExile/Archives` snapshot
 (`https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json`) over CDN with zero GitHub API calls
 and lists it under **Browse → Community mods (LocalExile/Archives)** once published (a 404 before publication is handled
-silently, and a 404 after publication drops cached install authority). Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
-and [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
-Run the Archives fixture comparison when updating either file. The feed carries release IDs and digests, never install instructions
-or LECE client payloads, and keeps publishers separate by repository ID and mod ID; each mod page's Versions tab lists the
-catalogue's latest release. Installing a community mod shows the same third-party trust confirmation as a manually added
-repository, verifies its SHA-256 before extraction, and refuses any staged package that includes a LECE client payload
-before installing it.
+silently, and a 404 after publication drops cached install authority). Its [server example](../tests/Waypoint.Tests/Catalogue/catalogue.json),
+[mixed LECE example](../tests/Waypoint.Tests/Catalogue/lece.json) and
+[invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
+Run the Archives fixture comparison when updating them. Listings remain separate by repository ID and mod ID.
+The Versions tab shows the latest listed release. The optional `leceV1` section adds dual-side mods to the server
+list in newer launchers. Search for **LECE** to find them. **Requires LECE** indicates a mandatory client component.
+
+Community installs ask for third-party trust and verify the ZIP digest before extraction. Waypoint checks that the
+staged client component matches the listing. Undeclared client components and RawAccess requests are blocked.
+Waypoint shows the package audit and asks for confirmation before every community LECE install or update.
 
 **Browse** reads a repository's `mods.json` index (the official one is `LocalExile/LocalExile-Mods`; others are added
 from its ⋮ menu by URL and get a trust warning) and its releases. When a repository publishes a static CI-generated

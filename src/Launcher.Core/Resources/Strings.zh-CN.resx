@@ -6019,9 +6019,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>商人</value>
   </data>
-  <data name="Text_721bb9d3495e" xml:space="preserve">
-    <value>社区目录中的包不能包含 LECE 客户端负载。请手动添加仓库以审核并安装双端模组。</value>
-  </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>未加载（上次检查时）</value>
   </data>
@@ -12605,6 +12602,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f117c7088bdf" xml:space="preserve">
     <value>已关闭的联盟或游戏模式不会再提供给新角色或迁移。其角色和仓库都会保留：它们会在列表中显示并带有标记，但在重新开启之前无法游玩。将在下次启动服务器时生效。</value>
+  </data>
+  <data name="Text_f136f44bd19a" xml:space="preserve">
+    <value>此模组包含客户端组件。安装前请查看 LECE 审核报告。</value>
   </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>已为 LocalExile 准备好</value>

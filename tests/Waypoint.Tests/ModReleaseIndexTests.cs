@@ -64,6 +64,44 @@ public sealed class ModReleaseIndexTests : IDisposable
         """;
 
     [Fact]
+    public void Community_lece_requires_matching_client_payload_and_rejects_raw_access()
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(_root, "orchard")).FullName;
+        var mod = CommunityCatalogue.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Catalogue", "lece.json")))
+            .Mods.Single(m => m.Listing.HasNativeClient);
+        var client = mod.Listing.NativeClient!;
+        var manifestPath = Path.Combine(folder, "mod.json");
+        var assembly = Path.Combine(folder, client.ClientAssembly!);
+        const string manifest = """
+            {"id":"orchard","version":"1.0.0","nativeClient":{"required":true,"sdkVersionRange":">=1.6.0 <2.0.0",
+            "supportedBuilds":["3.29.3d","3.29.3c"],"assembly":"orchard.Client.dll"}}
+            """;
+        File.WriteAllText(manifestPath, manifest);
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(assembly, "not a managed library");
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.Copy(typeof(ModRepository).Assembly.Location, assembly, true);
+        Assert.False(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder));
+        var audit = Launcher.Core.NativeMods.NativeModsClientStore.AuditPackage(folder, _root, allowRawAccess: false, allowConflicts: false);
+        Assert.True(audit.HasNativeClient);
+        Assert.False(audit.RawAccessRequested);
+        Assert.Empty(audit.Validation.Errors);
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client with { Required = false }));
+        File.WriteAllText(manifestPath, manifest.Replace("\"required\":true", "\"required\":true,\"rawAccess\":true"));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, client));
+        File.WriteAllText(manifestPath, manifest.Replace(",\"assembly\":\"orchard.Client.dll\"", ""));
+        var assets = client with { HasClientAssembly = false, ClientAssembly = null };
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, assets));
+        File.Delete(assembly);
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder, assets));
+        Directory.CreateDirectory(Path.Combine(folder, "client"));
+        File.WriteAllText(Path.Combine(folder, "client", "test.txt"), "sample");
+        Assert.False(ModRepository.HasDisallowedCommunityClientPayload(folder, assets));
+        Assert.True(ModRepository.HasDisallowedCommunityClientPayload(folder));
+    }
+
+    [Fact]
     public async Task Official_static_release_index_uses_zero_github_api_calls()
     {
         var stub = new StubGitHub(url => url switch

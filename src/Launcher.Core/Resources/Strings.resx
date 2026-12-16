@@ -6019,9 +6019,6 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_720b6017f2e9" xml:space="preserve">
     <value>Vendors</value>
   </data>
-  <data name="Text_721bb9d3495e" xml:space="preserve">
-    <value>Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods.</value>
-  </data>
   <data name="Text_721de2068658" xml:space="preserve">
     <value>Not loaded (last checked)</value>
   </data>
@@ -12605,6 +12602,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_f117c7088bdf" xml:space="preserve">
     <value>A league or game mode turned off is not offered for new characters or migration. Its characters stay saved, with their stashes: they are listed, marked and can't be played until it is turned on again. Applies at the next server start.</value>
+  </data>
+  <data name="Text_f136f44bd19a" xml:space="preserve">
+    <value>This mod includes a client component. Review the LECE audit before installing.</value>
   </data>
   <data name="Text_f142fc186288" xml:space="preserve">
     <value>Already prepared for LocalExile</value>

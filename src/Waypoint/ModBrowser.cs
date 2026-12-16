@@ -92,7 +92,7 @@ sealed record BrowseItem(ModSource Source, ModListing Listing, ModRelease? Relea
     public bool IsUpdate => Offer == ModOffer.Update;
     public string Origin => Release is not null ? L.Text("Release {0}", Release.Tag)
         : Listing.IsProject ? L.Text("No release: installs the source") : L.Text("Scripts: no build needed");
-    public string SearchText => $"{Publisher?.Label} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
+    public string SearchText => $"{Publisher?.Label} {NativeModsBadgeText} {Listing.Id} {Listing.Name} {Listing.Author} {Listing.Description} {Title} {Description}";
     public string Initial => ModsText.Initial(Title);
     public ModIconKind Icon => ModsText.Icon(Listing.Id);
     /// <summary>The installed mod's own icon.png, else the repository's.</summary>
@@ -1566,6 +1566,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (!view.HistoryComplete) throw new InvalidDataException(L.Text("Source unavailable. Updates paused.") + " " + view.ReleasesError);
         if (view.Publisher is null || item.Publisher != view.Publisher || listing is null ||
             item.Installed is { } entry && entry.Id != item.Listing.Id ||
+            item.FromCommunityCatalogue && !CommunityCatalogue.SameClient(listing.NativeClient, item.Listing.NativeClient) ||
             listing.Version != item.Listing.Version || listing.IsProject != item.Listing.IsProject ||
             !listing.Path.Equals(item.Listing.Path, StringComparison.Ordinal) ||
             !((listing.ClientVersions ?? []).SequenceEqual(item.Listing.ClientVersions ?? [])) ||
@@ -1842,17 +1843,21 @@ sealed class ModBrowser(Shared shared) : IDisposable
     {
         string root = Environment.CurrentDirectory;
         bool restart = ModCatalog.RestartToApply(staged.Folder);
-        if (item?.FromCommunityCatalogue == true && ModRepository.HasDisallowedCommunityClientPayload(staged.Folder))
+        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
+        if (item?.FromCommunityCatalogue == true &&
+            (isDualSide != item.Listing.HasNativeClient ||
+             ModRepository.HasDisallowedCommunityClientPayload(staged.Folder, item.Listing.NativeClient)))
         {
             End(job);
-            throw new InvalidDataException(L.Text("Community catalogue packages cannot include LECE client payloads. Add the repository manually to review and install dual-side mods."));
+            throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
         }
-        bool isDualSide = staged.Target == "Binaries" && NativeModsClientStore.HasNativeClientManifest(staged.Folder);
         if (!isDualSide)
             return await CommitPackageAsync(job, staged, operationName, item, restart, null, false, stop);
 
         // Dual-side LECE package: validate .ui layouts, datPatches, closed tables, SHA-256, encoding, and cross-mod conflicts.
         var audit = await Task.Run(() => NativeModsClientStore.AuditPackage(staged.Folder, root, allowRawAccess: false, allowConflicts: false));
+        if (item?.FromCommunityCatalogue == true && (!audit.HasNativeClient || audit.RawAccessRequested || confirmAudit is null))
+            throw new InvalidDataException(L.Text("The source or package changed. Refresh and review it in Browse."));
         bool hasBlockingErrors = audit.Validation.Errors.Any();
         if (hasBlockingErrors || audit.Conflicts.Count > 0)
         {
@@ -1891,7 +1896,7 @@ sealed class ModBrowser(Shared shared) : IDisposable
             throw new InvalidOperationException(linkedError);
         }
 
-        bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
+        bool needsConfirmation = item?.FromCommunityCatalogue == true || audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0 || !NativeModsEnabled;
         if (needsConfirmation && confirmAudit is not null && !confirmAudit(audit))
         {
             End(job);
@@ -2315,7 +2320,7 @@ static class ModsText
         return L.Text("{0} enabled mod(s) include LECE client payloads, but LECE is currently off in Settings.", count);
     }
 
-    /// <summary>Builds the human-readable confirmation prompt when installing a LECE dual-side mod that requests RawAccess, replaces stock paths, or when LECE is off.</summary>
+    /// <summary>Builds the human-readable confirmation prompt for an LECE package requiring review, including every community client package.</summary>
     public static (string Title, string Message, string Details) AuditPrompt(InstallAuditReport audit, bool nativeModsEnabled)
     {
         var reasons = new List<string>();
@@ -2325,6 +2330,8 @@ static class ModsText
             reasons.Add(L.Text("This mod overrides {0} stock game path(s) via overlay.", audit.ReplacedStockPaths.Count));
         if (!nativeModsEnabled)
             reasons.Add(L.Text("LECE is currently off in Settings. You can still install the mod now and enable LECE in Settings later."));
+        if (reasons.Count == 0)
+            reasons.Add(L.Text("This mod includes a client component. Review the LECE audit before installing."));
         string name = L.Text(audit.ModName);
         string title = audit.RawAccessRequested ? L.Text("Approve RawAccess for {0}?", name) : L.Text("Install LECE mod {0}?", name);
         return (title, string.Join("\n\n", reasons), audit.ToHumanReadableSummary());
