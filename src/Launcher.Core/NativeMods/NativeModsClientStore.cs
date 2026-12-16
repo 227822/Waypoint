@@ -16,7 +16,11 @@ public sealed record NativeClientSummary(
     bool HasClientAssembly = false,
     int DatPatchCount = 0,
     IReadOnlyList<string>? SupportedBuilds = null,
-    string? ClientAssembly = null);
+    string? ClientAssembly = null,
+    bool HasOtherMergedData = false)
+{
+    public bool NeedsCacheBridge => DatPatchCount > 0 || HasOtherMergedData;
+}
 
 /// <summary>Result of rebuilding or cleaning <c>Client/Mods/.merged-cache/</c>.</summary>
 public sealed record MergedCacheOutcome(
@@ -62,7 +66,7 @@ public static class NativeModsClientStore
             ? j.GetString()
             : null;
         int replacesCount = field.TryGetProperty("replacesCount", out _) ? Int("replacesCount") : ArrayCount("replaces");
-        int datPatchCount = field.TryGetProperty("datPatchesCount", out _) ? Int("datPatchesCount") : ArrayCount("datPatches");
+        int datPatchCount = Math.Max(Int("datPatchesCount"), ArrayCount("datPatches"));
         string rawAsm = Text("assembly");
         string? clientAsm = string.IsNullOrWhiteSpace(rawAsm) ? null : rawAsm;
         bool hasAsm = field.TryGetProperty("hasClientAssembly", out _)
@@ -81,7 +85,9 @@ public static class NativeModsClientStore
             HasClientAssembly: hasAsm,
             DatPatchCount: datPatchCount,
             SupportedBuilds: builds,
-            ClientAssembly: clientAsm);
+            ClientAssembly: clientAsm,
+            HasOtherMergedData: ArrayCount("actionAliases") > 0 || ArrayCount("spritePatches") > 0
+                || ArrayCount("textPatches") > 0 || ArrayCount("animationPatches") > 0);
     }
 
     /// <summary>Returns true if <paramref name="folder"/> contains a <c>mod.json</c> declaring a <c>nativeClient</c> block.</summary>
@@ -550,7 +556,7 @@ public static class NativeModsClientStore
     internal static bool HasMergedCacheContent(InstalledDualModRecord record) =>
         record.DatPatches is { Count: > 0 } || HasMergedCacheContent(record.Manifest.NativeClient);
 
-    private static bool HasMergedCacheContent(NativeClientManifest? client) =>
+    internal static bool HasMergedCacheContent(NativeClientManifest? client) =>
         client is { DatPatches.Count: > 0 } or { ActionAliases.Count: > 0 } or { SpritePatches.Count: > 0 } or { TextPatches.Count: > 0 } or { AnimationPatches.Count: > 0 };
 
     // The client ledger is shared across server mod folders. A missing server half must not
@@ -593,10 +599,10 @@ public static class NativeModsClientStore
             enabled.Add(record.Id);
             if (HasMergedCacheContent(record)) merged.Add(record.Id);
         }
-        foreach (var (id, hasMerged) in StandaloneClientMods(root, ledger))
+        foreach (var manifest in StandaloneClientMods(root, ledger))
         {
-            enabled.Add(id);
-            if (hasMerged) merged.Add(id);
+            enabled.Add(manifest.Id);
+            if (HasMergedCacheContent(manifest.NativeClient)) merged.Add(manifest.Id);
         }
         return new([.. enabled], [.. merged], pendingRestore);
     }
@@ -604,7 +610,7 @@ public static class NativeModsClientStore
     private static bool IsParked(string directory) =>
         Directory.Exists(Path.Combine(directory, "files.off")) && !Directory.Exists(Path.Combine(directory, "files"));
 
-    private static IEnumerable<(string Id, bool HasMergedContent)> StandaloneClientMods(string root, DeploymentLedger ledger)
+    internal static IEnumerable<DualModManifest> StandaloneClientMods(string root, DeploymentLedger ledger)
     {
         string mods = WaypointModInstaller.GetClientModsRoot(root);
         if (!Directory.Exists(mods)) yield break;
@@ -621,7 +627,7 @@ public static class NativeModsClientStore
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException) { continue; }
             if (manifest.NativeClient is not null && manifest.Enabled && !managed.Contains(manifest.Id)
                 && states.GetValueOrDefault(manifest.Id, true))
-                yield return (manifest.Id, HasMergedCacheContent(manifest.NativeClient));
+                yield return manifest;
         }
     }
 

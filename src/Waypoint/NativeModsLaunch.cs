@@ -87,11 +87,11 @@ static class NativeModsLaunch
 
             var warnings = new List<string>();
 
-            // Auto-update LECE when any enabled mod's sdkVersionRange requires a newer SDK than currently installed.
+            // An enabled mod may require the cache bridge even when the SDK version matches.
             var sdkRequirements = NativeModsSdkCompatibility.CollectEnabledRequirements(root, modFolder: modFolder);
             if (sdkRequirements.Count > 0 && !string.Equals(status.ExtenderVersion, "local", StringComparison.OrdinalIgnoreCase))
             {
-                var sdkReport = NativeModsSdkCompatibility.Evaluate(status.ExtenderVersion, sdkRequirements);
+                var sdkReport = NativeModsSdkCompatibility.EvaluateInstalled(root, status.ExtenderVersion, sdkRequirements);
                 if (sdkReport.Status == SdkCompatibilityStatus.InvalidRange)
                 {
                     string invalidMsg = L.Text("Invalid LECE sdkVersionRange declared by: {0}.",
@@ -356,7 +356,7 @@ static class NativeModsLaunch
 
     /// <summary>
     /// Checks all enabled mods (plus an optional <paramref name="incomingMod"/>) against the installed LECE version and,
-    /// when a newer SDK is required, downloads, verifies, and installs the latest compatible non-prerelease LECE release
+    /// when a newer SDK or the cache bridge is required, downloads, verifies, and installs the latest compatible non-prerelease LECE release
     /// under <see cref="Shared.RunExclusiveAsync"/>.
     /// </summary>
     public static async Task<SdkEnsureResult?> EnsureSdkCompatibleAsync(
@@ -398,7 +398,7 @@ static class NativeModsLaunch
     /// Ensures LECE is installed, enabled, and satisfies <paramref name="requirement"/>'s <c>sdkVersionRange</c>
     /// (together with all other enabled mods) before installing or enabling a mod.
     /// Prompts the user via <paramref name="confirm"/> when LECE needs to be installed or enabled for the first time,
-    /// and automatically updates an already-installed and enabled LECE when a newer SDK version is required.
+    /// and updates an enabled LECE when a newer SDK or the cache bridge is required.
     /// Returns <c>(true, null)</c> when LECE is ready, <c>(false, null)</c> when the user declined, or <c>(false, error)</c> on failure.
     /// </summary>
     public static async Task<(bool Ready, string? Error)> EnsureExtenderReadyAsync(
@@ -418,12 +418,13 @@ static class NativeModsLaunch
 
         if (installedOnDisk && pref.Enabled)
         {
-            if (requirement is null || string.Equals(health.ExtenderVersion, "local", StringComparison.OrdinalIgnoreCase))
+            if (requirement is null)
                 return (true, null);
 
             var reqs = NativeModsSdkCompatibility.CollectEnabledRequirements(root, requirement, shared.Workspace.Latest?.ModEnvironment?.Folder);
-            var report = NativeModsSdkCompatibility.Evaluate(health.ExtenderVersion, reqs);
-            if (report.IsSatisfied)
+            var report = NativeModsSdkCompatibility.EvaluateInstalled(root, health.ExtenderVersion, reqs);
+            if (report.IsSatisfied || (!report.MissingCacheBridge
+                && string.Equals(health.ExtenderVersion, "local", StringComparison.OrdinalIgnoreCase)))
                 return (true, null);
 
             if (report.Status == SdkCompatibilityStatus.InvalidRange)
@@ -436,7 +437,7 @@ static class NativeModsLaunch
             var ensured = await EnsureSdkCompatibleAsync(shared, requirement, progress);
             if (ensured is null) return (false, L.Text("A workspace operation is in progress."));
             if (ensured.Succeeded) return (true, null);
-            if (!required && ensured.Outcome == SdkEnsureOutcome.OfflineOrDownloadFailed)
+            if (!required && !report.MissingCacheBridge && ensured.Outcome == SdkEnsureOutcome.OfflineOrDownloadFailed)
             {
                 shared.Logs.Write($"[nativemods] {ensured.Message}", Severity.Warning);
                 return (true, null);
@@ -494,10 +495,7 @@ static class NativeModsLaunch
 
         if (CannotMutateNow(shared) is { } busy) return (false, busy);
 
-        var activated = await ApplyPreferenceAsync(shared, enabled: true, mode);
-        if (activated is null) return (false, L.Text("A workspace operation is in progress."));
-        if (!activated.Succeeded) return (false, activated.Message);
-
+        // Leave the user's opt-in unchanged if no compatible build is available.
         if (requirement is not null)
         {
             var ensured = await EnsureSdkCompatibleAsync(shared, requirement, progress);
@@ -505,6 +503,9 @@ static class NativeModsLaunch
             if (!ensured.Succeeded) return (false, ensured.Message);
         }
 
+        var activated = await ApplyPreferenceAsync(shared, enabled: true, mode);
+        if (activated is null) return (false, L.Text("A workspace operation is in progress."));
+        if (!activated.Succeeded) return (false, activated.Message);
         return (true, null);
     }
 }
