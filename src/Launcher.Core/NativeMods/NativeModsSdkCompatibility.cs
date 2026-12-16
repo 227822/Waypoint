@@ -251,7 +251,7 @@ public static class NativeModsSdkCompatibility
         bool incomingNeedsBridge = incomingMod is { NeedsCacheBridge: true };
         bool bridgeOnlyGap = plainReport.IsSatisfied && report.MissingCacheBridge;
         bool requireStagedBridge = incomingNeedsBridge || bridgeOnlyGap
-            || (requirements.Any(r => r.NeedsCacheBridge) && !report.MissingCacheBridge);
+            || (installedOnDisk && HasInstalledBridge(root));
         SdkEnsureResult MissingBridge() => new(SdkEnsureOutcome.NoCompatibleRelease, rawInstalled, rawInstalled,
             L.Text("These mods need an LECE build that can merge client game data. Check for a newer LECE build in Settings."),
             ConflictingOrUnsatisfied: requirements.Where(r => r.NeedsCacheBridge).ToArray());
@@ -398,11 +398,26 @@ public static class NativeModsSdkCompatibility
 
         try
         {
-            if (requireStagedBridge && !LeceBridgeInvoker.HasCacheBridge(staged.ManagedHostDir))
+            if (requireStagedBridge)
             {
-                if (installedOnDisk)
-                    RecordNoBridgeRelease(root, candidate);
-                return MissingBridge();
+                var (bridgeStatus, bridgeError) = LeceBridgeInvoker.ProbeCacheBridge(staged.ManagedHostDir);
+                if (bridgeStatus == CacheBridgeProbe.Absent)
+                {
+                    if (installedOnDisk)
+                        RecordNoBridgeRelease(root, candidate);
+                    return MissingBridge();
+                }
+                if (bridgeStatus != CacheBridgeProbe.Present)
+                {
+                    string message = L.Text("LECE could not process the client mods. {0}", bridgeError ?? LeceBridgeInvoker.FileName);
+                    log?.Invoke($"[nativemods] {message}");
+                    return new SdkEnsureResult(
+                        SdkEnsureOutcome.InstallFailed,
+                        rawInstalled,
+                        rawInstalled,
+                        message,
+                        ConflictingOrUnsatisfied: report.UnsatisfiedRequirements);
+                }
             }
 
             progress?.Invoke(L.Text("Installing LECE {0}…", staged.Version));

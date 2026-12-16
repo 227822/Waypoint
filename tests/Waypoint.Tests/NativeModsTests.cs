@@ -413,6 +413,79 @@ public class NativeModsTests : IDisposable
                 listReleases: ListLegacy, downloadAndStage: DownloadLegacy);
             Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, blockedAgain.Outcome);
             Assert.Equal(1, downloads);
+
+            // Same-ID update via compact listing (NeedsCacheBridge: false) also preserves the installed bridge.
+            var sameIdOverride = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, new ModSdkRequirement("example", "Example", ">=1.7.2 <2.0.0", Required: false, NeedsCacheBridge: false),
+                patcher: patcher, listReleases: ListLegacy, downloadAndStage: DownloadLegacy);
+            Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, sameIdOverride.Outcome);
+            Assert.Equal("1.7.0", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+            Assert.True(NativeModsSdkCompatibility.HasInstalledBridge(_root));
+        }
+        finally
+        {
+            ClientLocator.BuildOverride = previous;
+        }
+    }
+
+    [Fact]
+    public async Task Installed_bridge_is_preserved_without_enabled_patch_mods_and_probe_failure_is_not_cached()
+    {
+        var previous = ClientLocator.BuildOverride;
+        ClientLocator.BuildOverride = _ => "3.29.3d";
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(_root, "Client"));
+            var patcher = new ClientPatcherBridge(allowSynthetic: true);
+
+            // 1. Bridge-capable 1.7.0 with ZERO merged-data mods installed: a non-bridge SDK update must not overwrite it.
+            string bridged170 = CreateSyntheticLeceDist("1.7.0");
+            File.Copy(typeof(LeceCacheBridge).Assembly.Location, Path.Combine(bridged170, LeceBridgeInvoker.FileName));
+            Assert.True((await NativeModsExtender.InstallAsync(_root,
+                NativeModsReleases.StageLocalDirectory(bridged170),
+                ExtenderInstallMode.ProxyVersionDll, true, false, patcher)).Succeeded);
+
+            string legacy172 = CreateSyntheticLeceDist("1.7.2");
+            File.Copy(typeof(NativeClientSummary).Assembly.Location, Path.Combine(legacy172, LeceBridgeInvoker.FileName));
+            using var http = new HttpClient();
+            var compactListing = new ModSdkRequirement("animmod", "Anim Mod", ">=1.7.1 <2.0.0", Required: false, NeedsCacheBridge: false);
+            var preserved = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, compactListing, patcher: patcher,
+                listReleases: _ => Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.7.2")]),
+                downloadAndStage: (_, _, _) => Task.FromResult(NativeModsReleases.StageLocalDirectory(legacy172)));
+            Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, preserved.Outcome);
+            Assert.Equal("1.7.0", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+            Assert.True(NativeModsSdkCompatibility.HasInstalledBridge(_root));
+
+            // 2. Legacy 1.7.0 + enabled DAT-patch mod: a transient/corrupt probe failure does not blacklist the release.
+            string legacy170 = CreateSyntheticLeceDist("1.7.0-legacy");
+            File.WriteAllText(Path.Combine(legacy170, "version.txt"), "1.7.0");
+            Assert.True((await NativeModsExtender.InstallAsync(_root,
+                NativeModsReleases.StageLocalDirectory(legacy170),
+                ExtenderInstallMode.ProxyVersionDll, true, false, patcher)).Succeeded);
+            Assert.False(NativeModsSdkCompatibility.HasInstalledBridge(_root));
+            Assert.True(new WaypointModInstaller().Install(LeceBridgeTests.Package(_root), _root).Succeeded);
+
+            string unreadable173 = CreateSyntheticLeceDist("1.7.3-bad");
+            File.WriteAllText(Path.Combine(unreadable173, "version.txt"), "1.7.3");
+            File.WriteAllText(Path.Combine(unreadable173, LeceBridgeInvoker.FileName), "not a PE assembly");
+            var failedProbe = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, incomingMod: null, patcher: patcher,
+                listReleases: _ => Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.7.3")]),
+                downloadAndStage: (_, _, _) => Task.FromResult(NativeModsReleases.StageLocalDirectory(unreadable173)));
+            Assert.Equal(SdkEnsureOutcome.InstallFailed, failedProbe.Outcome);
+            Assert.Equal("1.7.0", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+
+            string readable173 = CreateSyntheticLeceDist("1.7.3-good");
+            File.WriteAllText(Path.Combine(readable173, "version.txt"), "1.7.3");
+            File.Copy(typeof(LeceCacheBridge).Assembly.Location, Path.Combine(readable173, LeceBridgeInvoker.FileName));
+            var retried = await NativeModsSdkCompatibility.EnsureCompatibleExtenderAsync(_root, ExtenderInstallMode.ProxyVersionDll,
+                true, false, http, incomingMod: null, patcher: patcher,
+                listReleases: _ => Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.7.3")]),
+                downloadAndStage: (_, _, _) => Task.FromResult(NativeModsReleases.StageLocalDirectory(readable173)));
+            Assert.Equal(SdkEnsureOutcome.Updated, retried.Outcome);
+            Assert.Equal("1.7.3", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+            Assert.True(NativeModsSdkCompatibility.HasInstalledBridge(_root));
         }
         finally
         {
