@@ -269,6 +269,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_04fc6ba06c6e" xml:space="preserve">
     <value>The official mods could not be read: {0}</value>
   </data>
+  <data name="Text_050ffb86fc5c" xml:space="preserve">
+    <value>This Gateway has no unique {0}</value>
+  </data>
   <data name="Text_0516ac3163b5" xml:space="preserve">
     <value>Colors to edit</value>
   </data>
@@ -280,6 +283,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>this build from source</value>
+  </data>
+  <data name="Text_05786c36c01a" xml:space="preserve">
+    <value>Keep the unique in the saved list to come back to it</value>
   </data>
   <data name="Text_057c2971fa56" xml:space="preserve">
     <value>Could not read local branches. Check the selected Git checkout. </value>
@@ -392,6 +398,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_07726fb3dc76" xml:space="preserve">
     <value>{0} items</value>
   </data>
+  <data name="Text_0781457af700" xml:space="preserve">
+    <value>Put the unique into the inventory of the character in game (the Waypoint Tools mod)</value>
+  </data>
   <data name="Text_07902cde892e" xml:space="preserve">
     <value>Forbidden Orb of Siphoning: a prefix may replace a suffix</value>
   </data>
@@ -400,6 +409,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_07abc4df0c8f" xml:space="preserve">
     <value>Part {0} of {1}: {2:0.0}% · {3}</value>
+  </data>
+  <data name="Text_07c7dec9c158" xml:space="preserve">
+    <value>Spawn any unique with a chosen corruption implicit or a Volatile Vaal Orb result. Save it or give it to the character in game.</value>
   </data>
   <data name="Text_07c99f3f9c05" xml:space="preserve">
     <value>Compile failed</value>
@@ -493,6 +505,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_09cdf9d2503f" xml:space="preserve">
     <value>Use an existing prepared checkout, or prepare a separate client copy in the selected checkout. The supported client is standalone PoE 3.29.3c.</value>
+  </data>
+  <data name="Text_09d64790a32f" xml:space="preserve">
+    <value>Start over with an empty item: no unique, no modifiers, the searches cleared. Saved items stay.</value>
   </data>
   <data name="Text_09df5fb37bf0" xml:space="preserve">
     <value>Accounts loaded. Reload to check for changes.</value>
@@ -1190,6 +1205,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_159fceff6f84" xml:space="preserve">
     <value>Theme: {0} (click for {1}); System follows Windows</value>
   </data>
+  <data name="Text_15a55c657517" xml:space="preserve">
+    <value>The unique shows here as you make it.</value>
+  </data>
   <data name="Text_15a95c8086e6" xml:space="preserve">
     <value>Require earned campaign completion in the current life before retirement.</value>
   </data>
@@ -1255,6 +1273,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_16f795246944" xml:space="preserve">
     <value>Cycling deletes a bot after all campaign quests and lets towns reassign questing bots. Persistent keeps accounts and characters through endgame up to level 100, recovers them from saves if bots.json is missing, and never warps them across acts.</value>
+  </data>
+  <data name="Text_16f8874eeb82" xml:space="preserve">
+    <value>No saved uniques yet. Make one and press Save.</value>
   </data>
   <data name="Text_16fab6cfda80" xml:space="preserve">
     <value>Close the game before restoring saves. Stop Gateway before restoring mod choices.</value>
@@ -1444,6 +1465,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_1aaf1a848f9a" xml:space="preserve">
     <value>Replace: the client in use is deleted permanently. A standalone client cannot be downloaded again.</value>
+  </data>
+  <data name="Text_1ac5f44a4203" xml:space="preserve">
+    <value>{0} corruption implicits shown. Choose one with +, double-click or Enter; choosing another replaces it.</value>
   </data>
   <data name="Text_1ac6734160c8" xml:space="preserve">
     <value>Restore saves…</value>
@@ -1884,6 +1908,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_22b2a5d05d3a" xml:space="preserve">
     <value>Account data is up to date. Reload to check for changes.</value>
   </data>
+  <data name="Text_22bab0daeab6" xml:space="preserve">
+    <value>Choose a unique on the left.</value>
+  </data>
   <data name="Text_22dd7af622aa" xml:space="preserve">
     <value>Close Waypoint</value>
   </data>
@@ -2054,6 +2081,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_25bf8e1a2393" xml:space="preserve">
     <value>local</value>
+  </data>
+  <data name="Text_25c95bcc47f1" xml:space="preserve">
+    <value>Mark the unique Foulborn, then choose up to two explicit modifiers to replace.</value>
   </data>
   <data name="Text_25ce306e93b9" xml:space="preserve">
     <value>Close the game before stopping servers.</value>
@@ -2828,6 +2858,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_333775e31a21" xml:space="preserve">
     <value>gateway list not patched yet (step 6)</value>
   </data>
+  <data name="Text_336b6849a15f" xml:space="preserve">
+    <value>No visible modifiers. Choose a unique on the left.</value>
+  </data>
   <data name="Text_336e3111eb74" xml:space="preserve">
     <value>Auto-Collect Coffins in Radius</value>
   </data>
@@ -2933,6 +2966,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3506d661965b" xml:space="preserve">
     <value>Restart Gateway</value>
   </data>
+  <data name="Text_3539e485351d" xml:space="preserve">
+    <value>Foulborn unique</value>
+  </data>
   <data name="Text_354dc95ba6ca" xml:space="preserve">
     <value>Python {0} is on PATH; 3.9 or newer is needed.</value>
   </data>
@@ -2944,6 +2980,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>LocalExile won't be ready to play until setup is finished. You can run this guide again later.</value>
+  </data>
+  <data name="Text_35865fc715c4" xml:space="preserve">
+    <value>Choose this corruption implicit</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>Operations</value>
@@ -3378,6 +3417,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3d66893fa3bb" xml:space="preserve">
     <value>Raindrop</value>
   </data>
+  <data name="Text_3da394f50cac" xml:space="preserve">
+    <value>Volatile Vaal Orb: explicit scalable stats use the 0.78-1.22x range; hidden modifiers are kept.</value>
+  </data>
   <data name="Text_3da865c1058e" xml:space="preserve">
     <value>Sets up a second LocalExile from its source code, which you can change and build yourself. You can bring your characters.</value>
   </data>
@@ -3617,6 +3659,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_429d543fd77b" xml:space="preserve">
     <value>Movement speed per choice</value>
+  </data>
+  <data name="Text_42ce51205ad1" xml:space="preserve">
+    <value>{0} uniques. Choose one, pick a corruption implicit or a Volatile Vaal Orb result, then save it or give it to the character in game.</value>
   </data>
   <data name="Text_42d3d13c794c" xml:space="preserve">
     <value>Drops and works: adds a unique item's modifier as an extra implicit, from Exciting Items' pool.</value>
@@ -4095,6 +4140,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4c4b460d9270" xml:space="preserve">
     <value>Install LocalExile</value>
   </data>
+  <data name="Text_4c54c5a76799" xml:space="preserve">
+    <value>Choose up to two explicit modifiers to replace with Foulborn versions. Give requires at least one replacement.</value>
+  </data>
   <data name="Text_4c5a0be141c4" xml:space="preserve">
     <value>The game needs all three servers: use Play, or Start servers first.</value>
   </data>
@@ -4469,6 +4517,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>Escort gauntlet</value>
+  </data>
+  <data name="Text_5339e9b121a8" xml:space="preserve">
+    <value>This unique has no Foulborn version.</value>
   </data>
   <data name="Text_533c239a1a7b" xml:space="preserve">
     <value>When true, a stored Prefix may replace a Suffix (or vice versa) if the target item still stays within its Prefix/Suffix caps.</value>
@@ -4996,6 +5047,9 @@ Current saves are unchanged. This backup will no longer be available to restore.
   </data>
   <data name="Text_5e7a5bc9d74c" xml:space="preserve">
     <value>Overwrite existing character</value>
+  </data>
+  <data name="Text_5e907a94754b" xml:space="preserve">
+    <value>CORRUPTION</value>
   </data>
   <data name="Text_5e9647ccdc6e" xml:space="preserve">
     <value>Choose a part of the interface to edit. Light and dark colors are stored separately. Editing a preset creates your Custom scheme.</value>
@@ -5662,6 +5716,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6a6ac8386005" xml:space="preserve">
     <value>Boss</value>
   </data>
+  <data name="Text_6a6e407ae384" xml:space="preserve">
+    <value>Search uniques</value>
+  </data>
   <data name="Text_6a75c8de06bc" xml:space="preserve">
     <value>Farming speed</value>
   </data>
@@ -5710,6 +5767,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6b66c287b2d1" xml:space="preserve">
     <value>LocalExile {0} has a bug that stops most downloaded mods from loading. Update LocalExile to {1} or newer to fix it. You can still install, change and remove mods here.</value>
   </data>
+  <data name="Text_6b768c056752" xml:space="preserve">
+    <value>Shaper Item</value>
+  </data>
   <data name="Text_6b7729e02b6f" xml:space="preserve">
     <value>Preparing download tool…</value>
   </data>
@@ -5736,6 +5796,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>Supplies</value>
+  </data>
+  <data name="Text_6bf4202db973" xml:space="preserve">
+    <value>Crusader Item</value>
   </data>
   <data name="Text_6bf45e014d95" xml:space="preserve">
     <value>Click Fetch URL to download this build code, or paste an offline share code / XML directly.</value>
@@ -6082,6 +6145,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_735373328df6" xml:space="preserve">
     <value>This account has no characters to copy.</value>
   </data>
+  <data name="Text_73548588aa68" xml:space="preserve">
+    <value>Unique crafter</value>
+  </data>
   <data name="Text_735beee2e390" xml:space="preserve">
     <value>Minimum</value>
   </data>
@@ -6108,6 +6174,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_73b6e48a1b55" xml:space="preserve">
     <value>Later</value>
+  </data>
+  <data name="Text_73b8f571d47e" xml:space="preserve">
+    <value>Added corruption implicit {0}</value>
   </data>
   <data name="Text_73e30cdb9ebb" xml:space="preserve">
     <value>New name for {0}:</value>
@@ -6829,6 +6898,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_82bf8676d099" xml:space="preserve">
     <value>What Waypoint, the servers and the game wrote down: where to look when something went wrong.</value>
   </data>
+  <data name="Text_82d3ad264a06" xml:space="preserve">
+    <value>Replace this modifier with a Foulborn version</value>
+  </data>
   <data name="Text_82d5739fc5a5" xml:space="preserve">
     <value>Copy the chat command that gives this item</value>
   </data>
@@ -7021,6 +7093,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8683e011a1a0" xml:space="preserve">
     <value>No matching settings. Check "Show advanced settings" to include advanced options.</value>
   </data>
+  <data name="Text_868dedd7b316" xml:space="preserve">
+    <value>A Volatile Vaal Orb cannot be used on this unique.</value>
+  </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>No saved items yet. Make one and press Save.</value>
   </data>
@@ -7146,6 +7221,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_88d371c5b388" xml:space="preserve">
     <value>LocalExile couldn't be updated now. Play starts the version you have.</value>
+  </data>
+  <data name="Text_88d759ea02ce" xml:space="preserve">
+    <value>Original</value>
   </data>
   <data name="Text_88e65a6c7315" xml:space="preserve">
     <value>Save or discard the current draft before changing league visibility.</value>
@@ -7435,11 +7513,17 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_8e4399cf425b" xml:space="preserve">
     <value>Runesmithing enchantments (Mods Ids) the orb never adds. By default the ones the server does not run yet and the unverified ones.</value>
   </data>
+  <data name="Text_8e503681fafb" xml:space="preserve">
+    <value>Warlord Item</value>
+  </data>
   <data name="Text_8e5407e6fdc9" xml:space="preserve">
     <value>Rename a profile</value>
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>Medium</value>
+  </data>
+  <data name="Text_8e635e9fbcf8" xml:space="preserve">
+    <value>Choose a corruption implicit from the Corruption implicits page, or switch to None or Volatile Vaal Orb.</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>Step</value>
@@ -8347,6 +8431,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>No module dependencies declared.</value>
   </data>
+  <data name="Text_9ea733da1bd6" xml:space="preserve">
+    <value>Search corruption implicits</value>
+  </data>
   <data name="Text_9ecdfa3146b3" xml:space="preserve">
     <value>Nature and elements</value>
   </data>
@@ -8526,6 +8613,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>MEMORY</value>
+  </data>
+  <data name="Text_a27eebe31c77" xml:space="preserve">
+    <value>Vaal corruption: pick one corruption implicit from the Corruption implicits page; hidden modifiers are kept.</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>Temporary</value>
@@ -8926,6 +9016,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a920c446a52e" xml:space="preserve">
     <value>Pointing the client at your PC</value>
   </data>
+  <data name="Text_a9472296b4f7" xml:space="preserve">
+    <value>Hunter Item</value>
+  </data>
   <data name="Text_a951cee7f57d" xml:space="preserve">
     <value>LocalExile shares its settings and saved login with your normal Path of Exile.</value>
   </data>
@@ -9238,6 +9331,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_af3356b2f35a" xml:space="preserve">
     <value>Available for new characters</value>
   </data>
+  <data name="Text_af7495654508" xml:space="preserve">
+    <value>Choose a unique on the left</value>
+  </data>
   <data name="Text_af86ecd2ae72" xml:space="preserve">
     <value>{0} ({1}) created on {2}.</value>
   </data>
@@ -9314,6 +9410,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b0a3816e6bf3" xml:space="preserve">
     <value>Nothing else to install. Waypoint tells you when a newer release is out and installs it for you.</value>
+  </data>
+  <data name="Text_b0a555c58b0d" xml:space="preserve">
+    <value>Mark the unique Foulborn and choose up to two explicit modifiers to replace</value>
   </data>
   <data name="Text_b0b26459e256" xml:space="preserve">
     <value>Forget the sign-in</value>
@@ -9440,6 +9539,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_b3432a3b987f" xml:space="preserve">
     <value>Edit this setting in the mod's settings file (Open folder): Waypoint does not edit {0} settings yet.</value>
+  </data>
+  <data name="Text_b34989f145a5" xml:space="preserve">
+    <value>Foulborn</value>
   </data>
   <data name="Text_b34ae7c4547d" xml:space="preserve">
     <value>Local HEAD: </value>
@@ -9669,6 +9771,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b7fe6ddcc919" xml:space="preserve">
     <value>MCP port</value>
   </data>
+  <data name="Text_b8037722e2fc" xml:space="preserve">
+    <value>Choose at least one Foulborn replacement first.</value>
+  </data>
   <data name="Text_b808698f20e7" xml:space="preserve">
     <value>Nothing was switched.</value>
   </data>
@@ -9747,6 +9852,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b90cef41dc45" xml:space="preserve">
     <value>GitHub API rate limit reached (resets at {0:t}). Add a GitHub token in Settings → Advanced → GitHub to raise the limit.</value>
   </data>
+  <data name="Text_b924d6462f15" xml:space="preserve">
+    <value>Choose Vaal corruption above before picking a corruption implicit. Volatile Vaal Orb does not use a chosen corruption implicit.</value>
+  </data>
   <data name="Text_b9289f13fa7e" xml:space="preserve">
     <value>Account name (3–32 letters, digits, _ or -)</value>
   </data>
@@ -9804,6 +9912,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_ba55baf7dd30" xml:space="preserve">
     <value>Applies game-data overrides to the running game: needs a client in game (Python + Frida)</value>
   </data>
+  <data name="Text_ba5753cf9705" xml:space="preserve">
+    <value>Hidden modifiers are kept when the unique is given.</value>
+  </data>
   <data name="Text_ba849df3b860" xml:space="preserve">
     <value>{0}, level {1}, {2}, {3}</value>
   </data>
@@ -9836,6 +9947,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bad5657579d9" xml:space="preserve">
     <value>Failed to apply .nmimp patch to Game.patched.exe: {0}</value>
+  </data>
+  <data name="Text_bad94096c145" xml:space="preserve">
+    <value>Redeemer Item</value>
   </data>
   <data name="Text_bae1e8710ff4" xml:space="preserve">
     <value>Keep the required gameplay bundle enabled. Its modules are not declared independently optional.</value>
@@ -10537,6 +10651,9 @@ Last reported Gateway event. Open Gateway output for details.</value>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>No settings match your search.</value>
   </data>
+  <data name="Text_c8adf0c412ec" xml:space="preserve">
+    <value>Choose a unique first: its base decides which corruption implicits are possible.</value>
+  </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway started a new process under the same watcher. Sign in again if the game returned to login.</value>
   </data>
@@ -10908,6 +11025,9 @@ Client: {2}</value>
   <data name="Text_d02ebe9aae2b" xml:space="preserve">
     <value>{0} warning(s)</value>
   </data>
+  <data name="Text_d0353a1b6d3e" xml:space="preserve">
+    <value>FOULBORN</value>
+  </data>
   <data name="Text_d03a6edefa0c" xml:space="preserve">
     <value>All errors</value>
   </data>
@@ -11237,6 +11357,9 @@ Client: {2}</value>
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>A new bot every</value>
+  </data>
+  <data name="Text_d7199325d5c7" xml:space="preserve">
+    <value>This Gateway does not list unique items yet: update LocalExile and build the Gateway again.</value>
   </data>
   <data name="Text_d71af6839ae9" xml:space="preserve">
     <value>Import cancelled</value>
@@ -11599,6 +11722,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_dd8ac2b504dc" xml:space="preserve">
     <value>Orb of Awakening: which modifiers</value>
+  </data>
+  <data name="Text_ddac66f43874" xml:space="preserve">
+    <value>The unique crafter is reset: choose a unique.</value>
   </data>
   <data name="Text_ddbbe6445504" xml:space="preserve">
     <value>Fast-forwards {0} to LocalExile's; refused when it has commits of its own</value>
@@ -12138,6 +12264,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>shares another LocalExile folder's client</value>
   </data>
+  <data name="Text_e84d1e8f369a" xml:space="preserve">
+    <value>Volatile Vaal Orb result: the unique is corrupted and each explicit mod is rolled in its 0.78-1.22 range. The destroyed outcome is not made.</value>
+  </data>
   <data name="Text_e8545ec7e575" xml:space="preserve">
     <value>Unresolved pack anchor</value>
   </data>
@@ -12624,6 +12753,9 @@ Your previous character state was backed up before applying. Start the servers a
   <data name="Text_f151cd9e12c8" xml:space="preserve">
     <value>Cold</value>
   </data>
+  <data name="Text_f156be9a27fe" xml:space="preserve">
+    <value>Foulborn {0}</value>
+  </data>
   <data name="Text_f15d6e14da83" xml:space="preserve">
     <value>The selected translation file was not found.</value>
   </data>
@@ -12858,6 +12990,9 @@ Mods at backup: </value>
   <data name="Text_f5877bfaa055" xml:space="preserve">
     <value>Gateway pid {0}</value>
   </data>
+  <data name="Text_f58a24ea713a" xml:space="preserve">
+    <value>Open unique crafter</value>
+  </data>
   <data name="Text_f58d44d29836" xml:space="preserve">
     <value>Already done</value>
   </data>
@@ -12872,6 +13007,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f5bbcb40056e" xml:space="preserve">
     <value>Restart {0}</value>
+  </data>
+  <data name="Text_f5f921d4a545" xml:space="preserve">
+    <value>Elder Item</value>
   </data>
   <data name="Text_f5fbd7219455" xml:space="preserve">
     <value>Paste an item copied with Ctrl+C in Path of Building or in the game (Ctrl+V here does the same)</value>

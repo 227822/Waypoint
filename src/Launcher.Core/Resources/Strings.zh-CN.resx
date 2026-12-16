@@ -269,6 +269,9 @@
   <data name="Text_04fc6ba06c6e" xml:space="preserve">
     <value>无法读取官方模组：{0}</value>
   </data>
+  <data name="Text_050ffb86fc5c" xml:space="preserve">
+    <value>此 Gateway 没有传奇物品 {0}</value>
+  </data>
   <data name="Text_0516ac3163b5" xml:space="preserve">
     <value>要编辑的颜色</value>
   </data>
@@ -280,6 +283,9 @@
   </data>
   <data name="Text_0543defbc095" xml:space="preserve">
     <value>当前源码构建版本</value>
+  </data>
+  <data name="Text_05786c36c01a" xml:space="preserve">
+    <value>将传奇物品保留在已保存列表中，便于以后再次编辑</value>
   </data>
   <data name="Text_057c2971fa56" xml:space="preserve">
     <value>无法读取本地分支。请检查所选的 Git 源码副本。 </value>
@@ -392,6 +398,9 @@
   <data name="Text_07726fb3dc76" xml:space="preserve">
     <value>{0} 个物品</value>
   </data>
+  <data name="Text_0781457af700" xml:space="preserve">
+    <value>将传奇物品放入游戏中角色的背包（Waypoint Tools 模组）</value>
+  </data>
   <data name="Text_07902cde892e" xml:space="preserve">
     <value>禁忌虹吸石允许前后缀互换</value>
   </data>
@@ -400,6 +409,9 @@
   </data>
   <data name="Text_07abc4df0c8f" xml:space="preserve">
     <value>第 {0} 部分，共 {1} 部分：{2:0.0}% · {3}</value>
+  </data>
+  <data name="Text_07c7dec9c158" xml:space="preserve">
+    <value>生成任意传奇物品，并选择已污染固定词缀或不稳定的瓦尔宝珠结果。可保存，或发放给游戏中的角色。</value>
   </data>
   <data name="Text_07c99f3f9c05" xml:space="preserve">
     <value>编译失败</value>
@@ -493,6 +505,9 @@
   </data>
   <data name="Text_09cdf9d2503f" xml:space="preserve">
     <value>使用已准备好的现有源码副本，或在所选源码副本中准备一个单独的客户端副本。支持的客户端为独立版 PoE 3.29.3c。</value>
+  </data>
+  <data name="Text_09d64790a32f" xml:space="preserve">
+    <value>从空物品重新开始：不选择传奇物品，不带词缀，并清空搜索条件。已保存的物品会保留。</value>
   </data>
   <data name="Text_09df5fb37bf0" xml:space="preserve">
     <value>账号已加载。重新加载即可检查更改。</value>
@@ -1190,6 +1205,9 @@
   <data name="Text_159fceff6f84" xml:space="preserve">
     <value>主题：{0}（点击切换为 {1}）；“跟随系统”会跟随 Windows 设置</value>
   </data>
+  <data name="Text_15a55c657517" xml:space="preserve">
+    <value>制作过程中，传奇物品会显示在这里。</value>
+  </data>
   <data name="Text_15a95c8086e6" xml:space="preserve">
     <value>要求角色在当前一生中先完成剧情通关，方可隐退。</value>
   </data>
@@ -1255,6 +1273,9 @@
   </data>
   <data name="Text_16f795246944" xml:space="preserve">
     <value>轮换模式在机器人完成全部剧情任务后删除它，并允许城镇重新分派推进任务的机器人。常驻模式保留账号和角色直至终局 100 级，缺少 bots.json 时从存档恢复，机器人按章节自然推进。</value>
+  </data>
+  <data name="Text_16f8874eeb82" xml:space="preserve">
+    <value>还没有已保存的传奇物品。制作一个物品并按“保存”。</value>
   </data>
   <data name="Text_16fab6cfda80" xml:space="preserve">
     <value>恢复存档前请关闭游戏。恢复模组选择前请停止 Gateway。</value>
@@ -1444,6 +1465,9 @@
   </data>
   <data name="Text_1aaf1a848f9a" xml:space="preserve">
     <value>替换：正在使用的客户端会被永久删除。独立客户端无法重新下载。</value>
+  </data>
+  <data name="Text_1ac5f44a4203" xml:space="preserve">
+    <value>已显示 {0} 条已污染固定词缀。可通过 +、双击或 Enter 选择；选择另一条会替换当前选择。</value>
   </data>
   <data name="Text_1ac6734160c8" xml:space="preserve">
     <value>恢复存档…</value>
@@ -1884,6 +1908,9 @@
   <data name="Text_22b2a5d05d3a" xml:space="preserve">
     <value>账号数据已是最新。重新加载即可检查更改。</value>
   </data>
+  <data name="Text_22bab0daeab6" xml:space="preserve">
+    <value>从左侧选择一件传奇物品。</value>
+  </data>
   <data name="Text_22dd7af622aa" xml:space="preserve">
     <value>关闭 Waypoint</value>
   </data>
@@ -2054,6 +2081,9 @@
   </data>
   <data name="Text_25bf8e1a2393" xml:space="preserve">
     <value>本地</value>
+  </data>
+  <data name="Text_25c95bcc47f1" xml:space="preserve">
+    <value>将传奇物品标记为秽生，然后选择最多两条非固定词缀进行替换。</value>
   </data>
   <data name="Text_25ce306e93b9" xml:space="preserve">
     <value>请在停止服务器前关闭游戏。</value>
@@ -2828,6 +2858,9 @@
   <data name="Text_333775e31a21" xml:space="preserve">
     <value>网关列表尚未修补（第 6 步）</value>
   </data>
+  <data name="Text_336b6849a15f" xml:space="preserve">
+    <value>没有可见词缀。请从左侧选择一件传奇物品。</value>
+  </data>
   <data name="Text_336e3111eb74" xml:space="preserve">
     <value>自动收集范围内的棺柩</value>
   </data>
@@ -2933,6 +2966,9 @@
   <data name="Text_3506d661965b" xml:space="preserve">
     <value>重启 Gateway</value>
   </data>
+  <data name="Text_3539e485351d" xml:space="preserve">
+    <value>秽生传奇</value>
+  </data>
   <data name="Text_354dc95ba6ca" xml:space="preserve">
     <value>PATH 中的 Python 是 {0}；需要 3.9 或更高版本。</value>
   </data>
@@ -2944,6 +2980,9 @@
   </data>
   <data name="Text_3577169c42d9" xml:space="preserve">
     <value>完成安装前，LocalExile 还无法游玩。你可以稍后再次运行此向导。</value>
+  </data>
+  <data name="Text_35865fc715c4" xml:space="preserve">
+    <value>选择此已污染固定词缀</value>
   </data>
   <data name="Text_358cc201f87d" xml:space="preserve">
     <value>操作</value>
@@ -3378,6 +3417,9 @@
   <data name="Text_3d66893fa3bb" xml:space="preserve">
     <value>水滴</value>
   </data>
+  <data name="Text_3da394f50cac" xml:space="preserve">
+    <value>不稳定的瓦尔宝珠：非固定词缀中可缩放的数值使用 0.78–1.22 倍范围；隐藏词缀会保留。</value>
+  </data>
   <data name="Text_3da865c1058e" xml:space="preserve">
     <value>从源码设置第二个 LocalExile，你可以自行修改和构建它。你可以带上你的角色。</value>
   </data>
@@ -3617,6 +3659,9 @@
   </data>
   <data name="Text_429d543fd77b" xml:space="preserve">
     <value>每次选择的移动速度</value>
+  </data>
+  <data name="Text_42ce51205ad1" xml:space="preserve">
+    <value>共有 {0} 件传奇物品。请选择一件，选择已污染固定词缀或不稳定的瓦尔宝珠结果，然后保存或发放给游戏中的角色。</value>
   </data>
   <data name="Text_42d3d13c794c" xml:space="preserve">
     <value>允许掉落和使用。从惊喜装备词缀池中选取一条传奇物品词缀，作为额外固定词缀添加。</value>
@@ -4095,6 +4140,9 @@
   <data name="Text_4c4b460d9270" xml:space="preserve">
     <value>安装 LocalExile</value>
   </data>
+  <data name="Text_4c54c5a76799" xml:space="preserve">
+    <value>选择最多两条非固定词缀替换为秽生版本。发放物品前至少需要选择一条替换。</value>
+  </data>
   <data name="Text_4c5a0be141c4" xml:space="preserve">
     <value>游戏需要全部三个服务器：请使用“开始游戏”，或先“启动服务器”。</value>
   </data>
@@ -4469,6 +4517,9 @@
   </data>
   <data name="Text_53345a30f314" xml:space="preserve">
     <value>护送通道</value>
+  </data>
+  <data name="Text_5339e9b121a8" xml:space="preserve">
+    <value>此传奇物品没有秽生版本。</value>
   </data>
   <data name="Text_533c239a1a7b" xml:space="preserve">
     <value>开启后，已储存的前缀可以替换后缀，后缀也可以替换前缀，但替换后不能超过目标物品的前缀或后缀上限。</value>
@@ -4996,6 +5047,9 @@
   </data>
   <data name="Text_5e7a5bc9d74c" xml:space="preserve">
     <value>覆盖已有角色</value>
+  </data>
+  <data name="Text_5e907a94754b" xml:space="preserve">
+    <value>污染</value>
   </data>
   <data name="Text_5e9647ccdc6e" xml:space="preserve">
     <value>选择要编辑的界面部分。浅色和深色的颜色分开保存。编辑预设方案会创建你的“自定义”方案。</value>
@@ -5662,6 +5716,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6a6ac8386005" xml:space="preserve">
     <value>首领</value>
   </data>
+  <data name="Text_6a6e407ae384" xml:space="preserve">
+    <value>搜索传奇物品</value>
+  </data>
   <data name="Text_6a75c8de06bc" xml:space="preserve">
     <value>耕种速度</value>
   </data>
@@ -5710,6 +5767,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6b66c287b2d1" xml:space="preserve">
     <value>LocalExile {0} 有一个错误，会导致大多数下载的模组无法加载。请将 LocalExile 更新到 {1} 或更高版本以修复。你仍然可以在这里安装、更改和移除模组。</value>
   </data>
+  <data name="Text_6b768c056752" xml:space="preserve">
+    <value>塑界者物品</value>
+  </data>
   <data name="Text_6b7729e02b6f" xml:space="preserve">
     <value>正在准备下载工具…</value>
   </data>
@@ -5736,6 +5796,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>补给</value>
+  </data>
+  <data name="Text_6bf4202db973" xml:space="preserve">
+    <value>圣战者物品</value>
   </data>
   <data name="Text_6bf45e014d95" xml:space="preserve">
     <value>点击“获取链接”下载该构筑代码，或直接粘贴离线分享代码 / XML。</value>
@@ -6082,6 +6145,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_735373328df6" xml:space="preserve">
     <value>此账号没有可复制的角色。</value>
   </data>
+  <data name="Text_73548588aa68" xml:space="preserve">
+    <value>传奇物品制作器</value>
+  </data>
   <data name="Text_735beee2e390" xml:space="preserve">
     <value>最小值</value>
   </data>
@@ -6108,6 +6174,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_73b6e48a1b55" xml:space="preserve">
     <value>稍后</value>
+  </data>
+  <data name="Text_73b8f571d47e" xml:space="preserve">
+    <value>已添加已污染固定词缀 {0}</value>
   </data>
   <data name="Text_73e30cdb9ebb" xml:space="preserve">
     <value>{0} 的新名称：</value>
@@ -6829,6 +6898,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_82bf8676d099" xml:space="preserve">
     <value>Waypoint、服务器和游戏记录的内容：出现问题时可以在这里查看。</value>
   </data>
+  <data name="Text_82d3ad264a06" xml:space="preserve">
+    <value>将此词缀替换为秽生版本</value>
+  </data>
   <data name="Text_82d5739fc5a5" xml:space="preserve">
     <value>复制发放此物品的聊天命令</value>
   </data>
@@ -7021,6 +7093,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8683e011a1a0" xml:space="preserve">
     <value>没有匹配的设置。勾选“显示高级设置”以包含高级选项。</value>
   </data>
+  <data name="Text_868dedd7b316" xml:space="preserve">
+    <value>此传奇物品无法使用不稳定的瓦尔宝珠。</value>
+  </data>
   <data name="Text_86a8e432b7e3" xml:space="preserve">
     <value>还没有已保存的物品。制作一个物品并按“保存”。</value>
   </data>
@@ -7146,6 +7221,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_88d371c5b388" xml:space="preserve">
     <value>暂时无法更新 LocalExile。“开始游戏”会启动你现有的版本。</value>
+  </data>
+  <data name="Text_88d759ea02ce" xml:space="preserve">
+    <value>原始词缀</value>
   </data>
   <data name="Text_88e65a6c7315" xml:space="preserve">
     <value>请先保存或放弃当前草稿，再更改联盟可见性。</value>
@@ -7435,11 +7513,17 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8e4399cf425b" xml:space="preserve">
     <value>禁止添加的符文锻造附魔（Mods ID）。默认排除服务器尚未支持或未经验证的附魔。</value>
   </data>
+  <data name="Text_8e503681fafb" xml:space="preserve">
+    <value>督军物品</value>
+  </data>
   <data name="Text_8e5407e6fdc9" xml:space="preserve">
     <value>重命名配置文件</value>
   </data>
   <data name="Text_8e588cd18774" xml:space="preserve">
     <value>中</value>
+  </data>
+  <data name="Text_8e635e9fbcf8" xml:space="preserve">
+    <value>请在“已污染固定词缀”页面选择一条已污染固定词缀，或切换为“无”或“不稳定的瓦尔宝珠”。</value>
   </data>
   <data name="Text_8e6a6cca7aae" xml:space="preserve">
     <value>步长</value>
@@ -8347,6 +8431,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9ea238c03a99" xml:space="preserve">
     <value>未声明模块依赖项。</value>
   </data>
+  <data name="Text_9ea733da1bd6" xml:space="preserve">
+    <value>搜索已污染固定词缀</value>
+  </data>
   <data name="Text_9ecdfa3146b3" xml:space="preserve">
     <value>自然与元素</value>
   </data>
@@ -8526,6 +8613,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a266fe9c4d1d" xml:space="preserve">
     <value>内存</value>
+  </data>
+  <data name="Text_a27eebe31c77" xml:space="preserve">
+    <value>瓦尔污染：请在“已污染固定词缀”页面选择一条已污染固定词缀；隐藏词缀会保留。</value>
   </data>
   <data name="Text_a29c13b95838" xml:space="preserve">
     <value>临时</value>
@@ -8926,6 +9016,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a920c446a52e" xml:space="preserve">
     <value>正在将客户端指向本机</value>
   </data>
+  <data name="Text_a9472296b4f7" xml:space="preserve">
+    <value>狩猎者物品</value>
+  </data>
   <data name="Text_a951cee7f57d" xml:space="preserve">
     <value>LocalExile 与你平时的流放之路共用设置和已保存的登录信息。</value>
   </data>
@@ -9238,6 +9331,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_af3356b2f35a" xml:space="preserve">
     <value>可用于创建新角色</value>
   </data>
+  <data name="Text_af7495654508" xml:space="preserve">
+    <value>从左侧选择一件传奇物品</value>
+  </data>
   <data name="Text_af86ecd2ae72" xml:space="preserve">
     <value>已在账号 {2} 中创建 {0}（{1}）。</value>
   </data>
@@ -9314,6 +9410,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b0a3816e6bf3" xml:space="preserve">
     <value>无需安装其他东西。有新的发行版时，Waypoint 会通知你并为你安装。</value>
+  </data>
+  <data name="Text_b0a555c58b0d" xml:space="preserve">
+    <value>将传奇物品标记为秽生，并选择最多两条非固定词缀进行替换</value>
   </data>
   <data name="Text_b0b26459e256" xml:space="preserve">
     <value>忘记登录</value>
@@ -9440,6 +9539,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b3432a3b987f" xml:space="preserve">
     <value>请在模组的设置文件中修改此设置（打开文件夹）：Waypoint 暂不支持编辑 {0} 类型的设置。</value>
+  </data>
+  <data name="Text_b34989f145a5" xml:space="preserve">
+    <value>秽生</value>
   </data>
   <data name="Text_b34ae7c4547d" xml:space="preserve">
     <value>本地 HEAD：</value>
@@ -9669,6 +9771,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b7fe6ddcc919" xml:space="preserve">
     <value>MCP 端口</value>
   </data>
+  <data name="Text_b8037722e2fc" xml:space="preserve">
+    <value>请先选择至少一条秽生替换。</value>
+  </data>
   <data name="Text_b808698f20e7" xml:space="preserve">
     <value>没有进行切换。</value>
   </data>
@@ -9747,6 +9852,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b90cef41dc45" xml:space="preserve">
     <value>已达到 GitHub API 速率限制（将在 {0:t} 重置）。可在 设置 → 高级 → GitHub 中添加 GitHub 令牌以提高限额。</value>
   </data>
+  <data name="Text_b924d6462f15" xml:space="preserve">
+    <value>请先在上方选择“瓦尔污染”再挑选已污染固定词缀。“不稳定的瓦尔宝珠”不使用所选的已污染固定词缀。</value>
+  </data>
   <data name="Text_b9289f13fa7e" xml:space="preserve">
     <value>账号名（3–32 个字母、数字、_ 或 -）</value>
   </data>
@@ -9804,6 +9912,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_ba55baf7dd30" xml:space="preserve">
     <value>将游戏数据覆盖应用到运行中的游戏：需要客户端已进入游戏（Python + Frida）</value>
   </data>
+  <data name="Text_ba5753cf9705" xml:space="preserve">
+    <value>发放传奇物品时会保留隐藏词缀。</value>
+  </data>
   <data name="Text_ba849df3b860" xml:space="preserve">
     <value>{0}，等级 {1}，{2}，{3}</value>
   </data>
@@ -9836,6 +9947,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bad5657579d9" xml:space="preserve">
     <value>无法对 Game.patched.exe 应用 .nmimp 补丁：{0}</value>
+  </data>
+  <data name="Text_bad94096c145" xml:space="preserve">
+    <value>救赎者物品</value>
   </data>
   <data name="Text_bae1e8710ff4" xml:space="preserve">
     <value>请保持必需的玩法模块组启用。这些模块未声明可以单独禁用。</value>
@@ -10537,6 +10651,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_c8a65cc9f35a" xml:space="preserve">
     <value>没有与搜索条件匹配的设置。</value>
   </data>
+  <data name="Text_c8adf0c412ec" xml:space="preserve">
+    <value>请先选择一件传奇物品：其基础类型决定可用的已污染固定词缀。</value>
+  </data>
   <data name="Text_c8ae1bb777a0" xml:space="preserve">
     <value>Gateway 在同一监视进程下启动了新进程。如果游戏回到了登录界面，请重新登录。</value>
   </data>
@@ -10908,6 +11025,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d02ebe9aae2b" xml:space="preserve">
     <value>{0} 条警告</value>
   </data>
+  <data name="Text_d0353a1b6d3e" xml:space="preserve">
+    <value>秽生</value>
+  </data>
   <data name="Text_d03a6edefa0c" xml:space="preserve">
     <value>所有错误</value>
   </data>
@@ -11237,6 +11357,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d70ce91b2381" xml:space="preserve">
     <value>机器人生成间隔</value>
+  </data>
+  <data name="Text_d7199325d5c7" xml:space="preserve">
+    <value>此 Gateway 尚未提供传奇物品列表：请更新 LocalExile 并重新构建 Gateway。</value>
   </data>
   <data name="Text_d71af6839ae9" xml:space="preserve">
     <value>导入已取消</value>
@@ -11599,6 +11722,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_dd8ac2b504dc" xml:space="preserve">
     <value>觉醒石可选词缀</value>
+  </data>
+  <data name="Text_ddac66f43874" xml:space="preserve">
+    <value>传奇物品制作器已重置：请选择一件传奇物品。</value>
   </data>
   <data name="Text_ddbbe6445504" xml:space="preserve">
     <value>将 {0} 快进到 LocalExile 的版本；如果它有自己的提交，则会拒绝</value>
@@ -12138,6 +12264,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e8353f44f2c9" xml:space="preserve">
     <value>与另一个 LocalExile 文件夹共用客户端</value>
   </data>
+  <data name="Text_e84d1e8f369a" xml:space="preserve">
+    <value>不稳定的瓦尔宝珠结果：传奇物品会被污染，每条非固定词缀都会在 0.78–1.22 倍范围内重骰。不会生成被摧毁的结果。</value>
+  </data>
   <data name="Text_e8545ec7e575" xml:space="preserve">
     <value>未解析的怪物群锚点</value>
   </data>
@@ -12624,6 +12753,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f151cd9e12c8" xml:space="preserve">
     <value>冰霜</value>
   </data>
+  <data name="Text_f156be9a27fe" xml:space="preserve">
+    <value>秽生 {0}</value>
+  </data>
   <data name="Text_f15d6e14da83" xml:space="preserve">
     <value>找不到所选的翻译词库文件。</value>
   </data>
@@ -12858,6 +12990,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f5877bfaa055" xml:space="preserve">
     <value>Gateway PID {0}</value>
   </data>
+  <data name="Text_f58a24ea713a" xml:space="preserve">
+    <value>打开传奇物品制作器</value>
+  </data>
   <data name="Text_f58d44d29836" xml:space="preserve">
     <value>已完成</value>
   </data>
@@ -12872,6 +13007,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f5bbcb40056e" xml:space="preserve">
     <value>重启 {0}</value>
+  </data>
+  <data name="Text_f5f921d4a545" xml:space="preserve">
+    <value>裂界者物品</value>
   </data>
   <data name="Text_f5fbd7219455" xml:space="preserve">
     <value>粘贴在 Path of Building 或游戏中用 Ctrl+C 复制的物品（在此处按 Ctrl+V 效果相同）</value>

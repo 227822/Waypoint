@@ -1733,14 +1733,19 @@ without `unique` lines shows an empty unique list.
   - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
     page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
     Corrupted.
-  - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. It marks the item Corrupted
-    with no chosen corruption implicit, expands each explicit scalable stat's slider and box to its 0.78-1.22x
-    possible range, and **Roll volatile** rolls a surviving result the way the server does. The destroyed outcome is not
-    made. Switching back to None clamps explicit values to their native ranges.
-- **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits and
-  corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's settings, separate from item
-  crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the additive `unique` field.
-  **Reset** starts over.
+  - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. Selecting it marks the item
+    Corrupted with no chosen corruption implicit, rolls a surviving result the way the server does, and expands each
+    explicit scalable stat's slider and box to its 0.78-1.22x possible range. The destroyed outcome is not made.
+    Switching back to None clamps explicit values to their native ranges.
+- **Foulborn** (center): a unique with a Foulborn version in LocalExile can be marked **Foulborn unique** and have up to
+  two explicit modifiers replaced with their Foulborn counterparts, chosen per modifier. Replaced mod cards show a
+  Foulborn tag, the preview and saved list show `Foulborn {Name}`, and turning Foulborn off restores the original mods.
+  Foulborn works alongside Vaal corruption and Volatile Vaal Orb; **Give item** and **Copy** require at least one
+  Foulborn replacement when the item is marked Foulborn.
+- **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits,
+  Foulborn replacements and corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's
+  settings, separate from item crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the
+  additive `unique` and `foulborn` fields. **Reset** starts over.
 
 ### Tools: the Path of Building importer
 
