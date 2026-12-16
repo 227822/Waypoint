@@ -1158,9 +1158,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (enabled && RequiredExtenderError(mod.DisplayTitle, mod.NativeClient?.Required == true,
             NativeModsExtender.IsInstalledOnDisk(Environment.CurrentDirectory), NativeModsEnabled) is { } leceError)
             throw new InvalidOperationException(leceError);
-        if (enabled && mod.NativeClient is { NeedsCacheBridge: true } && IsLeceReady
-            && !NativeModsSdkCompatibility.HasInstalledBridge(Environment.CurrentDirectory))
-            throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
+        if (enabled && MissingBridgeError(Environment.CurrentDirectory, mod.NativeClient, IsLeceReady) is { } missingBridge)
+            throw new InvalidOperationException(missingBridge);
         if (enabled && mod.NativeClient is { Required: true } reqNc && IsLeceReady &&
             !NativeModsSdkCompatibility.IsInstalledVersionSatisfied(Environment.CurrentDirectory, reqNc.SdkVersionRange))
             throw new InvalidOperationException(OutdatedExtenderError(
@@ -1245,23 +1244,36 @@ sealed class ModBrowser(Shared shared) : IDisposable
         if (!Directory.Exists(sourceRoot) || !ModCatalog.Physical(sourceRoot))
             return serverResult;
 
+        var modIds = Directory.EnumerateDirectories(sourceRoot)
+            .OrderBy(d => d, StringComparer.OrdinalIgnoreCase)
+            .Select(dir => (Dir: dir, Id: Path.GetFileName(dir)))
+            .Where(x => !string.IsNullOrEmpty(x.Id) && !x.Id.StartsWith('.') && ModCatalog.ValidId(x.Id)
+                && ModCatalog.Physical(x.Dir) && File.Exists(Path.Combine(x.Dir, "mod.json")))
+            .Select(x => x.Id)
+            .ToArray();
+
+        return await RunBuildAllClientStepsAsync(serverResult, modIds,
+            id => DeployBuiltSourceClientAsync(job: null, id, serverResult, confirmAudit, ensureExtender),
+            NoteRestart);
+    }
+
+    internal static async Task<BridgeResult> RunBuildAllClientStepsAsync(
+        BridgeResult serverResult,
+        IEnumerable<string> modIds,
+        Func<string, Task<(BridgeResult Result, bool DeployedClient)>> deploy,
+        Action<bool> noteRestart)
+    {
         var failures = new List<string>();
         bool anyDeployed = false;
-        foreach (string dir in Directory.EnumerateDirectories(sourceRoot).OrderBy(d => d, StringComparer.OrdinalIgnoreCase))
+        foreach (string id in modIds)
         {
-            string id = Path.GetFileName(dir);
-            if (string.IsNullOrEmpty(id) || id.StartsWith('.') || !ModCatalog.ValidId(id) || !ModCatalog.Physical(dir))
-                continue;
-            if (!File.Exists(Path.Combine(dir, "mod.json")))
-                continue;
-
-            var (clientResult, deployed) = await DeployBuiltSourceClientAsync(job: null, id, serverResult, confirmAudit, ensureExtender);
+            var (clientResult, deployed) = await deploy(id);
             anyDeployed |= deployed;
-            if (clientResult is { Ok: false, Cancelled: false } && !string.IsNullOrWhiteSpace(clientResult.Message))
+            if (clientResult is { Ok: false } && !string.IsNullOrWhiteSpace(clientResult.Message))
                 failures.Add($"{id}: {clientResult.Message}");
         }
 
-        if (anyDeployed) NoteRestart(true);
+        if (anyDeployed) noteRestart(true);
         if (failures.Count > 0)
             return new BridgeResult(false, string.Join("\n", failures), serverResult.Snapshot, L.Text("Build LECE client half"));
         return serverResult;
@@ -1314,8 +1326,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 return (new BridgeResult(false, L.Text("Operation cancelled."), serverResult.Snapshot, Cancelled: true), false);
         }
 
-        if (stagedNative.NeedsCacheBridge && IsLeceReady && !NativeModsSdkCompatibility.HasInstalledBridge(root))
-            throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
+        if (MissingBridgeError(root, stagedNative, IsLeceReady) is { } missingBridge)
+        {
+            shared.Logs.Write($"[nativemods] {modId}: {missingBridge}", Severity.Warning);
+            return (new BridgeResult(false, missingBridge, serverResult.Snapshot, L.Text("Build LECE client half")), false);
+        }
 
         job?.Show(L.Text("Building client…"), 0, indeterminate: true);
         using var built = await NativeModsSourceBuilder.StageBuiltSourceClientAsync(root, modId);
@@ -1353,6 +1368,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
             string summary = audit.ToHumanReadableSummary();
             shared.Logs.Write($"[nativemods] client validation failed for {modId}:\n{summary}", Severity.Error);
             return (new BridgeResult(false, summary, serverResult.Snapshot, L.Text("Build LECE client half")), false);
+        }
+        if (CacheBridgeError(stagedNative, IsLeceReady, audit) is { } bridgeError)
+        {
+            shared.Logs.Write($"[nativemods] {modId}: {bridgeError}", Severity.Warning);
+            return (new BridgeResult(false, bridgeError, serverResult.Snapshot, L.Text("Build LECE client half")), false);
         }
 
         bool needsConfirmation = audit.RawAccessRequested || audit.ReplacedStockPaths.Count > 0
@@ -1960,8 +1980,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
                 End(job);
                 if (requiresLece && !IsLeceReady)
                     throw new InvalidOperationException(RequiredExtenderError(audit.ModName, true, NativeModsExtender.IsInstalledOnDisk(root), NativeModsEnabled)!);
-                if (stagedNative.NeedsCacheBridge && !NativeModsSdkCompatibility.HasInstalledBridge(root))
-                    throw new InvalidOperationException(L.Text("Update LECE in Settings to validate client mods and build their game data."));
+                if (MissingBridgeError(root, stagedNative, IsLeceReady) is { } missingBridge)
+                    throw new InvalidOperationException(missingBridge);
                 throw new InvalidOperationException(OutdatedExtenderError(
                     audit.ModName, stagedNative.SdkVersionRange, WaypointExtenderManager.ReadState(root)?.ExtenderVersion));
             }
@@ -1994,6 +2014,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
         try { return await CommitPackageAsync(job, split, operationName, item, true, staged.Folder, audit.RawAccessRequested, stop); }
         finally { ModRepository.Discard(split); }
     }
+
+    internal static string? MissingBridgeError(string root, NativeClientSummary? client, bool ready) =>
+        ready && client is { NeedsCacheBridge: true } && !NativeModsSdkCompatibility.HasInstalledBridge(root)
+            ? L.Text("Update LECE in Settings to validate client mods and build their game data.")
+            : null;
 
     internal static string? CacheBridgeError(NativeClientSummary? client, bool ready, InstallAuditReport audit) =>
         ready && client is { NeedsCacheBridge: true }

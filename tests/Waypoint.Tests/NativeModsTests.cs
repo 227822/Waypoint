@@ -291,6 +291,72 @@ public class NativeModsTests : IDisposable
     }
 
     [Fact]
+    public async Task Build_all_keeps_running_and_reports_cancelled_or_missing_bridge_client_halves()
+    {
+        var serverResult = new BridgeResult(true, "ok", null);
+        var ran = new List<string>();
+        bool restartNoted = false;
+        var cancelled = new BridgeResult(false, L.Text("Operation cancelled."), null, Cancelled: true);
+        var missingBridge = new BridgeResult(false, L.Text("Update LECE in Settings to validate client mods and build their game data."), null, L.Text("Build LECE client half"));
+
+        var result = await ModBrowser.RunBuildAllClientStepsAsync(serverResult, ["first", "second", "third"], id =>
+        {
+            ran.Add(id);
+            return Task.FromResult(id switch
+            {
+                "first" => (cancelled, false),
+                "second" => (missingBridge, false),
+                _ => (serverResult, true),
+            });
+        }, r => restartNoted |= r);
+
+        Assert.Equal(["first", "second", "third"], ran);
+        Assert.True(restartNoted);
+        Assert.False(result.Ok);
+        Assert.Contains("first: " + L.Text("Operation cancelled."), result.Message, StringComparison.Ordinal);
+        Assert.Contains("second: " + L.Text("Update LECE in Settings to validate client mods and build their game data."), result.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Community_non_dat_merged_package_triggers_bridge_gate_when_LECE_is_legacy()
+    {
+        string hostDir = Directory.CreateDirectory(WaypointExtenderManager.GetManagedHostDir(_root)).FullName;
+        File.WriteAllText(Path.Combine(hostDir, "LocalExile.Client.Host.dll"), "legacy");
+
+        // Compact leceV1 catalogue summary has datPatchesCount: 0, while the unpacked package declares animationPatches.
+        var feedSummary = new NativeClientSummary(false, ">=1.7.1 <2.0.0", DatPatchCount: 0, SupportedBuilds: ["3.29.3d"]);
+        Assert.False(feedSummary.NeedsCacheBridge);
+
+        string pkg = Path.Combine(_root, "community-anim");
+        Directory.CreateDirectory(Path.Combine(pkg, "client"));
+        File.WriteAllText(Path.Combine(pkg, "mod.json"), """
+            {
+              "id": "animmod",
+              "version": "1.0.0",
+              "compatibleClientVersions": ["1.0.0"],
+              "nativeClient": {
+                "required": false,
+                "sdkVersionRange": ">=1.7.1 <2.0.0",
+                "supportedBuilds": ["3.29.3d"],
+                "animationPatches": ["walk.animpatch.json"]
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(pkg, "client", "walk.animpatch.json"), "{}");
+
+        Assert.False(ModRepository.HasDisallowedCommunityClientPayload(pkg, feedSummary));
+        var stagedSummary = NativeModsClientStore.ReadNativeClientSummary(pkg)!;
+        Assert.True(stagedSummary.NeedsCacheBridge);
+        Assert.NotNull(ModBrowser.MissingBridgeError(_root, stagedSummary, ready: true));
+        Assert.Null(ModBrowser.MissingBridgeError(_root, stagedSummary, ready: false));
+        Assert.True(ModBrowser.NeedsLeceSetupOrUpdate(_root, ready: true, stagedSummary));
+        var audit = NativeModsClientStore.AuditPackage(pkg, _root);
+        Assert.True(audit.Succeeded, audit.ToHumanReadableSummary());
+        Assert.NotNull(ModBrowser.CacheBridgeError(stagedSummary, ready: true, audit));
+        Assert.Null(ModBrowser.CacheBridgeError(stagedSummary, ready: false, audit));
+    }
+
+    [Fact]
     public async Task Preflight_rebuilds_when_stock_files_client_build_or_bridge_change_even_if_LECE_reports_current()
     {
         var previous = ClientLocator.BuildOverride;
