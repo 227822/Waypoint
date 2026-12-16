@@ -452,11 +452,11 @@ the game client is running, and refuse linked `Client` folders.
   with `.nativemods-ledger.json` and `.client-mod-state.json`. Waypoint refuses linked `Client` folders.
 - LECE checks, builds and cleans `Client/Mods/.merged-cache/` using the active mod folder's enabled IDs and standalone
   client mods enabled by both their manifest and `.client-mod-state.json` (when present), including mods declaring
-  `datPatches`, `actionAliases`, `spritePatches` or `textPatches`.
+  `datPatches`, `actionAliases`, `spritePatches`, `textPatches` or `animationPatches`.
   Waypoint excludes payloads parked in `files.off/` without `files/`. LECE fingerprints mod content and reads loose
   `Data/*.datc64` (or root `*.datc64`) files, standalone `Content.ggpk` or Steam `Bundles2/_.index.bin`. Waypoint also checks
   `Client/Mods/.merged-cache.env`, a hash of the client build, active merged mod IDs and file metadata for those
-  stock sources (plus loose `Art/UIImages1.txt`) and the Waypoint, AssetPipeline and Sdk DLLs. Cleaning removes this stamp and the legacy `.merged-cache.inputs`.
+  stock sources (plus loose `Art/UIImages1.txt` and declared `textPatches` targets) and the Waypoint, AssetPipeline and Sdk DLLs. Cleaning removes this stamp and the legacy `.merged-cache.inputs`.
   On a missing or outdated bridge or failed rebuild, Waypoint removes stale output, clears the ledger
   digest and warns at launch. Server-only mods work without LECE.
 - `ModBridge.ps1 UninstallMod` moves any

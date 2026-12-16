@@ -885,13 +885,15 @@ public sealed class WaypointModInstaller
         string? bundleFileName = null;
         if (Directory.Exists(sourcePayloadDir))
         {
-            if (options.DeployLooseOverlays || nc.DatPatches.Count > 0 || nc.TextPatches.Count > 0)
+            if (options.DeployLooseOverlays || nc.DatPatches.Count > 0 || nc.TextPatches.Count > 0 || nc.AnimationPatches.Count > 0)
             {
                 string filesDest = Path.Combine(clientStaging, "files");
                 Directory.CreateDirectory(filesDest);
                 var declaredPatchFiles = new HashSet<string>(
                     nc.DatPatches.Concat(nc.TextPatches).Select(DualModPackageValidator.NormalizeVirtualPath),
                     StringComparer.OrdinalIgnoreCase);
+                if (nc.AnimationPatches.Count > 0)
+                    declaredPatchFiles.UnionWith(DualModPackageValidator.CollectDeclaredAnimationFiles(sourcePayloadDir, nc));
 
                 foreach (string srcFile in Directory.EnumerateFiles(sourcePayloadDir, "*", SearchOption.AllDirectories))
                 {

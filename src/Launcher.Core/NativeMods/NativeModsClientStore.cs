@@ -370,7 +370,8 @@ public static class NativeModsClientStore
 
     /// <summary>
     /// Rebuilds <c>Client/Mods/.merged-cache/</c> deterministically from all currently <b>enabled</b> installed mods
-    /// that declare <c>nativeClient.datPatches</c>, <c>nativeClient.spritePatches</c>, or <c>nativeClient.textPatches</c>.
+    /// that declare <c>nativeClient.datPatches</c>, <c>nativeClient.actionAliases</c>, <c>nativeClient.spritePatches</c>,
+    /// <c>nativeClient.textPatches</c>, or <c>nativeClient.animationPatches</c>.
     /// </summary>
     public static MergedCacheOutcome RebuildMergedCacheForEnabledMods(
         string root, string? modFolder = null, string? stockClientDirectory = null)
@@ -488,18 +489,49 @@ public static class NativeModsClientStore
         AddDatFiles("stock/", stock);
         AddDatFiles("stock/Data/", Path.Combine(stock, "Data"));
 
-        // Loose stock UIImages1.txt can feed spritePatches without any .datc64 changes.
-        if (Directory.Exists(stock))
+        // Loose stock UIImages1.txt and textPatch targets can feed merged overlays without any .datc64 changes.
+        if (DualModPackageValidator.ResolveCaseInsensitiveFile(stock, "Art/UIImages1.txt") is { } uiImages)
+            AddFile("stock/Art/UIImages1.txt", uiImages);
+
+        var textTargets = new SortedSet<string>(StringComparer.Ordinal);
+        string modsDir = WaypointModInstaller.GetClientModsRoot(root);
+        foreach (string modId in mergedModIds)
         {
-            string? artDir = Directory.EnumerateDirectories(stock)
-                .FirstOrDefault(d => Path.GetFileName(d).Equals("Art", StringComparison.OrdinalIgnoreCase));
-            if (artDir is not null)
+            string modDir = Path.Combine(modsDir, modId);
+            string manifestPath = Path.Combine(modDir, "mod.json");
+            if (!File.Exists(manifestPath) || !DualModPackageValidator.IsPhysicalPath(manifestPath)) continue;
+            try
             {
-                string? uiImages = Directory.EnumerateFiles(artDir)
-                    .FirstOrDefault(f => Path.GetFileName(f).Equals("UIImages1.txt", StringComparison.OrdinalIgnoreCase));
-                if (uiImages is not null)
-                    AddFile("stock/Art/UIImages1.txt", uiImages);
+                var manifest = DualModManifest.LoadFromFile(manifestPath);
+                if (manifest.NativeClient is not { TextPatches.Count: > 0 } nc) continue;
+                string payloadDir = string.IsNullOrWhiteSpace(nc.PayloadDir) ? "client" : nc.PayloadDir;
+                string[] bases = [Path.Combine(modDir, "files"), modDir, Path.Combine(modDir, payloadDir), Path.Combine(modDir, "client")];
+                foreach (string rel in nc.TextPatches)
+                {
+                    if (!DualModPackageValidator.IsSafeRelativeVirtualPath(rel)) continue;
+                    string? patchFile = bases
+                        .Select(b => DualModPackageValidator.ResolveCaseInsensitiveFile(b, rel))
+                        .FirstOrDefault(p => p is not null && DualModPackageValidator.IsPhysicalPath(p));
+                    if (patchFile is null) continue;
+                    using var doc = JsonDocument.Parse(File.ReadAllBytes(patchFile),
+                        new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                    if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
+                    foreach (var prop in doc.RootElement.EnumerateObject())
+                    {
+                        if (!prop.Name.Equals("targetPath", StringComparison.OrdinalIgnoreCase) || prop.Value.ValueKind != JsonValueKind.String)
+                            continue;
+                        string target = DualModPackageValidator.NormalizeVirtualPath(prop.Value.GetString() ?? "");
+                        if (DualModPackageValidator.IsSafeRelativeVirtualPath(target))
+                            textTargets.Add(target.ToLowerInvariant());
+                    }
+                }
             }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or JsonException) { }
+        }
+        foreach (string target in textTargets)
+        {
+            if (DualModPackageValidator.ResolveCaseInsensitiveFile(stock, target) is { } looseTarget)
+                AddFile("stock/text/" + target, looseTarget);
         }
 
         var inputs = new
@@ -516,7 +548,7 @@ public static class NativeModsClientStore
         record.DatPatches is { Count: > 0 } || HasMergedCacheContent(record.Manifest.NativeClient);
 
     private static bool HasMergedCacheContent(NativeClientManifest? client) =>
-        client is { DatPatches.Count: > 0 } or { ActionAliases.Count: > 0 } or { SpritePatches.Count: > 0 } or { TextPatches.Count: > 0 };
+        client is { DatPatches.Count: > 0 } or { ActionAliases.Count: > 0 } or { SpritePatches.Count: > 0 } or { TextPatches.Count: > 0 } or { AnimationPatches.Count: > 0 };
 
     // The client ledger is shared across server mod folders. A missing server half must not
     // turn on a parked client mod just because its manifest defaults to enabled.

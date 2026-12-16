@@ -123,6 +123,13 @@ public sealed record NativeClientManifest
     [JsonPropertyName("textPatches")]
     public IReadOnlyList<string> TextPatches { get; init; } = [];
 
+    /// <summary>
+    /// Relative paths under <see cref="PayloadDir"/> to declarative <c>.animpatch.json</c> files
+    /// merged into <c>Client/Mods/.merged-cache/</c> by LECE.
+    /// </summary>
+    [JsonPropertyName("animationPatches")]
+    public IReadOnlyList<string> AnimationPatches { get; init; } = [];
+
     [JsonPropertyName("rawAccess")]
     public bool RawAccess { get; init; }
 

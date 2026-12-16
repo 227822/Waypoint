@@ -580,6 +580,47 @@ public sealed class LeceBridgeTests : IDisposable
     }
 
     [Fact]
+    public void AnimationPatches_only_mod_passes_validation_deploys_glbs_and_preserves_merged_cache()
+    {
+        LeceCacheBridge.Install(_root);
+        string pkg = Path.Combine(_root, "pkg-anims");
+        string animDir = Directory.CreateDirectory(Path.Combine(pkg, "client", "animations")).FullName;
+        File.WriteAllText(Path.Combine(pkg, "mod.json"), """
+            {"id":"anims","version":"1.0.0","compatibleClientVersions":["1.0.0"],
+             "nativeClient":{"animationPatches":["animations/player.animpatch.json"]}}
+            """);
+        File.WriteAllText(Path.Combine(animDir, "player.animpatch.json"), """
+            {"schemaVersion":1,"modId":"anims","rigs":{"marauder":{"clips":[{"name":"slash","glbFile":"Slash.glb","contactsMs":[100]}]}}}
+            """);
+        File.WriteAllBytes(Path.Combine(animDir, "Slash.glb"), [1, 2, 3, 4]);
+
+        // Unreferenced files outside Mods/<id>/ must still be blocked by PAY003.
+        string stray = Path.Combine(animDir, "Stray.txt");
+        File.WriteAllText(stray, "stray");
+        var strayAudit = NativeModsClientStore.AuditPackage(pkg, _root);
+        Assert.False(strayAudit.Succeeded);
+        Assert.Contains(strayAudit.Validation.Errors, e => e.Code == "PAY003" && e.FilePath == "animations/Stray.txt");
+        File.Delete(stray);
+
+        var installer = new WaypointModInstaller();
+        var installed = installer.Install(pkg, _root, new InstallOptions { DeployLooseOverlays = false });
+        Assert.True(installed.Succeeded, installed.ToHumanReadableSummary());
+        Assert.Equal("digest", installed.MergedCacheDigest);
+        Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+        Assert.Single(Ledger.Mods.Single().Manifest.NativeClient!.AnimationPatches);
+        Assert.True(File.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(_root), "anims", "files", "animations", "slash.glb")));
+
+        // Standalone animation-only mod must also preserve .merged-cache after managed uninstall.
+        string standaloneDir = Directory.CreateDirectory(Path.Combine(WaypointModInstaller.GetClientModsRoot(_root), "standalone-anim")).FullName;
+        File.WriteAllText(Path.Combine(standaloneDir, "mod.json"), """
+            {"id":"standalone-anim","enabled":true,"nativeClient":{"animationPatches":["animations/extra.animpatch.json"]}}
+            """);
+        Assert.True(installer.Uninstall("anims", _root).Succeeded);
+        Assert.True(Directory.Exists(Cache));
+        Assert.True(NativeModsClientStore.IsMergedCacheCurrent(_root));
+    }
+
+    [Fact]
     public void Standalone_non_merged_client_mod_is_validated_for_conflicts_without_requiring_cache()
     {
         LeceCacheBridge.Install(_root);

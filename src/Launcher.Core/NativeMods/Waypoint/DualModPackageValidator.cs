@@ -310,10 +310,10 @@ public static class DualModPackageValidator
                 actualPayloadFiles[virtualPath] = file;
             }
         }
-        else if (nc.Overlays.Count > 0 || nc.Replaces.Count > 0 || nc.DatPatches.Count > 0 || nc.TextPatches.Count > 0)
+        else if (nc.Overlays.Count > 0 || nc.Replaces.Count > 0 || nc.DatPatches.Count > 0 || nc.TextPatches.Count > 0 || nc.AnimationPatches.Count > 0)
         {
             diagnostics.Add(new(DiagnosticSeverity.Error, "PAY002",
-                $"Manifest declares overlays/replaces/datPatches/textPatches but payload directory '{payloadDirRel}/' does not exist."));
+                $"Manifest declares overlays/replaces/datPatches/textPatches/animationPatches but payload directory '{payloadDirRel}/' does not exist."));
         }
 
         var declaredReplaces = new HashSet<string>(
@@ -332,16 +332,25 @@ public static class DualModPackageValidator
             nc.TextPatches.Select(NormalizeVirtualPath),
             StringComparer.OrdinalIgnoreCase);
 
+        var declaredAnimationPatches = new HashSet<string>(
+            nc.AnimationPatches.Select(NormalizeVirtualPath),
+            StringComparer.OrdinalIgnoreCase);
+
+        var declaredAnimationFiles = nc.AnimationPatches.Count > 0
+            ? CollectDeclaredAnimationFiles(payloadFullDir, nc, actualPayloadFiles)
+            : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         // Enforce path namespace rule: every file in client/ MUST either be under a Mods/<namespace>/ segment,
-        // be explicitly declared in nativeClient.replaces, or be a declared datPatches/textPatches file!
+        // be explicitly declared in nativeClient.replaces, or be a declared datPatches/textPatches/animationPatches file!
         foreach (string virtualPath in actualPayloadFiles.Keys.Order(StringComparer.OrdinalIgnoreCase))
         {
             bool isNamespaced = IsModNamespacedPath(virtualPath, manifest.Id);
             bool isDeclaredReplace = declaredReplaces.Contains(virtualPath);
             bool isDeclaredDatPatch = declaredDatPatches.Contains(virtualPath);
             bool isDeclaredTextPatch = declaredTextPatches.Contains(virtualPath);
+            bool isDeclaredAnimationFile = declaredAnimationFiles.Contains(virtualPath);
 
-            if (!isNamespaced && !isDeclaredReplace && !isDeclaredDatPatch && !isDeclaredTextPatch)
+            if (!isNamespaced && !isDeclaredReplace && !isDeclaredDatPatch && !isDeclaredTextPatch && !isDeclaredAnimationFile)
             {
                 diagnostics.Add(new(
                     DiagnosticSeverity.Error,
@@ -408,6 +417,18 @@ public static class DualModPackageValidator
                     "PAY007",
                     $"Declared nativeClient.datPatches path '{patchPath}' was not found under '{payloadDirRel}/'.",
                     patchPath));
+            }
+        }
+
+        foreach (string animPath in declaredAnimationPatches.OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
+        {
+            if (!actualPayloadFiles.ContainsKey(animPath))
+            {
+                diagnostics.Add(new(
+                    DiagnosticSeverity.Error,
+                    "ANI001",
+                    $"Declared nativeClient.animationPatches path '{animPath}' was not found under '{payloadDirRel}/'.",
+                    animPath));
             }
         }
 
@@ -852,6 +873,15 @@ public static class DualModPackageValidator
             }
         }
 
+        foreach (string animPatchPath in nc.AnimationPatches)
+        {
+            if (!IsSafeRelativeVirtualPath(animPatchPath) || !animPatchPath.EndsWith(".animpatch.json", StringComparison.OrdinalIgnoreCase))
+            {
+                diagnostics.Add(new(DiagnosticSeverity.Error, "ANI001",
+                    $"Invalid animationPatches entry '{animPatchPath}'. Declared animation patches must be relative '.animpatch.json' paths.", animPatchPath));
+            }
+        }
+
         var seenOpcodes = new HashSet<ushort>();
         foreach (var op in nc.CustomOpcodes)
         {
@@ -896,6 +926,89 @@ public static class DualModPackageValidator
             if (!SemVer.TryParse(sh.MinVersion, out _))
                 diagnostics.Add(new(DiagnosticSeverity.Error, "NC021", $"Invalid serverHalf.minVersion '{sh.MinVersion}'."));
         }
+    }
+
+    /// <summary>Collects declared <c>.animpatch.json</c> files and their patch-relative <c>.glb</c> references so local namespace checks and deployment match LECE.</summary>
+    internal static HashSet<string> CollectDeclaredAnimationFiles(
+        string payloadFullDir,
+        NativeClientManifest nc,
+        IReadOnlyDictionary<string, string>? actualPayloadFiles = null)
+    {
+        var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (nc.AnimationPatches.Count == 0) return files;
+
+        foreach (string rawPath in nc.AnimationPatches)
+        {
+            string norm = NormalizeVirtualPath(rawPath);
+            if (!IsSafeRelativeVirtualPath(norm) || !norm.EndsWith(".animpatch.json", StringComparison.OrdinalIgnoreCase))
+                continue;
+            files.Add(norm);
+
+            string? fullPath = null;
+            if (actualPayloadFiles is not null)
+                actualPayloadFiles.TryGetValue(norm, out fullPath);
+            else if (Directory.Exists(payloadFullDir))
+                fullPath = ResolveCaseInsensitiveFile(payloadFullDir, norm);
+
+            if (fullPath is null || !File.Exists(fullPath) || !IsPhysicalPath(fullPath))
+                continue;
+
+            int slash = norm.LastIndexOf('/');
+            string prefix = slash >= 0 ? norm[..(slash + 1)] : "";
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllBytes(fullPath),
+                    new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
+                if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
+                foreach (var prop in doc.RootElement.EnumerateObject())
+                {
+                    if (!prop.Name.Equals("rigs", StringComparison.OrdinalIgnoreCase) || prop.Value.ValueKind != JsonValueKind.Object)
+                        continue;
+                    foreach (var rig in prop.Value.EnumerateObject())
+                    {
+                        if (rig.Value.ValueKind != JsonValueKind.Object) continue;
+                        foreach (var rigProp in rig.Value.EnumerateObject())
+                        {
+                            if (!rigProp.Name.Equals("clips", StringComparison.OrdinalIgnoreCase) || rigProp.Value.ValueKind != JsonValueKind.Array)
+                                continue;
+                            foreach (var clip in rigProp.Value.EnumerateArray())
+                            {
+                                if (clip.ValueKind != JsonValueKind.Object) continue;
+                                foreach (var clipProp in clip.EnumerateObject())
+                                {
+                                    if (!clipProp.Name.Equals("glbFile", StringComparison.OrdinalIgnoreCase) || clipProp.Value.ValueKind != JsonValueKind.String)
+                                        continue;
+                                    string glb = NormalizeVirtualPath(clipProp.Value.GetString() ?? "");
+                                    if (IsSafeRelativeVirtualPath(glb) && glb.EndsWith(".glb", StringComparison.OrdinalIgnoreCase))
+                                        files.Add(prefix + glb);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        }
+
+        return files;
+    }
+
+    internal static string? ResolveCaseInsensitiveFile(string rootDirectory, string relativeVirtualPath)
+    {
+        if (!Directory.Exists(rootDirectory) || !IsSafeRelativeVirtualPath(relativeVirtualPath))
+            return null;
+        string current = rootDirectory;
+        string[] parts = NormalizeVirtualPath(relativeVirtualPath).Split('/');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            bool last = i == parts.Length - 1;
+            string? next = last
+                ? Directory.EnumerateFiles(current).FirstOrDefault(f => Path.GetFileName(f).Equals(parts[i], StringComparison.OrdinalIgnoreCase))
+                : Directory.EnumerateDirectories(current).FirstOrDefault(d => Path.GetFileName(d).Equals(parts[i], StringComparison.OrdinalIgnoreCase));
+            if (next is null) return null;
+            current = next;
+        }
+        return current;
     }
 
     private static void VerifyFileHash(string fullPath, string expectedSha256, string displayPath, string code, List<ValidationDiagnostic> diagnostics)
