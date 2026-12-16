@@ -52,6 +52,24 @@ public class NativeModsTests : IDisposable
     }
 
     [Fact]
+    public void Local_patch_requirements_match_case_insensitive_package_binding()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "Mods", "Binaries", "sample")).FullName;
+        File.WriteAllText(Path.Combine(folder, "mod.json"), """
+            {"id":"sample","nativeClient":{},"NativeClient":{"required":false,"Required":true,"SdkVersionRange":">=1.7.1",
+             "DatPatches":["items.datpatch.json"],"AnimationPatches":["walk.animpatch.json"]} }
+            """);
+        var summary = NativeModsClientStore.ReadNativeClientSummary(folder)!;
+        Assert.True(summary.Required);
+        Assert.Equal(">=1.7.1", summary.SdkVersionRange);
+        Assert.Equal(1, summary.DatPatchCount);
+        Assert.True(summary.HasOtherMergedData);
+        var requirement = Assert.Single(NativeModsSdkCompatibility.CollectEnabledRequirements(_root));
+        Assert.True(requirement.NeedsCacheBridge);
+        Assert.True(ModBrowser.NeedsLeceSetupOrUpdate(_root, false, summary));
+    }
+
+    [Fact]
     public async Task Incoming_patch_requires_bridge_before_install_even_with_matching_SDK()
     {
         Directory.CreateDirectory(Path.Combine(_root, "Client"));
@@ -87,6 +105,10 @@ public class NativeModsTests : IDisposable
             listReleases: _ => throw new InvalidOperationException("Should not replace a local build."));
         Assert.Equal(SdkEnsureOutcome.NoCompatibleRelease, result.Outcome);
         Assert.Equal("local", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+        var report = NativeModsSdkCompatibility.EvaluateInstalled(_root, "local",
+            [new("broken", "Broken", "oops", false), ModSdkRequirement.FromClient("example", "Example", optional)]);
+        Assert.Equal(SdkCompatibilityStatus.InvalidRange, report.Status);
+        Assert.True(report.MissingCacheBridge);
         LeceCacheBridge.Install(_root);
         Assert.False(ModBrowser.NeedsLeceSetupOrUpdate(_root, true, optional));
     }
@@ -94,8 +116,10 @@ public class NativeModsTests : IDisposable
     static NativeModsReleaseInfo Release(string version) =>
         new(version, version, "https://example.invalid", "lece.zip", "https://example.invalid/lece.zip", null, null, 100);
 
-    [Fact]
-    public async Task Legacy_runtime_warns_at_preflight_and_drops_stale_data()
+    [Theory]
+    [InlineData("1.3.0", 1)]
+    [InlineData("local", 0)]
+    public async Task Legacy_runtime_warns_at_preflight_and_drops_stale_data(string version, int expectedChecks)
     {
         var previous = ClientLocator.BuildOverride;
         ClientLocator.BuildOverride = _ => "3.29.3d";
@@ -104,7 +128,7 @@ public class NativeModsTests : IDisposable
             Directory.CreateDirectory(Path.Combine(_root, "Client"));
             var patcher = new ClientPatcherBridge(allowSynthetic: true);
             var install = await NativeModsExtender.InstallAsync(_root,
-                NativeModsReleases.StageLocalDirectory(CreateSyntheticLeceDist("1.3.0")),
+                NativeModsReleases.StageLocalDirectory(CreateSyntheticLeceDist(version)),
                 ExtenderInstallMode.ProxyVersionDll, true, false, patcher);
             Assert.True(install.Succeeded);
             string pkg = LeceBridgeTests.Package(_root);
@@ -117,10 +141,16 @@ public class NativeModsTests : IDisposable
             var plan = await NativeModsLaunch.PrepareAsync(_root, settings, false, null, patcher,
                 _ => { checks++; return Task.FromResult<IReadOnlyList<NativeModsReleaseInfo>>([Release("1.3.0")]); },
                 (_, _, _) => throw new InvalidOperationException("Should not re-download the installed version."));
-            Assert.Equal(1, checks);
+            Assert.Equal(expectedChecks, checks);
             Assert.True(plan.Ok);
             Assert.Contains(L.Text("Update LECE in Settings to validate client mods and build their game data."), plan.Warning, StringComparison.Ordinal);
             Assert.False(Directory.Exists(cache));
+
+            if (version == "local")
+            {
+                Assert.Equal("local", WaypointExtenderManager.ReadState(_root)?.ExtenderVersion);
+                return;
+            }
 
             // A release satisfying the same SDK range now adds the bridge.
             string upgraded = CreateSyntheticLeceDist("1.7.3");

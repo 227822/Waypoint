@@ -157,8 +157,9 @@ public static class NativeModsSdkCompatibility
     public static SdkCompatibilityReport EvaluateInstalled(string root, string? version, IReadOnlyList<ModSdkRequirement> requirements)
     {
         var report = Evaluate(version, requirements);
-        if (report.Status == SdkCompatibilityStatus.InvalidRange
-            || !requirements.Any(r => r.NeedsCacheBridge) || HasInstalledBridge(root)) return report;
+        if (!requirements.Any(r => r.NeedsCacheBridge) || HasInstalledBridge(root)) return report;
+        if (report.Status == SdkCompatibilityStatus.InvalidRange)
+            return report with { MissingCacheBridge = true };
 
         return report with
         {

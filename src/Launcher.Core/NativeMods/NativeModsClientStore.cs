@@ -54,25 +54,30 @@ public static class NativeModsClientStore
     {
         if (field.ValueKind != JsonValueKind.Object) return null;
 
-        bool Bool(string name) => field.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.True;
-        string Text(string name, string fallback = "") =>
-            field.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
-        int ArrayCount(string name) =>
-            field.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.GetArrayLength() : 0;
-        int Int(string name) =>
-            field.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : 0;
+        // Match DualModManifest's case-insensitive, last-value-wins binding for local
+        // packages. CommunityCatalogue separately enforces exact keys on the feed.
+        var fields = new Dictionary<string, JsonElement>(StringComparer.OrdinalIgnoreCase);
+        foreach (var property in field.EnumerateObject()) fields[property.Name] = property.Value;
 
-        string? justification = field.TryGetProperty("rawAccessJustification", out var j) && j.ValueKind == JsonValueKind.String
+        bool Bool(string name) => fields.TryGetValue(name, out var v) && v.ValueKind == JsonValueKind.True;
+        string Text(string name, string fallback = "") =>
+            fields.TryGetValue(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? fallback : fallback;
+        int ArrayCount(string name) =>
+            fields.TryGetValue(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.GetArrayLength() : 0;
+        int Int(string name) =>
+            fields.TryGetValue(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out int n) ? n : 0;
+
+        string? justification = fields.TryGetValue("rawAccessJustification", out var j) && j.ValueKind == JsonValueKind.String
             ? j.GetString()
             : null;
-        int replacesCount = field.TryGetProperty("replacesCount", out _) ? Int("replacesCount") : ArrayCount("replaces");
+        int replacesCount = fields.TryGetValue("replacesCount", out _) ? Int("replacesCount") : ArrayCount("replaces");
         int datPatchCount = Math.Max(Int("datPatchesCount"), ArrayCount("datPatches"));
         string rawAsm = Text("assembly");
         string? clientAsm = string.IsNullOrWhiteSpace(rawAsm) ? null : rawAsm;
-        bool hasAsm = field.TryGetProperty("hasClientAssembly", out _)
+        bool hasAsm = fields.TryGetValue("hasClientAssembly", out _)
             ? Bool("hasClientAssembly")
             : clientAsm is not null;
-        string[] builds = field.TryGetProperty("supportedBuilds", out var b) && b.ValueKind == JsonValueKind.Array
+        string[] builds = fields.TryGetValue("supportedBuilds", out var b) && b.ValueKind == JsonValueKind.Array
             ? b.EnumerateArray().Where(e => e.ValueKind == JsonValueKind.String).Select(e => e.GetString()!).Where(s => s.Length > 0).ToArray()
             : ["3.29.3d", "3.29.3c"];
 
@@ -90,6 +95,15 @@ public static class NativeModsClientStore
                 || ArrayCount("textPatches") > 0 || ArrayCount("animationPatches") > 0);
     }
 
+    internal static NativeClientSummary? ReadManifestClient(JsonElement manifest)
+    {
+        JsonElement client = default;
+        foreach (var p in manifest.EnumerateObject())
+            if (p.Name.Equals("nativeClient", StringComparison.OrdinalIgnoreCase))
+                client = p.Value;
+        return TryReadSummary(client);
+    }
+
     /// <summary>Returns true if <paramref name="folder"/> contains a <c>mod.json</c> declaring a <c>nativeClient</c> block.</summary>
     public static bool HasNativeClientManifest(string folder) => ReadNativeClientSummary(folder) is not null;
 
@@ -105,12 +119,7 @@ public static class NativeModsClientStore
         {
             using var doc = JsonDocument.Parse(File.ReadAllText(path), new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true });
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
-            foreach (var p in doc.RootElement.EnumerateObject())
-            {
-                if (p.Name.Equals("nativeClient", StringComparison.OrdinalIgnoreCase))
-                    return TryReadSummary(p.Value);
-            }
-            return null;
+            return ReadManifestClient(doc.RootElement);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
         {

@@ -159,7 +159,7 @@ public static class ModCatalog
         // name, description, author, compatibleClientVersions, nativeClient, relationship fields and commands are Waypoint's / NativeMods'; the Gateway ignores them.
         return new(id, Text("version", "0"), kind, dependencies, assembly, enabled.ValueKind != JsonValueKind.False,
             Text("name", ""), Text("description", ""), Text("author", ""), ClientCompatibility.Read(Field(ClientCompatibility.Field)), leagues == "listed",
-            NativeModsClientStore.TryReadSummary(Field("nativeClient")),
+            NativeModsClientStore.ReadManifestClient(doc.RootElement),
             ModRelationParser.ReadDependencyReasons(Field("dependencyReasons")),
             ModRelationParser.ReadRecommended(doc.RootElement, id),
             ModRelationParser.Read(Field("incompatibleWith"), id),

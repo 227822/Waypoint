@@ -81,6 +81,10 @@ public sealed class LeceBridgeTests : IDisposable
         var audit = NativeModsClientStore.AuditPackage(package, _root);
         Assert.True(audit.Succeeded);
         Assert.Contains(audit.Validation.Warnings, w => w.Code == "LECE001");
+        var patch = NativeModsClientStore.ReadNativeClientSummary(package)!;
+        Assert.NotNull(Waypoint.ModBrowser.CacheBridgeError(patch, true, audit));
+        Assert.Null(Waypoint.ModBrowser.CacheBridgeError(patch, false, audit));
+        Assert.Null(Waypoint.ModBrowser.CacheBridgeError(new NativeClientSummary(false, HasClientAssembly: true), true, audit));
         Assert.True((await NativeModsExtender.GetHealthAsync(_root, true, false)).MergedCacheStale);
         var outcome = NativeModsClientStore.RebuildMergedCacheForEnabledMods(_root);
         Assert.False(outcome.Rebuilt);

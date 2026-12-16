@@ -1966,6 +1966,13 @@ sealed class ModBrowser(Shared shared) : IDisposable
                     audit.ModName, stagedNative.SdkVersionRange, WaypointExtenderManager.ReadState(root)?.ExtenderVersion));
             }
         }
+        // Setup may have returned success for an optional client on an incomplete
+        // runtime. A legacy bridge warning must not become a successful install.
+        if (CacheBridgeError(stagedNative, IsLeceReady, audit) is { } bridgeError)
+        {
+            End(job);
+            throw new InvalidOperationException(bridgeError);
+        }
         foreach (var warning in audit.Validation.Warnings)
             shared.Logs.Write($"[nativemods] {warning.Code} {warning.Message}", Severity.Warning);
 
@@ -1987,6 +1994,11 @@ sealed class ModBrowser(Shared shared) : IDisposable
         try { return await CommitPackageAsync(job, split, operationName, item, true, staged.Folder, audit.RawAccessRequested, stop); }
         finally { ModRepository.Discard(split); }
     }
+
+    internal static string? CacheBridgeError(NativeClientSummary? client, bool ready, InstallAuditReport audit) =>
+        ready && client is { NeedsCacheBridge: true }
+            ? audit.Validation.Warnings.FirstOrDefault(w => w.Code == "LECE001")?.Message
+            : null;
 
     readonly SemaphoreSlim _nativeInstall = new(1, 1);
 
