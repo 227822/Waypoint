@@ -1163,16 +1163,24 @@ or Accounts: it blocks only a start, and the message names it. **Update** and
 **Update all** appear when the confirmed repository has a newer version. The ⋮ menu holds the rarer tools: Install from folder…,
 Build all mods, Check live status (Python with Frida), Gateway log, the operation log, and the backup choice.
 
+**Browse** opens on **All mods**. Each row has a small **Official**, **Community** or **Custom** badge.
+The picker can narrow the list to the official repository, the community catalogue or a repository you added.
+When a repository you added also appears in the catalogue, All mods shows its own listing once per mod and channel.
+Different publishers keep separate rows even when their mods share an ID. Select a specific repository to open it on GitHub.
+
 The community catalogue v1 reader in Launcher.Core reads the published `LocalExile/Archives` snapshot
 (`https://raw.githubusercontent.com/LocalExile/Archives/catalogue/catalogue.json`) over CDN with zero GitHub API calls
 and lists it under **Browse → Community mods (LocalExile/Archives)** once published (a 404 before publication is handled
-silently, and a 404 after publication drops cached install authority). Its [example snapshot](../tests/Waypoint.Tests/Catalogue/catalogue.json)
-and [invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
-Run the Archives fixture comparison when updating either file. The feed carries release IDs and digests, never install instructions
-or LECE client payloads, and keeps publishers separate by repository ID and mod ID; each mod page's Versions tab lists the
-catalogue's latest release. Installing a community mod shows the same third-party trust confirmation as a manually added
-repository, verifies its SHA-256 before extraction, and refuses any staged package that includes a LECE client payload
-before installing it.
+silently, and a 404 after publication drops cached install authority). Its [server example](../tests/Waypoint.Tests/Catalogue/catalogue.json),
+[mixed LECE example](../tests/Waypoint.Tests/Catalogue/lece.json) and
+[invalid cases](../tests/Waypoint.Tests/Catalogue/rejections.json) mirror LocalExile/Archives under catalogue/examples/.
+Run the Archives fixture comparison when updating them. Listings remain separate by repository ID and mod ID.
+The Versions tab shows the latest listed release. The optional `leceV1` section adds dual-side mods to the server
+list in newer launchers. Search for **LECE** to find them. **Requires LECE** indicates a mandatory client component.
+
+Community installs ask for third-party trust and verify the ZIP digest before extraction. Waypoint checks that the
+staged client component matches the listing. Undeclared client components and RawAccess requests are blocked.
+Waypoint shows the package audit and asks for confirmation before every community LECE install or update.
 
 **Browse** reads a repository's `mods.json` index (the official one is `LocalExile/LocalExile-Mods`; others are added
 from its ⋮ menu by URL and get a trust warning) and its releases. When a repository publishes a static CI-generated
@@ -1182,7 +1190,7 @@ calls for third-party repositories that publish one — and falls back seamlessl
 index is present. Repository snapshots and HTTP ETags are cached on disk under Waypoint's data directory (`mod-cache\`
 and `github-cache\`) for browsing, sequential digest-pinned installs reuse a fresh in-process live verification window or
 perform targeted single-tag lookups instead of re-paginating full release history (disk-cached views and source choices
-verify live), and custom repositories that own no installed mods load lazily when selected in Browse. If GitHub's API rate
+verify live), and custom repositories that own no installed mods load when you open All mods or select them in Browse. If GitHub's API rate
 limit is reached, Waypoint records the reset time, preserves previously cached mod lists instead of marking them
 unavailable, and shows when requests will resume.
 
@@ -1231,7 +1239,12 @@ matches both the manifest text and its translation. Clicking a row opens the mod
 drawn as GitHub-flavoured Markdown with Markdig; images show their alt text, HTML is left out, relative links open
 the mod's folder on GitHub), its shared settings editor
 (all declared types below; written to `data/mods/<id>.json`, which holds only what differs from the defaults,
-and a running Gateway reloads the mod), and its releases (Versions, each installable). The page scrolls as one, its heading
+and a running Gateway reloads the mod), and its releases (Versions, each installable). When **Settings → Mods → Advanced modding UI** (off by default) is enabled, a mod page also reveals:
+
+- **Commands**: shown beside **Overview** whenever the installed `mod.json` or repository `mods.json` declares an optional `"commands"` array (object entries `{"command": "/foo", "description": "…"}` or plain string shorthands, capped at 256). Lists each command with a search filter (`Filter commands…`), description, and a **Copy** button.
+- **Enhanced Versions**: adds an update summary banner when a newer version is available (`Update available: <installed> → <latest> (<n> newer version(s))`), `Latest` / `Installed` badges, single-line summaries, and expandable Markdown changelogs (`ModChangelog`) resolved from each GitHub release's body or, when blank, the mod's `CHANGELOG.md` (remote or local, up to 256 KB). With **Advanced modding UI** off, **Versions** keeps its compact non-expanding rows and **Commands** stays hidden.
+
+The page scrolls as one, its heading
 and tabs with it; the back button stays above it, and the settings' Save bar below it on the Settings tab. Right-clicking a
 row shows its actions; **Uninstall** asks first. Waypoint archives replaced or uninstalled files in `Mods/.replaced/<stamp>/`.
 With a custom mod folder, server files go to `.replaced/<stamp>/` inside that folder. Removed client files go to
@@ -1241,6 +1254,18 @@ The mod page shows both the mod's versions (installed and latest, not repeated w
 with the incompatibility warning under them when there is one. A checked enable box or a successful build is never
 presented as a live load; **Check live status** stays in My Mods' ⋮ menu. An up-to-date package is text rather than a
 disabled action button.
+
+Mod manifests (`mod.json`) and repository indexes (`mods.json`) may also carry optional relationship metadata beside
+`depends`: `dependencyReasons`, `recommended` (or `optionalDepends`), `incompatibleWith`, and `overlapsWith`
+(`ModCompatibilityResolver`). By default (`Settings.AdvancedModdingUi` off), **My Mods** and **Browse** rows, single-click
+installs, and mod pages keep the simple layout. Turning on **Settings → Mods → Advanced modding UI** enables the
+pre-install dependency and compatibility dialog (`ModInstallDialog`, offering **Install mod only**, **Install mod +
+required**, **Install all**, and disabling conflicting mods when installing a single mod; **Update all** stays
+non-interactive), active conflict and overlap alert banners on the mod page, and the four-section compatibility view
+(**Required Mods**, **Optional & Recommended**, **Known Incompatibilities**, **Feature Overlap**, showing a green
+checkmark box beside entries enabled in this checkout or an empty box otherwise, with clickable mod links and quick
+**Install** / **Disable** actions). **Show mod compatibility inline on Overview** moves those sections
+from the **Compatibility** tab to the top of **Overview**.
 
 **Settings** remains visible so an uninstalled mod, an installed package without a declaration, a release without support,
 an empty declaration and a read/validation failure each have an explanation. Missing declarations do not imply that the mod

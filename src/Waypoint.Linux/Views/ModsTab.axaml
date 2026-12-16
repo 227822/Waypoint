@@ -125,7 +125,7 @@
                         <TextBox x:Name="BrowseSearch" Width="220" Margin="0,0,8,0" VerticalAlignment="Center" PlaceholderText="{l:Loc 'Search mods'}" AutomationProperties.Name="{l:Loc 'Search mods'}" TextChanged="BrowseSearchChanged" />
                         <Button x:Name="RefreshButton" Classes="icon" Click="RefreshBrowse" ToolTip.Tip="{l:Loc 'Refresh repository'}" AutomationProperties.Name="{l:Loc 'Refresh repository'}"><icons:MaterialIcon Kind="Refresh" Width="18" Height="18" /></Button>
                         <Button Classes="icon" ToolTip.Tip="{l:Loc 'More'}" AutomationProperties.Name="{l:Loc 'Repository tools'}"><icons:MaterialIcon Kind="DotsVertical" Width="18" Height="18" />
-                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add repository…'}" Click="ShowAddRepository" /><MenuItem Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
+                            <Button.Flyout><MenuFlyout Placement="BottomEdgeAlignedRight"><MenuItem Header="{l:Loc 'Add repository…'}" Click="ShowAddRepository" /><MenuItem x:Name="OpenRepositoryItem" Header="{l:Loc 'Open on GitHub'}" Click="OpenRepository" /><MenuItem x:Name="RemoveRepositoryItem" Header="{l:Loc 'Remove repository'}" Click="RemoveRepository" /></MenuFlyout></Button.Flyout>
                         </Button>
                     </StackPanel>
                     <ComboBox x:Name="SourcePicker" MinWidth="230" MaxWidth="300" HorizontalAlignment="Left" VerticalAlignment="Center" SelectionChanged="SourceChanged" AutomationProperties.Name="{l:Loc 'Mod repository'}" />
@@ -148,6 +148,9 @@
                             <Button Classes="modLink" Click="OpenRowDetails" Content="{Binding}" ContentTemplate="{StaticResource ModIdentity}" AutomationProperties.Name="{Binding Title}" />
                             <ContentControl Grid.Column="1" Content="{Binding}" ContentTemplate="{StaticResource ClientCell}" VerticalAlignment="Center" />
                             <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                                <Border Classes="tag" HorizontalAlignment="Left" Padding="6,1" Margin="0,0,0,3">
+                                    <TextBlock Text="{Binding SourceBadge}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource Shell.Text}" />
+                                </Border>
                                 <TextBlock Text="{Binding PackageStatus}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" />
                                 <TextBlock Text="{Binding VersionChange}" FontSize="11" TextWrapping="Wrap" Foreground="{DynamicResource Shell.TextSecondary}" Margin="0,3,0,0" IsVisible="{Binding HasVersionChange}" />
                                 <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />
@@ -185,6 +188,7 @@
                                 <WrapPanel Margin="0,12,0,0">
                                     <CheckBox x:Name="PageEnabled" Content="{l:Loc 'Enabled for this checkout'}" VerticalAlignment="Center" Margin="0,0,14,0" Click="TogglePage" />
                                     <TextBlock x:Name="PagePackageStatus" Classes="note" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                    <TextBlock x:Name="PageStatsInline" Classes="note" FontSize="11" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" IsVisible="False" />
                                     <Button x:Name="PageAction" Classes="accent" MinWidth="100" Margin="0,0,8,0" Click="PageActionClicked" ToolTip.ShowOnDisabled="True" />
                                     <Button x:Name="PageMenuButton" Classes="icon" Click="OpenPageMenu" ToolTip.Tip="{l:Loc 'More'}" AutomationProperties.Name="{l:Loc 'More mod actions'}"><icons:MaterialIcon Kind="DotsVertical" Width="18" Height="18" /></Button>
                                 </WrapPanel>
@@ -193,28 +197,109 @@
                                     <icons:MaterialIcon Kind="AlertCircle" Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Warning}" />
                                     <TextBlock x:Name="PageIncompatibleText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource Shell.Warning}" />
                                 </StackPanel>
+                                <Border x:Name="PageCompatibilityBanner" CornerRadius="6" BorderThickness="1" Padding="10,8" Margin="0,8,0,8" IsVisible="False" Background="{DynamicResource Shell.Banner}">
+                                    <DockPanel>
+                                        <icons:MaterialIcon x:Name="PageCompatibilityIcon" DockPanel.Dock="Left" Width="16" Height="16" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                        <TextBlock x:Name="PageCompatibilityText" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Border>
                                 <ItemsControl x:Name="PageTags"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Border Classes="tag" Margin="0,0,6,0"><TextBlock Text="{Binding}" FontSize="11" /></Border></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
                             </StackPanel>
                         </DockPanel>
                     </Border>
                 <TabControl x:Name="PageTabs" SelectionChanged="PageTabChanged">
                     <TabItem x:Name="ModOverviewPage" Header="{l:Loc 'Overview'}"><DockPanel Margin="0,12,0,0">
-                        <StackPanel x:Name="OverviewPanel" />
+                        <StackPanel Spacing="12">
+                            <StackPanel x:Name="InlineCompatibilityPanel" IsVisible="False" />
+                            <StackPanel x:Name="OverviewPanel" />
+                        </StackPanel>
+                    </DockPanel></TabItem>
+                    <TabItem x:Name="ModCompatibilityPage" Header="{l:Loc 'Compatibility'}" IsVisible="False">
+                        <StackPanel x:Name="CompatibilityPanel" Margin="0,12,0,0" />
+                    </TabItem>
+                    <TabItem x:Name="ModCommandsPage" Header="{l:Loc 'Commands'}"><DockPanel Margin="0,12,0,0">
+                        <Border Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="9" Padding="16">
+                            <StackPanel>
+                                <DockPanel Margin="0,0,0,12">
+                                    <TextBox x:Name="CommandsSearch" DockPanel.Dock="Right" Width="220" VerticalAlignment="Center" Margin="12,0,0,0"
+                                             PlaceholderText="{l:Loc 'Filter commands…'}" AutomationProperties.Name="{l:Loc 'Filter commands…'}" TextChanged="CommandsSearchChanged" />
+                                    <StackPanel VerticalAlignment="Center">
+                                        <TextBlock Text="{l:Loc 'Commands'}" FontSize="18" FontWeight="SemiBold" />
+                                        <TextBlock Text="{l:Loc 'Chat commands provided by this mod.'}" Classes="note" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </DockPanel>
+                                <ItemsControl x:Name="CommandList">
+                                    <ItemsControl.ItemTemplate><DataTemplate>
+                                        <Border Background="{DynamicResource Shell.Background}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions><ColumnDefinition Width="220" /><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Command}" FontFamily="Cascadia Mono, DejaVu Sans Mono, Liberation Mono, monospace" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Shell.Text}" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,12,0" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Description}" Classes="note" FontSize="12" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                                <Button Grid.Column="2" Content="{l:Loc 'Copy'}" Click="CopyCommand" VerticalAlignment="Center" Margin="0"
+                                                        AutomationProperties.Name="{l:Loc 'Copy command'}" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate></ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock x:Name="CommandsEmpty" Classes="note" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="False" />
+                            </StackPanel>
+                        </Border>
                     </DockPanel></TabItem>
                     <TabItem x:Name="ModSettingsPage" Header="{l:Loc 'Settings'}"><DockPanel Margin="0,12,0,0">
                         <Border Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="9" Padding="16"><StackPanel>
                             <TextBlock Text="{l:Loc 'Mod settings'}" FontSize="18" FontWeight="SemiBold" /><TextBlock Text="{l:Loc 'Shared by every league where this mod runs.'}" Classes="note" FontSize="12" Margin="0,6,0,16" TextWrapping="Wrap" /><StackPanel x:Name="SettingsPanel" />
                         </StackPanel></Border>
                     </DockPanel></TabItem>
-                    <TabItem x:Name="ModVersionsPage" Header="{l:Loc 'Versions'}"><ListBox x:Name="VersionList" Classes="mods" ScrollViewer.VerticalScrollBarVisibility="Disabled" Margin="0,12,0,0"><ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel><ListBox.ItemTemplate><DataTemplate>
-                        <Grid Background="Transparent" Tapped="RowTapped" ContextRequested="RowContextRequested"><Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
-                            <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
-                                <TextBlock Text="{Binding Version}" Classes="cell" FontWeight="SemiBold" />
-                                <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />
-                            </StackPanel>
-                            <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="cell" /><TextBlock Grid.Column="2" Text="{Binding Size}" Classes="cell" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Classes="cell" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip.Tip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Classes="rowButton" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
-                        </Grid>
-                    </DataTemplate></ListBox.ItemTemplate></ListBox></TabItem>
+                    <TabItem x:Name="ModVersionsPage" Header="{l:Loc 'Versions'}"><StackPanel Margin="0,12,0,0">
+                        <Border x:Name="VersionsUpdateBanner" Background="{DynamicResource Shell.Banner}" BorderBrush="{DynamicResource Shell.Border}" BorderThickness="1" CornerRadius="9" Padding="12,10" Margin="0,0,0,10" IsVisible="False">
+                            <DockPanel LastChildFill="True">
+                                <Button x:Name="VersionsUpdateButton" DockPanel.Dock="Right" Classes="update" Content="{l:Loc 'Update'}" Click="PageActionClicked" Margin="12,0,0,0" VerticalAlignment="Center" ToolTip.ShowOnDisabled="True" />
+                                <TextBlock x:Name="VersionsUpdateText" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Shell.Text}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <ListBox x:Name="VersionList" Classes="mods" ScrollViewer.VerticalScrollBarVisibility="Disabled">
+                            <ListBox.ItemsPanel><ItemsPanelTemplate><StackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+                            <ListBox.ItemTemplate><DataTemplate>
+                                <Grid>
+                                    <Grid Background="Transparent" Tapped="RowTapped" ContextRequested="RowContextRequested" IsVisible="{Binding ShowCompactRow}"><Grid.ColumnDefinitions><ColumnDefinition Width="100" /><ColumnDefinition Width="100" /><ColumnDefinition Width="80" /><ColumnDefinition Width="*" /><ColumnDefinition Width="110" /></Grid.ColumnDefinitions>
+                                        <StackPanel VerticalAlignment="Center" Margin="0,0,8,0">
+                                            <TextBlock Text="{Binding Version}" Classes="cell" FontWeight="SemiBold" />
+                                            <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="11" Margin="0,3,0,0" IsVisible="{Binding HasDownloadCount}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="1" Text="{Binding Date}" Classes="cell" /><TextBlock Grid.Column="2" Text="{Binding Size}" Classes="cell" /><TextBlock Grid.Column="3" Text="{Binding Notes}" Classes="cell" Foreground="{DynamicResource Shell.TextSecondary}" ToolTip.Tip="{Binding Notes}" Margin="0,0,12,0" /><Button Grid.Column="4" Classes="rowButton" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding ShowAdvancedRow}">
+                                        <DockPanel LastChildFill="True">
+                                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                                <Button Content="{Binding ToggleText}" Click="ToggleVersionChangelog" IsVisible="{Binding HasChangelog}" Margin="0,0,8,0" />
+                                                <Button Classes="rowButton" Content="{Binding ActionText}" IsEnabled="{Binding CanAct}" Click="InstallVersion" />
+                                            </StackPanel>
+                                            <StackPanel VerticalAlignment="Center">
+                                                <WrapPanel VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Version}" Classes="cell" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <Border Classes="tag" Padding="7,2" Margin="8,0,0,0" IsVisible="{Binding IsLatest}">
+                                                        <TextBlock Text="{l:Loc 'Latest'}" FontSize="11" Foreground="{DynamicResource Shell.Text}" />
+                                                    </Border>
+                                                    <Border Classes="tag" Padding="7,2" Margin="6,0,0,0" IsVisible="{Binding IsInstalled}">
+                                                        <TextBlock Text="{l:Loc 'Installed'}" FontSize="11" Foreground="{DynamicResource Shell.Text}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Date}" Classes="note" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding Size}" Classes="note" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                                    <TextBlock Text="{Binding DownloadText}" Classes="note" FontSize="12" Margin="10,0,0,0" VerticalAlignment="Center" IsVisible="{Binding HasDownloadCount}" />
+                                                </WrapPanel>
+                                                <TextBlock Text="{Binding Summary}" Classes="note" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,4,0,0"
+                                                           ToolTip.Tip="{Binding Summary}" IsVisible="{Binding HasSummary}" />
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Border BorderBrush="{DynamicResource Shell.Border}" BorderThickness="0,1,0,0" Margin="0,10,0,0" Padding="0,8,0,0"
+                                                IsVisible="{Binding ShowChangelog}" PropertyChanged="VersionChangelogBorderPropertyChanged">
+                                            <StackPanel DataContextChanged="VersionChangelogDataContextChanged" />
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate></ListBox.ItemTemplate>
+                        </ListBox>
+                    </StackPanel></TabItem>
                 </TabControl>
                 </StackPanel></ScrollViewer>
             </DockPanel>

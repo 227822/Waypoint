@@ -17,13 +17,24 @@ namespace Waypoint;
 /// tables and links. Images show their alt text; HTML is left out. Colors follow the theme's brushes.</summary>
 static class MarkdownView
 {
-    public static FlowDocument Render(string markdown, string? baseUrl, Action<string> open, FontFamily font)
+    public static FlowDocument Render(string markdown, string? baseUrl, Action<string> open, FontFamily font, bool compact = false)
     {
-        var document = new FlowDocument { PagePadding = new Thickness(16, 12, 16, 16), FontFamily = font, FontSize = 13.5, TextAlignment = TextAlignment.Left };
+        var document = new FlowDocument
+        {
+            PagePadding = compact ? new Thickness(0, 2, 0, 2) : new Thickness(16, 12, 16, 16),
+            FontFamily = font,
+            FontSize = compact ? 13 : 13.5,
+            TextAlignment = TextAlignment.Left,
+        };
         document.SetResourceReference(TextElement.ForegroundProperty, "Shell.Text");
         var renderer = new Renderer(baseUrl, open);
         foreach (var block in ModsText.Readme(markdown)) renderer.Add(document.Blocks, block, tight: false);
         return document;
+    }
+
+    public static void SetMarkdown(System.Windows.Controls.FlowDocumentScrollViewer viewer, string markdown, string? baseUrl, Action<string> open, FontFamily font, bool compact = true)
+    {
+        viewer.Document = string.IsNullOrWhiteSpace(markdown) ? null : Render(markdown, baseUrl, open, font, compact);
     }
 
     sealed class Renderer(string? baseUrl, Action<string> open)

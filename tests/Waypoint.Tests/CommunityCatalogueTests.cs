@@ -9,6 +9,43 @@ public class CommunityCatalogueTests
     static string Fixture(string name) => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Catalogue", name + ".json"));
 
     [Fact]
+    public void Lece_rows_share_identity_guards_and_bind_the_offer_to_client_metadata()
+    {
+        var snapshot = CommunityCatalogue.Parse(Fixture("lece"));
+        Assert.Equal(3, snapshot.Mods.Count);
+        var mod = Assert.Single(snapshot.Mods, m => m.Listing.HasNativeClient);
+        var row = ModBrowser.ResolveCommunity(mod, null);
+        Assert.True(row.RequiresNativeMods);
+        Assert.Equal("orchard.Client.dll", row.NativeClient!.ClientAssembly);
+        Assert.Contains("LECE", row.SearchText);
+        Assert.Equal(L.Text("Community"), row.SourceBadge);
+        ModBrowser.CheckOffer(ModBrowser.CommunityViewFor(mod, DateTimeOffset.Now), row, false, true);
+        var changed = mod with { Listing = mod.Listing with { NativeClient = row.NativeClient with { Required = false } } };
+        Assert.Throws<InvalidDataException>(() =>
+            ModBrowser.CheckOffer(ModBrowser.CommunityViewFor(changed, DateTimeOffset.Now), row, false, true));
+
+        var json = JsonNode.Parse(Fixture("lece"))!;
+        json["leceV1"]![0]!["assetId"] = json["mods"]![0]!["assetId"]!.DeepClone();
+        Assert.Throws<JsonException>(() => CommunityCatalogue.Parse(json.ToJsonString()));
+        json["leceV1"] = json["mods"]!.DeepClone();
+        Assert.Throws<JsonException>(() => CommunityCatalogue.Parse(json.ToJsonString()));
+    }
+
+    [Theory]
+    [InlineData("rawAccess", "true")]
+    [InlineData("assembly", "\"../foo.Client.dll\"")]
+    [InlineData("required", "null")]
+    [InlineData("supportedBuilds", "[]")]
+    [InlineData("datPatchesCount", "1.5")]
+    [InlineData("sdkVersionRange", "\"\"")]
+    public void Rejects_invalid_lece_metadata(string key, string value)
+    {
+        var json = JsonNode.Parse(Fixture("lece"))!;
+        json["leceV1"]![0]!["nativeClient"]![key] = JsonNode.Parse(value);
+        Assert.Throws<JsonException>(() => CommunityCatalogue.Parse(json.ToJsonString()));
+    }
+
+    [Fact]
     public void Reads_root_and_collection_releases_without_merging_publishers()
     {
         var snapshot = CommunityCatalogue.Parse(Fixture("catalogue"));

@@ -177,6 +177,7 @@ public partial class MainWindow : Window
         ReleasesView.CheckRequested += () => _ = CheckForUpdates(manual: true);
         SettingsView.CheckUpdatesRequested += () => _ = CheckForUpdates(manual: true);
         SettingsView.DeveloperModeChanged += ShowMode;
+        SettingsView.AdvancedModdingUiChanged += Mods.RefreshAdvancedModdingUi;
         Control.InstallPlayRequested += () => { ShowSection(InstallView); _ = InstallView.PlayAsync(); };
         Control.InstallServersRequested += () => { ShowSection(InstallView); _ = InstallView.StartServersAsync(); };
         Versions.PlayRequested += () => { ShowSection(Control); _ = Control.PlayAsync(); };
