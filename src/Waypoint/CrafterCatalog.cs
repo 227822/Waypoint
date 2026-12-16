@@ -8,13 +8,18 @@ sealed record CraftStat(string Id, int Min, int Max);
 
 /// <param name="Generation">Mods.dat GenerationType: 1 prefix, 2 suffix, 3 implicit, 5 corruption, 28/29 Eldritch …</param>
 sealed record CraftMod(string Id, string Name, int Generation, int Domain, int Level, IReadOnlyList<int> Families,
-    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats)
+    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats, IReadOnlyList<string>? Sources = null, bool Legacy = false)
 {
     public bool Prefix => Generation == 1;
     public bool Suffix => Generation == 2;
+    /// <summary>The list a mod goes into when a source category does not force one.</summary>
+    public string DefaultSection => Generation is 1 or 2 ? "explicit" : Generation is 10 or 19 or 21 or 22 ? "enchant" : "implicit";
     /// <summary>Tiers of one modifier share it: the same kind, families and stats.</summary>
     public string Group => $"{Generation}/{string.Join(',', Families)}/{string.Join(',', Stats.Select(s => s.Id))}";
 }
+
+/// <summary>A crafting-source category from the Gateway's catalog (Beastcrafted, Essence, Veiled …).</summary>
+sealed record CraftSource(string Id, string Name);
 
 /// <summary>A mod a new item of a base has in its enchant list (the catalog's "enchants"): a value per stat, and the
 /// range the base gives each value. A cluster jewel's passives come from these.</summary>
@@ -57,6 +62,7 @@ sealed class CrafterCatalog
     public IReadOnlyDictionary<string, CraftMod> Mods { get; }
     public IReadOnlyDictionary<int, IReadOnlyList<CraftMod>> Pools { get; }
     public IReadOnlyList<RareWord> Words { get; }
+    public IReadOnlyList<CraftSource> Sources { get; }
     readonly Dictionary<string, StatDescription> _descriptions;
     readonly Dictionary<int, Dictionary<string, int>> _tiers = [];
 
@@ -64,7 +70,8 @@ sealed class CrafterCatalog
     public DateTime Built { get; private set; }
 
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
-        Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words)
+        Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
+        List<CraftSource>? sources = null)
     {
         Classes = classes;
         Bases = bases;
@@ -72,6 +79,7 @@ sealed class CrafterCatalog
         Pools = pools;
         _descriptions = descriptions;
         Words = words;
+        Sources = sources ?? [];
     }
 
     static CrafterCatalog? _loaded;
@@ -130,6 +138,7 @@ sealed class CrafterCatalog
         var poolIds = new Dictionary<int, List<string>>();
         var descriptions = new Dictionary<string, StatDescription>(StringComparer.Ordinal);
         var words = new List<RareWord>();
+        var sources = new List<CraftSource>();
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -147,8 +156,14 @@ sealed class CrafterCatalog
                     var mod = new CraftMod(Str(e, "id"), Str(e, "name"), Int(e, "generation"), Int(e, "domain"), Int(e, "level"),
                         [.. e.GetProperty("families").EnumerateArray().Select(f => f.GetInt32())],
                         [.. e.GetProperty("tags").EnumerateArray().Select(t => t.GetString()!)],
-                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max")))]);
+                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max")))],
+                        e.TryGetProperty("sources", out var sourceArray)
+                            ? [.. sourceArray.EnumerateArray().Select(s => s.GetString()!)] : null,
+                        e.TryGetProperty("legacy", out var legacy) && legacy.ValueKind == JsonValueKind.True);
                     mods[mod.Id] = mod;
+                    break;
+                case "source":
+                    sources.Add(new CraftSource(Str(e, "id"), Str(e, "name")));
                     break;
                 case "base":
                     var pools = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -172,7 +187,7 @@ sealed class CrafterCatalog
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words);
+        return new(classes, bases, mods, resolved, descriptions, words, sources);
     }
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
