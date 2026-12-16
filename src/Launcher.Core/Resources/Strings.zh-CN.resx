@@ -102,9 +102,6 @@
   <data name="Text_01c618fd5db4" xml:space="preserve">
     <value>所选模块缺失。</value>
   </data>
-  <data name="Text_01c89edb955c" xml:space="preserve">
-    <value>未找到用于构建 Client/Mods/.merged-cache/ 的原始 Client/Bundles2 或 Client/Data 数据表。</value>
-  </data>
   <data name="Text_01d0aece657c" xml:space="preserve">
     <value>已被移入虚空的角色。</value>
   </data>
@@ -1354,6 +1351,9 @@
   </data>
   <data name="Text_18fdd549b2ed" xml:space="preserve">
     <value>新建</value>
+  </data>
+  <data name="Text_18fe87b941b4" xml:space="preserve">
+    <value>LECE 找不到游戏原始文件。请检查 Client/Content.ggpk、Client/Bundles2/_.index.bin 或 Client/Data/*.datc64。</value>
   </data>
   <data name="Text_1900b478a586" xml:space="preserve">
     <value>采集</value>
@@ -4254,9 +4254,6 @@
   <data name="Text_4ec6dbda5bb3" xml:space="preserve">
     <value>LocalExile 已更新。</value>
   </data>
-  <data name="Text_4ed167c6db1b" xml:space="preserve">
-    <value>检测到独立版 Content.ggpk 客户端：自动重建 .merged-cache 需要 Steam 的 Bundles2/ 或已解包的 Client/Data/*.datc64 数据表。</value>
-  </data>
   <data name="Text_4ed2e771f1b1" xml:space="preserve">
     <value>正在启动区域采集</value>
   </data>
@@ -6094,9 +6091,6 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_736ecab62973" xml:space="preserve">
     <value>金钥匙</value>
   </data>
-  <data name="Text_737e5bdfa710" xml:space="preserve">
-    <value>已安装的模组包含 datPatches，但自动构建 .merged-cache 需要 Steam 的 Bundles2/ 或已解包的 Client/Data/*.datc64 数据表。</value>
-  </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>只要有 LocalExile 登录、Gateway 或账号服务进程在运行，账号就只能查看、不能更改。请停止这些服务并关闭游戏，然后刷新。未做任何更改。</value>
   </data>
@@ -6279,6 +6273,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7743ce348d92" xml:space="preserve">
     <value>草稿</value>
+  </data>
+  <data name="Text_774faa5436a0" xml:space="preserve">
+    <value>LECE 无法构建已启用模组的游戏数据。</value>
   </data>
   <data name="Text_7751955d5420" xml:space="preserve">
     <value>可掉落禁忌虹吸石的怪物稀有度</value>
@@ -6814,6 +6811,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8280fb0ff956" xml:space="preserve">
     <value>安装 / 更新</value>
   </data>
+  <data name="Text_8282133b4614" xml:space="preserve">
+    <value>此模组与另一个已安装的模组冲突。</value>
+  </data>
   <data name="Text_82855c11ae69" xml:space="preserve">
     <value>沙色</value>
   </data>
@@ -6924,6 +6924,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8451b0247817" xml:space="preserve">
     <value>你需要一个 LocalExile 支持的流放之路客户端：你自己的独立安装或 Steam 安装，或者在本向导之后从 Steam 下载的客户端。</value>
+  </data>
+  <data name="Text_846296ea44a1" xml:space="preserve">
+    <value>请在设置中安装 LECE，以验证客户端模组并构建其游戏数据。</value>
   </data>
   <data name="Text_84652e44df2e" xml:space="preserve">
     <value>掉落预览</value>
@@ -11723,6 +11726,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e020e3c67bd0" xml:space="preserve">
     <value>发布版</value>
   </data>
+  <data name="Text_e021c1d1d429" xml:space="preserve">
+    <value>LECE 无法处理客户端模组。{0}</value>
+  </data>
   <data name="Text_e0235d76ddbf" xml:space="preserve">
     <value>代理（version.dll）</value>
   </data>
@@ -11981,6 +11987,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e48be159b57c" xml:space="preserve">
     <value>物品数量</value>
+  </data>
+  <data name="Text_e49c4c20e0ff" xml:space="preserve">
+    <value>请在设置中更新 LECE，以验证客户端模组并构建其游戏数据。</value>
   </data>
   <data name="Text_e4a1e89ee1db" xml:space="preserve">
     <value>前一天</value>

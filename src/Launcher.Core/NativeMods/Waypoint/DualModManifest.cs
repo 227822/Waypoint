@@ -97,10 +97,17 @@ public sealed record NativeClientManifest
 
     /// <summary>
     /// Relative paths under <see cref="PayloadDir"/> to declarative <c>.datpatch.json</c> files
-    /// merged conflict-free into <c>Client/Mods/.merged-cache/</c> by <c>DatPatchMerger</c>.
+    /// merged conflict-free into <c>Client/Mods/.merged-cache/</c> by LECE.
     /// </summary>
     [JsonPropertyName("datPatches")]
     public IReadOnlyList<string> DatPatches { get; init; } = [];
+
+    /// <summary>
+    /// Native action aliases registered by the client host and compiled into <c>ActionTypes.datc64</c>
+    /// in <c>Client/Mods/.merged-cache/</c> by LECE.
+    /// </summary>
+    [JsonPropertyName("actionAliases")]
+    public IReadOnlyList<JsonElement> ActionAliases { get; init; } = [];
 
     /// <summary>
     /// Declarative UI sprite sheet definitions merged into <c>Client/Mods/.merged-cache/art/uiimages1.txt</c>
@@ -111,10 +118,17 @@ public sealed record NativeClientManifest
 
     /// <summary>
     /// Relative paths under <see cref="PayloadDir"/> to structural anchor-based <c>.textpatch.json</c> files
-    /// merged into <c>Client/Mods/.merged-cache/</c> by <c>TextAssetPatcher</c> (for <c>.ui</c>, <c>.ot</c>, <c>.ao</c>).
+    /// merged into <c>Client/Mods/.merged-cache/</c> by LECE (for <c>.ui</c>, <c>.ot</c>, <c>.ao</c>).
     /// </summary>
     [JsonPropertyName("textPatches")]
     public IReadOnlyList<string> TextPatches { get; init; } = [];
+
+    /// <summary>
+    /// Relative paths under <see cref="PayloadDir"/> to declarative <c>.animpatch.json</c> files
+    /// merged into <c>Client/Mods/.merged-cache/</c> by LECE.
+    /// </summary>
+    [JsonPropertyName("animationPatches")]
+    public IReadOnlyList<string> AnimationPatches { get; init; } = [];
 
     [JsonPropertyName("rawAccess")]
     public bool RawAccess { get; init; }

@@ -153,10 +153,7 @@ public static class NativeModsExtender
         string mergedCacheDir = WaypointModInstaller.GetMergedCacheDirectory(root);
         bool mergedCachePresent = File.Exists(Path.Combine(mergedCacheDir, "content-row-map.json"))
             || File.Exists(Path.Combine(mergedCacheDir, "art", "uiimages1.txt"));
-        bool hasEnabledDatPatches = HasEnabledDatPatchMods(root, modFolder);
         bool mergedCacheStale = !NativeModsClientStore.IsMergedCacheCurrent(root, modFolder);
-        if (hasEnabledDatPatches && !mergedCachePresent && stockKind == "StandaloneGgpk")
-            diagnostics.Add(L.Text("Installed mods declare datPatches, but automatic .merged-cache building requires Steam Bundles2/ or extracted Client/Data/*.datc64 tables."));
 
         bool healthy = status.IsInstalled
             && !isLink
@@ -439,7 +436,11 @@ public static class NativeModsExtender
         IPePatcherBridge? patcher = null,
         CancellationToken stop = default)
     {
-        if (ClientVersions.Layout(root) == ClientLayout.Link)
+        bool linked = ClientVersions.Layout(root) == ClientLayout.Link
+            || !DualModPackageValidator.IsPhysicalPath(WaypointExtenderManager.GetClientDir(root))
+            || !DualModPackageValidator.IsPhysicalPath(WaypointExtenderManager.GetManagedHostDir(root))
+            || (removeClientMods && LeceBridgeInvoker.IsLinkedClient(root));
+        if (linked)
         {
             var health = await GetHealthAsync(root, optedIn: false, isReleaseInstall, null, patcher, stop);
             return new(false, L.Text("Cannot modify LECE in a linked Client folder."), health);
@@ -464,8 +465,7 @@ public static class NativeModsExtender
                     Directory.Move(dir, aside);
                 }
 
-                string mergedCache = WaypointModInstaller.GetMergedCacheDirectory(root);
-                if (Directory.Exists(mergedCache)) Directory.Delete(mergedCache, recursive: true);
+                NativeModsClientStore.CleanMergedCache(root, new LeceBridgeInvoker(root, []));
                 string ledger = WaypointModInstaller.GetLedgerPath(root);
                 if (File.Exists(ledger)) File.Delete(ledger);
                 string clientState = NativeModsClientStore.GetClientModStatePath(root);
@@ -601,21 +601,11 @@ public static class NativeModsExtender
 
     internal static string DetectStockDatSourceKind(string clientDir)
     {
-        if (!Directory.Exists(clientDir)) return "None";
-        if (File.Exists(Path.Combine(clientDir, "Bundles2", "_.index.bin"))) return "Bundles2";
-        if (Directory.Exists(Path.Combine(clientDir, "Data"))) return "Data";
+        string data = Path.Combine(clientDir, "Data");
+        if (Directory.Exists(data) && Directory.EnumerateFiles(data, "*.datc64").Any()) return "Data";
         if (File.Exists(Path.Combine(clientDir, "Content.ggpk"))) return "StandaloneGgpk";
+        if (File.Exists(Path.Combine(clientDir, "Bundles2", "_.index.bin"))) return "Bundles2";
         return "None";
-    }
-
-    private static bool HasEnabledDatPatchMods(string root, string? modFolder = null)
-    {
-        var ledger = WaypointModInstaller.ReadLedger(root);
-        if (ledger.Mods.Count == 0) return false;
-        var choices = NativeModsClientStore.ActiveChoices(modFolder ?? Path.Combine(root, "Mods", "Binaries"), ledger);
-        return ledger.Mods.Any(m =>
-            choices.GetValueOrDefault(m.Id, m.Manifest.Enabled) &&
-            NativeModsClientStore.HasMergedCacheContent(m));
     }
 
     private static void UpdateStateRecord(string root, ExtenderStateRecord state)

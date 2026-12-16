@@ -1,6 +1,5 @@
 using System.Net.Http;
 using System.Text.Json;
-using LocalExile.Client.AssetPipeline.Dat64;
 using LocalExile.Client.Waypoint;
 
 namespace Launcher.Core.NativeMods;
@@ -202,7 +201,6 @@ public static class NativeModsSdkCompatibility
         IPePatcherBridge? patcher = null,
         Func<CancellationToken, Task<IReadOnlyList<NativeModsReleaseInfo>>>? listReleases = null,
         Func<NativeModsReleaseInfo, Action<long, long>?, CancellationToken, Task<StagedExtenderBundle>>? downloadAndStage = null,
-        IDat64Source? dat64Source = null,
         CancellationToken stop = default,
         string? modFolder = null)
     {
@@ -365,7 +363,7 @@ public static class NativeModsSdkCompatibility
             {
                 if (!NativeModsClientStore.IsMergedCacheCurrent(root, modFolder))
                 {
-                    var cache = NativeModsClientStore.RebuildMergedCacheForEnabledMods(root, dat64Source, modFolder);
+                    var cache = NativeModsClientStore.RebuildMergedCacheForEnabledMods(root, modFolder);
                     cacheRebuilt = cache.Rebuilt;
                     if (cache.Rebuilt)
                         log?.Invoke($"[nativemods] rebuilt Client/Mods/.merged-cache ({cache.MergedTables.Count} tables, digest {cache.Digest}).");

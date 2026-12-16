@@ -458,12 +458,15 @@ public static class ClientLocator
     {
         foreach (var entry in new DirectoryInfo(folder).EnumerateFileSystemInfos())
         {
-            if (entry.Attributes.HasFlag(FileAttributes.ReadOnly)) entry.Attributes &= ~FileAttributes.ReadOnly;
-            if (entry is DirectoryInfo directory)
+            if (entry.LinkTarget is not null
+                || (entry.Attributes != (FileAttributes)(-1) && entry.Attributes.HasFlag(FileAttributes.ReparsePoint)))
             {
-                if (directory.Attributes.HasFlag(FileAttributes.ReparsePoint)) directory.Delete();
-                else DeleteTree(directory.FullName);
+                entry.Delete();
+                continue;
             }
+            if (entry.Attributes != (FileAttributes)(-1) && entry.Attributes.HasFlag(FileAttributes.ReadOnly))
+                entry.Attributes &= ~FileAttributes.ReadOnly;
+            if (entry is DirectoryInfo directory) DeleteTree(directory.FullName);
             else entry.Delete();
         }
         Directory.Delete(folder);

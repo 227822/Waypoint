@@ -444,15 +444,22 @@ the game client is running, and refuse linked `Client` folders.
   persists `.extender-state.json`, and rebuilds `.merged-cache/` when stale. Automatic downgrades are never performed; offline
   failures, missing releases, or conflicting multi-mod ranges surface clear diagnostics (blocking required-mod install/enable
   and warning at launch preflight).
-- Dual-side mods declaring `nativeClient` in `mod.json` are validated before install (LECE 1.7.1 `.ui` linter, closed `Stats`/`ItemClasses`
-  rejection, `spritePatches`/`textPatches`/VFX checks, SHA-256 verification, cross-mod conflict check, explicit `rawAccess` opt-in confirmation). Server files install
-  through `ModBridge.ps1 InstallMod` into `Mods/Binaries/<id>/`; client payloads deploy atomically into `Client/Mods/<id>/`
-  (keeping `Client/` self-contained and refusing linked `Client` folders) with `.nativemods-ledger.json` and
-  `.client-mod-state.json`; `Client/Mods/.merged-cache/` (`content-row-map.json`, merged `.datc64` tables, `art/uiimages1.txt`,
-  and text patches) rebuilds atomically from enabled `datPatches`, `spritePatches`, and `textPatches` mods on install,
-  enable/disable and uninstall (requiring Steam `Bundles2/` or extracted client files). `Client/Mods/.merged-cache.inputs` records what the cache was built from (the enabled patches, the
-  client build, the merger); a cache that does not match is stale and a failed rebuild removes it. An opted-in launch whose
-  enabled `datPatches` mods cannot be built (for example on a standalone `Content.ggpk`) still starts, with a warning. `ModBridge.ps1 UninstallMod` moves any
+- Waypoint checks manifest fields, paths, size limits, SHA-256 hashes, `.ui` layouts and declared resource conflicts.
+  It asks for explicit `rawAccess` approval. For mods declaring `nativeClient`, it also calls `LeceCacheBridge.InvokeJson`
+  in the installed `Client/nativemods-host/LocalExile.Client.Waypoint.dll` to validate client data, including DAT,
+  skill, sprite, text and VFX content. The staged install repeats this check against the live checkout.
+  `ModBridge.ps1 InstallMod` deploys server files into `Mods/Binaries/<id>/` and client files into `Client/Mods/<id>/`
+  with `.nativemods-ledger.json` and `.client-mod-state.json`. Waypoint refuses linked `Client` folders.
+- LECE checks, builds and cleans `Client/Mods/.merged-cache/` using the active mod folder's enabled IDs and standalone
+  client mods enabled by both their manifest and `.client-mod-state.json` (when present), including mods declaring
+  `datPatches`, `actionAliases`, `spritePatches`, `textPatches` or `animationPatches`.
+  Waypoint excludes payloads parked in `files.off/` without `files/`. LECE fingerprints mod content and reads loose
+  `Data/*.datc64` (or root `*.datc64`) files, standalone `Content.ggpk` or Steam `Bundles2/_.index.bin`. Waypoint also checks
+  `Client/Mods/.merged-cache.env`, a hash of the client build, active merged mod IDs and file metadata for those
+  stock sources (plus loose `Art/UIImages1.txt` and declared `textPatches` targets) and the Waypoint, AssetPipeline and Sdk DLLs. Cleaning removes this stamp and the legacy `.merged-cache.inputs`.
+  On a missing or outdated bridge or failed rebuild, Waypoint removes stale output, clears the ledger
+  digest and warns at launch. Server-only mods work without LECE.
+- `ModBridge.ps1 UninstallMod` moves any
   `Client/Mods/<id>/` directory into `Mods/.replaced/<stamp>/Client/<id>` (while custom-folder server files move to `.replaced/<stamp>/` inside the custom folder, and linked `Client` folders are skipped); Waypoint does the same
   after an update whose `mod.json` no longer declares `nativeClient`, and drops that mod's ledger record and cache rows.
 - Dual-side mods installed from source (`Mods/Source/<id>/`) compile and deploy their client half after `BuildMod` and

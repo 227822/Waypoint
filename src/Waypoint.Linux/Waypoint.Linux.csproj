@@ -19,6 +19,7 @@
     <EmbeddedResource Include="../Waypoint/Resources/crafter.*.jsonl" LogicalName="Localization/%(Filename)%(Extension)" WithCulture="false" />
     <Using Include="System.IO" />
     <Using Include="Launcher.Core" />
+    <InternalsVisibleTo Include="Waypoint.Tests" />
     <Using Include="Avalonia.Controls.Window" Alias="Window" />
     <AvaloniaResource Include="..\..\branding\waypoint-192.png" Link="waypoint-192.png" />
     <!-- The bundled reading font and its licence, which travels with it (as in Waypoint.exe). -->

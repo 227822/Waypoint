@@ -70,6 +70,8 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Build
         run: dotnet build Waypoint.Linux.slnx -c Release
+      - name: Linux native mod tests
+        run: dotnet test Waypoint.Linux.slnx -c Release --no-build
       - name: AppImage
         run: tools/build-appimage.sh 0.0.0-dev out/linux
       - name: It starts

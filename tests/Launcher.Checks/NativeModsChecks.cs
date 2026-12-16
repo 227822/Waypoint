@@ -4,8 +4,6 @@ using System.Security.Cryptography;
 using System.Text;
 using Launcher.Core;
 using Launcher.Core.NativeMods;
-using LocalExile.Client.AssetPipeline.Dat64;
-using LocalExile.Client.AssetPipeline.Text;
 using LocalExile.Client.Patcher;
 using LocalExile.Client.Waypoint;
 
@@ -178,7 +176,7 @@ static class NativeModsChecks
             ClientLocator.BuildOverride = prevOverride;
         }
 
-        // 5. Dual-side mod catalog, mods.json index, validation (.ui / closed table / RawAccess), split deploy & .merged-cache
+        // 5. Dual-side mod catalog, launcher validation, split deploy and runtime delegation
         var catalogListings = ModRepository.ParseIndex("""
         {
           "version": 1,
@@ -246,36 +244,18 @@ static class NativeModsChecks
         }
         """);
 
-        // Prepare minimal stock Client/Data/ClientStrings.datc64 fixture for .merged-cache rebuild
-        string stockDataDir = Path.Combine(clientDir, "Data");
-        Directory.CreateDirectory(stockDataDir);
-        Dat64SchemaRegistry schemaReg = Dat64SchemaRegistry.LoadDefault329();
-        check(Dat64SchemaRegistry.AppendableRegistryTables.Count == 37
-            && DualModPackageValidator.AppendableRegistryTables.Count == 37
-            && Dat64SchemaRegistry.AppendableRegistryTables.Contains("ItemisedVisualEffect")
-            && Dat64SchemaRegistry.AppendableRegistryTables.SetEquals(DualModPackageValidator.AppendableRegistryTables)
-            && Dat64SchemaRegistry.AppendableRegistryTables.All(t => schemaReg.TryGetTable(t, out _))
-            && schemaReg.Tables["ItemisedVisualEffect"].RowStride == 281,
-            "All 37 appendable LECE 1.7.1 tables (incl. 281B ItemisedVisualEffect) match across validator and embedded Dat64SchemaRegistry");
-        Dat64TableSchema csSchema = schemaReg.Tables["ClientStrings"];
-        File.WriteAllBytes(Path.Combine(stockDataDir, "ClientStrings.datc64"), BuildSingleRowDatc64(csSchema));
-
+        LeceCacheBridge.Install(checkout);
         var audit = NativeModsClientStore.AuditPackage(pkgDir, checkout);
         check(NativeModsClientStore.RequiresNativeClient(pkgDir)
             && audit.Succeeded && audit.HasNativeClient && audit.DatPatches is { Count: 1 },
-            "Valid dual-side mod passes .ui linting, namespace, required check, and .datpatch.json validation"
+            "Valid dual-side mod passes .ui linting, namespace and required checks and LECE validation"
             + (audit.Succeeded ? "" : $" ({audit.FailureReason}; {string.Join("; ", audit.Validation.Errors.Select(e => $"{e.Code}:{e.Message}"))})"));
 
-        // Closed Stats table must be rejected (DAT004)
-        var closedReport = DualModPackageValidator.ValidateDatPatchJson("""
-        {
-          "schemaVersion": 1,
-          "modId": "bad",
-          "tables": { "Stats": { "append": [{ "key": "BadStat", "fields": { "Id": "bad" } }] } }
-        }
-        """, "bad");
-        check(!closedReport.IsValid && closedReport.Errors.Any(e => e.Code == "DAT004"),
-            "Closed 3.29 Stats table append is rejected with DAT004");
+        string patch = Path.Combine(pkgDir, "client", "garden.datpatch.json");
+        File.Move(patch, patch + ".bak");
+        check(NativeModsClientStore.AuditPackage(pkgDir, checkout).Validation.Errors.Any(e => e.Code == "PAY007"),
+            "The launcher rejects a missing declared patch before calling LECE");
+        File.Move(patch + ".bak", patch);
 
         // Split staging excludes client payload from server directory
         string serverOnly = NativeModsClientStore.PrepareServerStaging(pkgDir, "garden");
@@ -310,8 +290,10 @@ static class NativeModsChecks
             && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden",
             "Preparing a dual-side transaction stages the client, ledger and choices without touching the active install");
 
-        // Update All can audit both downloads before either client change is committed. Use the first
-        // staged checkout as the installed state seen by the second, with only the append key in common.
+        // Simulate a conflict introduced between preflight and staging in the active checkout.
+        LeceCacheBridge.Install(shadow);
+        string installed = Directory.CreateDirectory(Path.Combine(WaypointModInstaller.GetServerBinariesRoot(shadow), "garden")).FullName;
+        File.Copy(Path.Combine(serverTarget, "mod.json"), Path.Combine(installed, "mod.json"));
         string grove = Path.Combine(nmRoot, "pkg-grove");
         Directory.CreateDirectory(Path.Combine(grove, "client"));
         File.WriteAllText(Path.Combine(grove, "mod.json"), """
@@ -323,15 +305,21 @@ static class NativeModsChecks
             """);
         File.WriteAllText(Path.Combine(grove, "client", "grove.datpatch.json"),
             File.ReadAllText(Path.Combine(pkgDir, "client", "garden.datpatch.json"))
-                .Replace("garden", "grove", StringComparison.Ordinal)
-                .Replace("Mods/Garden/", "Mods/Grove/", StringComparison.Ordinal));
+                .Replace("garden", "grove", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(shadow, "validate-package.response"), """
+            {"ok":false,"conflicts":[{"code":"CNF007","kind":"DatPatchEntry","modA":"grove","modB":"garden","resource":"GardenTitle","message":"Duplicate key"}]}
+            """);
         check(NativeModsClientStore.AuditPackage(grove, checkout).Succeeded
             && NativeModsClientStore.AuditPackage(grove, shadow).Conflicts.Single().Code == "CNF007",
             "An earlier client install introduces a duplicate ClientStrings key after preflight");
+        string requests = Path.Combine(shadow, "requests.jsonl");
+        File.Delete(requests);
         bool blocked = false;
         try { NativeModsClientStore.PrepareClientChanges(shadow, Path.Combine(nmRoot, "second"), "grove", grove, false); }
-        catch (InvalidDataException) { blocked = true; }
-        check(blocked && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden"
+        catch (InvalidDataException e) { blocked = e.Message == L.Text("This mod conflicts with another installed mod."); }
+        using var validationRequest = System.Text.Json.JsonDocument.Parse(File.ReadLines(requests).Single());
+        check(blocked && validationRequest.RootElement.GetProperty("enabledModIds").EnumerateArray().Single().GetString() == "garden"
+            && WaypointModInstaller.ReadLedger(shadow).Mods.Single().Id == "garden"
             && !Directory.Exists(Path.Combine(WaypointModInstaller.GetClientModsRoot(shadow), "grove")),
             "A queued update rechecks installed patch files before staging a conflicting client half");
 
@@ -408,9 +396,11 @@ static class NativeModsChecks
 
         // The server writes the same choice (/mod_disable), without Waypoint: the next launch follows it.
         ModCatalog.WriteChoice(Path.Combine(checkout, "Mods", "Binaries"), "garden", enabled: false);
-        check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && !ClientHalfOn(), "A launch turns off the client half of a mod the server turned off");
+        check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && !ClientHalfOn()
+            && !NativeModsClientStore.ReadClientModStates(checkout)["garden"], "A launch turns off the client half of a mod the server turned off");
         ModCatalog.WriteChoice(Path.Combine(checkout, "Mods", "Binaries"), "garden", enabled: true);
-        check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && ClientHalfOn(), "A launch turns it on again with the mod");
+        check(NativeModsClientStore.SyncClientHalves(checkout).Count == 0 && ClientHalfOn()
+            && NativeModsClientStore.ReadClientModStates(checkout)["garden"], "A launch turns it on again with the mod");
 
         // Launch rebuilds only a stale cache, so a cache that no longer matches the enabled mods must read as stale.
         check(NativeModsClientStore.IsMergedCacheCurrent(checkout), "A cache just built for the enabled mods is current");
@@ -418,18 +408,14 @@ static class NativeModsChecks
         check(!NativeModsClientStore.IsMergedCacheCurrent(checkout),
             "Turning a datPatches mod off without a rebuild leaves the cache stale, so the next launch rebuilds it");
         ModCatalog.WriteChoice(Path.Combine(checkout, "Mods", "Binaries"), "garden", enabled: true);
-        string stockTable = Path.Combine(stockDataDir, "ClientStrings.datc64");
-        File.SetLastWriteTimeUtc(stockTable, File.GetLastWriteTimeUtc(stockTable).AddMinutes(1));
-        check(!NativeModsClientStore.IsMergedCacheCurrent(checkout),
-            "Replacing the stock tables under the same client makes the cache stale");
-        bool rebuildThrew = false;
-        try { NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout, new InMemoryDat64Source(new Dictionary<string, byte[]>())); }
-        catch (Exception) { rebuildThrew = true; }
-        check(rebuildThrew && !File.Exists(rowMapPath) && !NativeModsClientStore.IsMergedCacheCurrent(checkout),
-            "A failed rebuild removes the old cache instead of leaving it for the client to load");
-        check(NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: true } && NativeModsClientStore.IsMergedCacheCurrent(checkout)
-            && NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: false, Diagnostic: null },
-            "The cache rebuilds after the failure, and an unchanged cache is not rebuilt again");
+        File.WriteAllText(Path.Combine(checkout, "rebuild-cache.response"), "throw");
+        var failed = NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout);
+        check(failed is { Rebuilt: false, Removed: true, Diagnostic.Length: > 0 } && !File.Exists(rowMapPath)
+            && !NativeModsClientStore.IsMergedCacheCurrent(checkout),
+            "A failed LECE rebuild removes the old cache instead of leaving it for the client to load");
+        File.Delete(Path.Combine(checkout, "rebuild-cache.response"));
+        check(NativeModsClientStore.RebuildMergedCacheForEnabledMods(checkout) is { Rebuilt: true }
+            && NativeModsClientStore.IsMergedCacheCurrent(checkout), "The runtime can rebuild after a failure");
 
         string emptyMods = Directory.CreateDirectory(Path.Combine(nmRoot, "empty-mods")).FullName;
         check(NativeModsClientStore.SyncClientHalves(checkout, emptyMods).Count == 0 && !ClientHalfOn()
@@ -456,17 +442,16 @@ static class NativeModsChecks
         check(binEntry.HasNativeClient && binEntry.NativeClient!.Required && binEntry.ClientPayloadInstalled && binEntry.RestartToApply,
             "ModCatalog surfaces nativeClient metadata, ClientPayloadInstalled, and RestartToApply");
 
-        // Uninstall updates ledger and removes .merged-cache
+        // UninstallMod archives the payload before Waypoint updates the ledger and cache.
+        Directory.Move(clientHalf, Path.Combine(nmRoot, "archived-garden"));
         var uninstalledCache = NativeModsClientStore.OnModUninstalled(checkout, "garden");
         check(uninstalledCache is { Removed: true } && !File.Exists(rowMapPath) && WaypointModInstaller.ReadLedger(checkout).Mods.Count == 0,
             "Uninstalling dual-side mod clears ledger entry and removes .merged-cache");
 
-        // Standalone Content.ggpk client produces clean diagnostic instead of throwing
-        Directory.Delete(stockDataDir, recursive: true);
         File.WriteAllText(Path.Combine(clientDir, "Content.ggpk"), "ggpk-fixture");
         var ggpkDeploy = NativeModsClientStore.DeployClientHalf(pkgDir, checkout, enableOverride: true);
-        check(ggpkDeploy.Succeeded && ggpkDeploy.MergedCache is { Rebuilt: false } && ggpkDeploy.MergedCache.Diagnostic is { Length: > 0 },
-            "Standalone Content.ggpk client reports an actionable diagnostic for .merged-cache instead of crashing");
+        check(ggpkDeploy.Succeeded && ggpkDeploy.MergedCache is { Rebuilt: true, Diagnostic: null },
+            "A standalone Content.ggpk client is delegated to LECE without a Steam-only warning");
 
         // An update whose mod.json dropped nativeClient retires the earlier client half instead of leaving it to load.
         check(NativeModsClientStore.HasClientHalf(checkout, "garden") && !NativeModsClientStore.HasClientHalf(checkout, "..")
@@ -499,81 +484,6 @@ static class NativeModsChecks
             if (OperatingSystem.IsWindows()) Directory.Delete(linkedClient);
             else File.Delete(linkedClient);
         }
-
-        // A new MtxTypeGameSpecific row takes HASH32 from its MtxTypes row (true of every stock row in 3.29.3c and 3.29.3d),
-        // both for a row appended in the same patch and for a stock row of an untouched MtxTypes.
-        Dat64TableSchema mtxSchema = schemaReg.Tables["MtxTypes"], gsSchema = schemaReg.Tables["MtxTypeGameSpecific"];
-        byte[] stockMtx = BuildSingleRowDatc64(mtxSchema);
-        BinaryPrimitives.WriteUInt32LittleEndian(stockMtx.AsSpan(4 + mtxSchema.Hash32Column!.Offset), 0x1234ABCDu);
-        byte[] stockGs = BuildSingleRowDatc64(gsSchema);
-        stockGs.AsSpan(4, 16).Fill(0xFE); // stock row points at no MtxTypes row
-        var mtxSource = new InMemoryDat64Source(new Dictionary<string, byte[]> { ["MtxTypes"] = stockMtx, ["MtxTypeGameSpecific"] = stockGs });
-        uint AppendedGsHash(string json)
-        {
-            var merged = DatPatchMerger.Merge(mtxSource, [DatPatchDocument.Parse(json)], schemaReg);
-            var gs = Dat64Table.Parse(merged.MergedTables.Single(t => t.Key.Contains("MtxTypeGameSpecific", StringComparison.OrdinalIgnoreCase)).Value);
-            return gs.ReadUInt32(gs.RowCount - 1, gsSchema.Hash32Column!.Offset);
-        }
-        check(AppendedGsHash("""
-            { "modId": "fx", "tables": {
-              "MtxTypes": { "append": [{ "key": "fx", "fields": { "Id": "Metadata/Items/Test/Fx", "__col18": "TestFx" } }] },
-              "MtxTypeGameSpecific": { "append": [{ "key": "fxgs", "fields": { "Type": "$ref:MtxTypes:fx" } }] } } }
-            """) == PoeHashing.Hash32("Metadata/Items/Test/Fx"),
-            "An appended MtxTypeGameSpecific row gets the HASH32 of the MtxTypes row appended beside it");
-        check(AppendedGsHash("""
-            { "modId": "gs", "tables": { "MtxTypeGameSpecific": { "append": [{ "key": "gs", "fields": { "Type": 0 } }] } } }
-            """) == 0x1234ABCDu,
-            "An appended MtxTypeGameSpecific row gets the HASH32 of the stock MtxTypes row it points at");
-
-        // 5a. LECE 1.7.1 ItemisedVisualEffect: validator acceptance, 2-hop MtxTypes.Id lookup (cloneFromId + modify.id + $lookup), and unique Mtx enforcement
-        var iveVal = DualModPackageValidator.ValidateDatPatchJson("""
-            { "schemaVersion": 1, "modId": "ive", "tables": {
-              "ItemisedVisualEffect": { "append": [{ "key": "custom_ive", "cloneFromId": "Metadata/Items/Microtransactions/StockMtx", "fields": { "Mtx": 1 } }] } } }
-            """, "ive");
-        check(iveVal.IsValid, "LECE 1.7.1 validator accepts ItemisedVisualEffect append");
-        Dat64TableSchema iveSchema = schemaReg.Tables["ItemisedVisualEffect"];
-        var mtxPatcher = new Dat64TablePatcher(Dat64Table.Parse(BuildSingleRowDatc64(mtxSchema)));
-        Dat64ColumnSchema mtxIdCol = mtxSchema.PrimaryIdColumn!;
-        byte[] mtxRow0 = mtxPatcher.CloneRow(0);
-        Dat64TablePatcher.WriteUInt64(mtxRow0, mtxIdCol.Offset, mtxPatcher.AppendString("Metadata/Items/Microtransactions/StockMtx"));
-        mtxPatcher.UpdateRow(0, mtxRow0);
-        byte[] stockGsLinked = BuildSingleRowDatc64(gsSchema);
-        BinaryPrimitives.WriteUInt64LittleEndian(stockGsLinked.AsSpan(4, 8), 0UL);
-        byte[] stockIve = BuildSingleRowDatc64(iveSchema);
-        BinaryPrimitives.WriteUInt64LittleEndian(stockIve.AsSpan(4, 8), 0UL);
-        var iveSource = new InMemoryDat64Source(new Dictionary<string, byte[]>
-        {
-            ["MtxTypes"] = mtxPatcher.BuildAndVerify().Serialize(),
-            ["MtxTypeGameSpecific"] = stockGsLinked,
-            ["ItemisedVisualEffect"] = stockIve,
-        });
-        var iveMerged = DatPatchMerger.Merge(iveSource, [DatPatchDocument.Parse("""
-            { "modId": "ive", "tables": {
-              "MtxTypes": { "append": [{ "key": "custom_mtx", "fields": { "Id": "Metadata/Items/Microtransactions/CustomMtx", "__col18": "CustomMtx" } }] },
-              "MtxTypeGameSpecific": { "append": [{ "key": "custom_gs", "fields": { "Type": "$ref:MtxTypes:custom_mtx" } }] },
-              "ItemisedVisualEffect": {
-                "modify": [{ "id": "Metadata/Items/Microtransactions/StockMtx", "fields": { "VisualEffect": 7 } }],
-                "append": [{ "key": "custom_ive", "cloneFromId": "Metadata/Items/Microtransactions/StockMtx", "fields": { "Mtx": "$ref:MtxTypeGameSpecific:custom_gs", "__col16": "$lookup:ItemisedVisualEffect:Metadata/Items/Microtransactions/StockMtx" } }]
-              } } }
-            """)], schemaReg);
-        var mergedIve = Dat64Table.Parse(iveMerged.MergedTables.Single(t => t.Key.Contains("ItemisedVisualEffect", StringComparison.OrdinalIgnoreCase)).Value);
-        check(mergedIve.RowCount == 2
-            && mergedIve.ReadForeignRow(0, iveSchema.Columns[1].Offset) == 7UL
-            && mergedIve.ReadForeignRow(1, iveSchema.Columns[0].Offset) == 1UL
-            && mergedIve.ReadForeignRow(1, iveSchema.Columns[16].Offset) == 0UL,
-            "LECE 1.7.1 DatPatchMerger resolves ItemisedVisualEffect cloneFromId, modify.id, and $lookup via MtxTypes.Id");
-        bool dupMtxRejected = false;
-        try
-        {
-            DatPatchMerger.Merge(iveSource, [DatPatchDocument.Parse("""
-                { "modId": "dup", "tables": { "ItemisedVisualEffect": { "append": [{ "key": "dup_ive", "fields": { "Mtx": 0 } }] } } }
-                """)], schemaReg);
-        }
-        catch (InvalidOperationException ex) when (ex.Message.Contains("unique", StringComparison.OrdinalIgnoreCase))
-        {
-            dupMtxRejected = true;
-        }
-        check(dupMtxRejected, "LECE 1.7.1 DatPatchMerger rejects duplicate ItemisedVisualEffect.Mtx foreign keys");
 
         // 5b. LECE 1.7.0 UiLayoutLinter 3.29.3d scanner properties (draw_mode / normal_image) + spritePatches .merged-cache
         RunLece170UiAndSpriteChecks(nmRoot, check);
@@ -946,20 +856,6 @@ static class NativeModsChecks
         }
     }
 
-    private static byte[] BuildSingleRowDatc64(Dat64TableSchema schema)
-    {
-        // Minimal valid PoE .datc64: 1 row of schema.RowStride bytes + 8-byte 0xBB sentinel + 4-byte empty UTF-16LE string at offset 8.
-        byte[] fixedRows = new byte[schema.RowStride];
-        foreach (Dat64ColumnSchema col in schema.Columns)
-        {
-            if (col.Type == Dat64ColumnType.String && !col.IsArray)
-                BinaryPrimitives.WriteUInt64LittleEndian(fixedRows.AsSpan(col.Offset, 8), 8UL);
-        }
-        byte[] varSec = new byte[12];
-        for (int i = 0; i < 8; i++) varSec[i] = 0xBB;
-        return new Dat64Table(1, schema.RowStride, fixedRows, varSec).Serialize();
-    }
-
     private static byte[] BuildSyntheticPe32Plus()
     {
         // Minimal valid PE32+ executable with 1 section (.rdata) and 1 import descriptor (KERNEL32.dll)
@@ -1032,17 +928,9 @@ static class NativeModsChecks
         check(badDiags.Any(d => d.Severity == DiagnosticSeverity.Error && d.Code == "UI013"),
             "LECE 1.7.0 UiLayoutLinter still rejects unknown stock properties (border_colour) with UI013");
 
-        // spritePatches mod deploys and builds Client/Mods/.merged-cache/art/uiimages1.txt, toggles, and cleans up
+        // A sprite-only mod must also request a runtime rebuild.
         string spriteRoot = Path.Combine(nmRoot, "sprite-checkout");
-        string spriteClient = Path.Combine(spriteRoot, "Client");
-        string spriteArtDir = Path.Combine(spriteClient, "Art");
-        Directory.CreateDirectory(spriteArtDir);
-        Directory.CreateDirectory(Path.Combine(spriteRoot, "Mods", "Binaries"));
-
-        byte[] stockSprites = SpriteSheetMerger.EncodeNoBomUtf16LeCrlf([
-            new SpriteSheetEntry("Art/2DArt/UIImages/Common/StockIcon", "Art/Textures/Interface/2D/2DArt/UIImages/Common/Stock.dds", 1, 1, 32, 32)
-        ]);
-        File.WriteAllBytes(Path.Combine(spriteArtDir, "UIImages1.txt"), stockSprites);
+        LeceCacheBridge.Install(spriteRoot);
 
         string spritePkg = Path.Combine(nmRoot, "sprite-pkg");
         string spriteAssets = Path.Combine(spritePkg, "client-assets");
@@ -1085,31 +973,23 @@ static class NativeModsChecks
         File.Copy(Path.Combine(spritePkg, "mod.json"), Path.Combine(spriteServer, "mod.json"));
         ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: true);
         var deployed = NativeModsClientStore.DeployClientHalf(spritePkg, spriteRoot, enableOverride: true);
-        string mergedUiImages = Path.Combine(WaypointModInstaller.GetMergedCacheDirectory(spriteRoot), "art", "uiimages1.txt");
-        bool mergedSpritesOk = deployed.Succeeded
-            && deployed.MergedCache is { Rebuilt: true, Digest.Length: > 0 }
-            && File.Exists(mergedUiImages)
-            && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot);
-        if (mergedSpritesOk)
-        {
-            var entries = SpriteSheetMerger.Parse(File.ReadAllBytes(mergedUiImages));
-            mergedSpritesOk = entries.Any(e => e.Name == "Art/2DArt/UIImages/Common/StockIcon")
-                && entries.Any(e => e.Name == "Art/2DArt/UIImages/InGame/SpriteModIcon");
-        }
-        check(mergedSpritesOk, "Deploying a spritePatches mod merges stock + mod sprites into Client/Mods/.merged-cache/art/uiimages1.txt");
+        string cache = WaypointModInstaller.GetMergedCacheDirectory(spriteRoot);
+        check(deployed.Succeeded && deployed.MergedCache is { Rebuilt: true, Digest.Length: > 0 }
+            && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot), "LECE builds the cache for a sprite-only mod");
 
         ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: false);
         var off = NativeModsClientStore.OnModEnabledChanged(spriteRoot, "spritemod", enabled: false);
-        check(off is { Removed: true } && !File.Exists(mergedUiImages) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
-            "Disabling a spritePatches mod removes Client/Mods/.merged-cache/art/uiimages1.txt");
+        check(off is { Removed: true } && !Directory.Exists(cache) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
+            "Disabling a spritePatches mod removes .merged-cache");
 
         ModCatalog.WriteChoice(Path.Combine(spriteRoot, "Mods", "Binaries"), "spritemod", enabled: true);
         var on = NativeModsClientStore.OnModEnabledChanged(spriteRoot, "spritemod", enabled: true);
-        check(on is { Rebuilt: true } && File.Exists(mergedUiImages) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
-            "Re-enabling a spritePatches mod rebuilds Client/Mods/.merged-cache/art/uiimages1.txt");
+        check(on is { Rebuilt: true } && Directory.Exists(cache) && NativeModsClientStore.IsMergedCacheCurrent(spriteRoot),
+            "Re-enabling a spritePatches mod rebuilds .merged-cache");
 
+        Directory.Move(Path.Combine(spriteRoot, "Client", "Mods", "spritemod"), Path.Combine(nmRoot, "archived-spritemod"));
         var un = NativeModsClientStore.OnModUninstalled(spriteRoot, "spritemod");
-        check(un is { Removed: true } && !File.Exists(mergedUiImages),
+        check(un is { Removed: true } && !Directory.Exists(cache),
             "Uninstalling a spritePatches mod cleans Client/Mods/.merged-cache/");
     }
 }

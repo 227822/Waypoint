@@ -143,7 +143,8 @@ static class NativeModsLaunch
                 log?.Invoke($"[nativemods] activated {mode} entry point.");
             }
 
-            foreach (string failed in NativeModsClientStore.SyncClientHalves(root, modFolder))
+            var syncFailed = NativeModsClientStore.SyncClientHalves(root, modFolder, out bool syncedClientHalves);
+            foreach (string failed in syncFailed)
                 log?.Invoke($"[nativemods] could not turn a client half on or off: {failed}");
 
             var missingClientHalves = NativeModsClientStore.FindMissingClientHalves(root, modFolder);
@@ -154,7 +155,7 @@ static class NativeModsLaunch
                 warnings.Add(L.Text("Some enabled LECE mods have no client half installed ({0}). Build or reinstall them in Mods so LECE can load them.", missingList));
             }
 
-            if (status.MergedCacheStale)
+            if (status.MergedCacheStale || (syncedClientHalves && !NativeModsClientStore.IsMergedCacheCurrent(root, modFolder)))
             {
                 MergedCacheOutcome rebuilt;
                 try
@@ -168,9 +169,12 @@ static class NativeModsLaunch
                 }
                 if (rebuilt.Rebuilt)
                     log?.Invoke($"[nativemods] rebuilt Client/Mods/.merged-cache ({rebuilt.MergedTables.Count} tables, digest {rebuilt.Digest}).");
-                // The client starts with stock tables (a mismatched cache was removed), so the mods' rows are missing: say so, launch anyway.
-                if (!NativeModsClientStore.IsMergedCacheCurrent(root, modFolder))
-                    warnings.Add(L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}", rebuilt.Diagnostic ?? "?"));
+                // Only re-check currency when rebuild did not produce a new cache (cleaned vs failed); warnings still surface.
+                if (!rebuilt.Rebuilt && !NativeModsClientStore.IsMergedCacheCurrent(root, modFolder))
+                    warnings.Add(L.Text("The enabled mods' game data could not be built, so they may be missing or wrong in the game: {0}",
+                        rebuilt.Diagnostic ?? L.Text("LECE could not build the enabled mods' game data.")));
+                else if (rebuilt.Diagnostic is { Length: > 0 } warningText)
+                    warnings.Add(warningText);
             }
 
             string? warning = warnings.Count == 0 ? null : string.Join("\n", warnings);

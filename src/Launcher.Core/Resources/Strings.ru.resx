@@ -102,9 +102,6 @@
   <data name="Text_01c618fd5db4" xml:space="preserve">
     <value>Выбранный модуль отсутствует.</value>
   </data>
-  <data name="Text_01c89edb955c" xml:space="preserve">
-    <value>Не найдены исходные таблицы Client/Bundles2 или Client/Data для сборки Client/Mods/.merged-cache/.</value>
-  </data>
   <data name="Text_01d0aece657c" xml:space="preserve">
     <value>Персонажи, отправленные в Пустоту.</value>
   </data>
@@ -1354,6 +1351,9 @@
   </data>
   <data name="Text_18fdd549b2ed" xml:space="preserve">
     <value>Новый</value>
+  </data>
+  <data name="Text_18fe87b941b4" xml:space="preserve">
+    <value>LECE не удалось найти исходные файлы игры. Проверьте наличие Client/Content.ggpk, Client/Bundles2/_.index.bin или Client/Data/*.datc64.</value>
   </data>
   <data name="Text_1900b478a586" xml:space="preserve">
     <value>Запись областей</value>
@@ -4254,9 +4254,6 @@
   <data name="Text_4ec6dbda5bb3" xml:space="preserve">
     <value>LocalExile обновлён.</value>
   </data>
-  <data name="Text_4ed167c6db1b" xml:space="preserve">
-    <value>Обнаружен автономный клиент Content.ggpk: автоматическая пересборка .merged-cache требует Steam Bundles2/ или распакованных таблиц Client/Data/*.datc64.</value>
-  </data>
   <data name="Text_4ed2e771f1b1" xml:space="preserve">
     <value>Запуск записи областей</value>
   </data>
@@ -6094,9 +6091,6 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_736ecab62973" xml:space="preserve">
     <value>Золотой ключ</value>
   </data>
-  <data name="Text_737e5bdfa710" xml:space="preserve">
-    <value>Установленные моды содержат datPatches, но автоматическая сборка .merged-cache требует Steam Bundles2/ или распакованных таблиц Client/Data/*.datc64.</value>
-  </data>
   <data name="Text_738060ca8527" xml:space="preserve">
     <value>Пока работает служба входа, Gateway или служба аккаунтов LocalExile, доступен только просмотр. Остановите службы, закройте игру и обновите данные. Ничего не изменено.</value>
   </data>
@@ -6279,6 +6273,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_7743ce348d92" xml:space="preserve">
     <value>черновик</value>
+  </data>
+  <data name="Text_774faa5436a0" xml:space="preserve">
+    <value>LECE не удалось собрать игровые данные включённых модов.</value>
   </data>
   <data name="Text_7751955d5420" xml:space="preserve">
     <value>Редкость монстров для выпадения запретной сферы поглощения</value>
@@ -6814,6 +6811,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_8280fb0ff956" xml:space="preserve">
     <value>Установить / Обновить</value>
   </data>
+  <data name="Text_8282133b4614" xml:space="preserve">
+    <value>Этот мод конфликтует с другим установленным модом.</value>
+  </data>
   <data name="Text_82855c11ae69" xml:space="preserve">
     <value>Песочная</value>
   </data>
@@ -6924,6 +6924,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8451b0247817" xml:space="preserve">
     <value>Нужен клиент Path of Exile, с которым работает LocalExile: ваша автономная установка или установка Steam, либо клиент, загруженный из Steam после этого мастера.</value>
+  </data>
+  <data name="Text_846296ea44a1" xml:space="preserve">
+    <value>Установите LECE в настройках, чтобы проверять клиентские моды и собирать их игровые данные.</value>
   </data>
   <data name="Text_84652e44df2e" xml:space="preserve">
     <value>Предпросмотр выпадения</value>
@@ -11723,6 +11726,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e020e3c67bd0" xml:space="preserve">
     <value>Релиз</value>
   </data>
+  <data name="Text_e021c1d1d429" xml:space="preserve">
+    <value>LECE не удалось обработать клиентские моды. {0}</value>
+  </data>
   <data name="Text_e0235d76ddbf" xml:space="preserve">
     <value>Прокси (version.dll)</value>
   </data>
@@ -11981,6 +11987,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e48be159b57c" xml:space="preserve">
     <value>Количество предметов</value>
+  </data>
+  <data name="Text_e49c4c20e0ff" xml:space="preserve">
+    <value>Обновите LECE в настройках, чтобы проверять клиентские моды и собирать их игровые данные.</value>
   </data>
   <data name="Text_e4a1e89ee1db" xml:space="preserve">
     <value>Предыдущий день</value>
