@@ -63,12 +63,14 @@ sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IR
 
 /// <summary>One option a random unique modifier pool can draw: a mod, a representative roll, its own ranges, a weight
 /// (left out of the catalog when 1, a fraction on Forbidden jewels) and an optional label for a choice the mod's wording cannot name.</summary>
+/// <param name="Excludes">In a pool that repeats: the mods this option cannot be on the item with (its own id: once only).</param>
 sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
-    double Weight = 1, string? Label = null);
+    double Weight = 1, string? Label = null, IReadOnlyList<string>? Excludes = null);
 
 /// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
 /// several draws of it stay distinct.</summary>
-sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options);
+/// <param name="Repeats">The same option can be drawn more than once (Precursor's Emblem).</param>
+sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
@@ -238,7 +240,8 @@ sealed class CrafterCatalog
     static UniqueRollPool ParseRollPool(JsonElement e) => new(
         e.TryGetProperty("distinct", out var distinct) && distinct.ValueKind == JsonValueKind.String ? distinct.GetString() : null,
         e.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
-            ? [.. options.EnumerateArray().Select(ParseRollOption)] : []);
+            ? [.. options.EnumerateArray().Select(ParseRollOption)] : [],
+        Bool(e, "repeats", false));
 
     static UniqueRollOption ParseRollOption(JsonElement e) => new(Str(e, "id"),
         e.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array
@@ -246,7 +249,9 @@ sealed class CrafterCatalog
         e.TryGetProperty("ranges", out var ranges) && ranges.ValueKind == JsonValueKind.Array
             ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
         e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetDouble() : 1,
-        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null);
+        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null,
+        e.TryGetProperty("excludes", out var excludes) && excludes.ValueKind == JsonValueKind.Array
+            ? [.. excludes.EnumerateArray().Select(x => x.GetString()!)] : null);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],

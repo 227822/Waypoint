@@ -188,7 +188,7 @@ public class UniqueCraftingTests
     [Fact]
     public void RollModifiers_never_holds_the_same_option_across_pools()
     {
-        // Precursor's Emblem on a two-stone ring: the third pool is the union of the first two, so a slot drawing from
+        // The third pool is the union of the first two, so a slot drawing from
         // it must not repeat an option another pool's slot already holds.
         var first = new UniqueRollPool(null, [Option("A", 1, (1, 1)), Option("B", 2, (2, 2)), Option("C", 3, (3, 3))]);
         var second = new UniqueRollPool(null, [Option("D", 4, (4, 4)), Option("E", 5, (5, 5)), Option("F", 6, (6, 6))]);
@@ -206,6 +206,37 @@ public class UniqueCraftingTests
             var rolled = UniqueCrafting.RollModifiers(unique, Catalog("A", "B", "C", "D", "E", "F"), new Random(seed));
             Assert.Equal(3, rolled.Select(m => m.Id).Distinct().Count());
         }
+    }
+
+    [Fact]
+    public void A_pool_that_repeats_draws_an_option_again_but_none_it_excludes()
+    {
+        // Precursor's Emblem: A repeats, Max is drawn once and never with Intimidate, whatever pool drew the other.
+        UniqueRollOption[] options = [Option("A", 1, (1, 1)), Option("Max", 1, (1, 1)) with { Excludes = ["Max", "Intimidate"] },
+            Option("Intimidate", 1, (1, 1)) with { Excludes = ["Max"] }];
+        var unique = Unique(
+        [
+            new UniqueMod("A", "explicit", [1], [(1, 1)], Roll: 0),
+            new UniqueMod("A", "explicit", [1], [(1, 1)], Roll: 1),
+            new UniqueMod("A", "explicit", [1], [(1, 1)], Roll: 1),
+        ], [new UniqueRollPool(null, options, Repeats: true), new UniqueRollPool(null, options, Repeats: true)]);
+        var catalog = Catalog("A", "Max", "Intimidate");
+
+        bool tripled = false;
+        for (int seed = 0; seed < 500; seed++)
+        {
+            var ids = UniqueCrafting.RollModifiers(unique, catalog, new Random(seed)).Select(m => m.Id).ToList();
+            tripled |= ids.All(id => id == "A");
+            Assert.True(ids.Count(id => id == "Max") <= 1);
+            Assert.False(ids.Contains("Max") && ids.Contains("Intimidate"));
+        }
+        Assert.True(tripled);
+
+        string[] Offered(params string[] ids) => [.. UniqueCrafting.OptionsForSlot(unique,
+            [.. ids.Select(id => new CraftedMod { Id = id, Section = "explicit", Values = [1] })], 2, catalog).Select(o => o.Id)];
+        Assert.Equal(["A", "Max", "Intimidate"], Offered("A", "A", "A"));
+        Assert.Equal(["A"], Offered("Max", "A", "A"));
+        Assert.Equal(["A", "Intimidate"], Offered("A", "Intimidate", "A"));
     }
 
     [Fact]

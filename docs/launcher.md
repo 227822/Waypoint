@@ -1734,7 +1734,8 @@ without `unique` lines shows an empty unique list.
   shown. Uniques whose modifiers are random when made (Precursor's Emblem, Watcher's Eye, Megalomaniac) get freshly
   rolled ones when chosen; each of them can be picked from a list of everything the unique can have, with a search box
   above long lists; **Reroll modifiers** rolls them again, keeping a Foulborn replacement and the chosen corruption
-  implicit.
+  implicit. Precursor's Emblem can have the same modifier more than once; the list leaves out what the others on the
+  ring rule out (a second +1 to a maximum, or Intimidate beside +1 to maximum Endurance Charges).
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
   - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
     page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
