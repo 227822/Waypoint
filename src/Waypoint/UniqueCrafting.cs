@@ -229,7 +229,7 @@ static class UniqueCrafting
             foreach (int slot in slots)
             {
                 var candidates = new List<(int Index, UniqueRollOption Option)>();
-                long total = 0;
+                double total = 0;
                 for (int index = 0; index < pool.Options.Count; index++)
                 {
                     var option = pool.Options[index];
@@ -240,8 +240,8 @@ static class UniqueCrafting
                     total += option.Weight;
                 }
                 if (candidates.Count == 0) continue;
-                long roll = random.NextInt64(total);
-                long running = 0;
+                double roll = random.NextDouble() * total;
+                double running = 0;
                 int chosenIndex = candidates[0].Index;
                 UniqueRollOption chosenOption = candidates[0].Option;
                 foreach (var (index, option) in candidates)

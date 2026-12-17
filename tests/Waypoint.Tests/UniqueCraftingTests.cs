@@ -64,22 +64,17 @@ public class UniqueCraftingTests
     static CraftMod ModWithStats(string id, int[] families, params string[] stats) =>
         new(id, "", 1, 1, 1, families, [], [.. stats.Select(s => new CraftStat(s, 1, 1))]);
 
-    static UniqueRollOption Option(string id, int value, (int Min, int Max) range, int weight = 1, string? label = null) =>
+    static UniqueRollOption Option(string id, int value, (int Min, int Max) range, double weight = 1, string? label = null) =>
         new(id, [value], [range], weight, label);
 
     static CraftUnique Unique(IReadOnlyList<UniqueMod> mods, IReadOnlyList<UniqueRollPool>? rolls = null) =>
         new("Test Unique", "Base", "Amulet", 1, [], 0, true, mods, rolls);
 
-    sealed class ScriptedRandom(params long[] rolls) : Random
+    sealed class ScriptedRandom(params double[] rolls) : Random
     {
-        readonly Queue<long> _rolls = new(rolls);
-        public long LastMax { get; private set; }
+        readonly Queue<double> _rolls = new(rolls);
 
-        public override long NextInt64(long maxValue)
-        {
-            LastMax = maxValue;
-            return _rolls.Count > 0 ? _rolls.Dequeue() : 0;
-        }
+        public override double NextDouble() => _rolls.Count > 0 ? _rolls.Dequeue() : 0;
 
         public override int Next(int minValue, int maxValue) => minValue;
     }
@@ -89,8 +84,8 @@ public class UniqueCraftingTests
     {
         var pool = new UniqueRollPool(null,
         [
-            Option("A", 1, (1, 1), 1),
-            Option("B", 2, (2, 2), 3),
+            Option("A", 1, (1, 1), 0.05),
+            Option("B", 2, (2, 2), 0.15),
             Option("C", 3, (3, 3), 0),
         ]);
         var unique = Unique([new UniqueMod("A", "explicit", [1], [(1, 1)], Roll: 0)], [pool]);
@@ -101,11 +96,10 @@ public class UniqueCraftingTests
             ["C"] = Mod("C", (3, 3)),
         };
 
-        foreach (var (roll, expected) in new[] { (0L, "A"), (1L, "B"), (3L, "B") })
+        foreach (var (roll, expected) in new[] { (0.0, "A"), (0.24, "A"), (0.25, "B"), (0.99, "B") })
         {
             var random = new ScriptedRandom(roll);
             var rolled = UniqueCrafting.RollModifiers(unique, catalogMods, random);
-            Assert.Equal(4, random.LastMax);
             Assert.Equal(expected, rolled[0].Id);
             Assert.Equal([expected == "A" ? 1 : expected == "B" ? 2 : 3], rolled[0].Values);
         }

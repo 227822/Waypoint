@@ -54,9 +54,9 @@ sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IR
     IReadOnlyList<UniqueFoulbornMod>? Foulborn = null, int? Roll = null);
 
 /// <summary>One option a random unique modifier pool can draw: a mod, a representative roll, its own ranges, a weight
-/// (left out of the catalog when 1) and an optional label for a choice the mod's wording cannot name.</summary>
+/// (left out of the catalog when 1, a fraction on Forbidden jewels) and an optional label for a choice the mod's wording cannot name.</summary>
 sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
-    int Weight = 1, string? Label = null);
+    double Weight = 1, string? Label = null);
 
 /// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
 /// several draws of it stay distinct.</summary>
@@ -229,7 +229,7 @@ sealed class CrafterCatalog
             ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
         e.TryGetProperty("ranges", out var ranges) && ranges.ValueKind == JsonValueKind.Array
             ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
-        e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetInt32() : 1,
+        e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetDouble() : 1,
         e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(

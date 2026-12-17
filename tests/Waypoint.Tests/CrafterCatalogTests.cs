@@ -300,7 +300,7 @@ public class CrafterCatalogTests
     public void A_unique_catalog_line_keeps_its_random_roll_pools_and_drawn_mods()
     {
         const string lines = """
-            {"type":"unique","name":"Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"rolls":[{"distinct":"family","options":[{"id":"ModA","values":[12],"ranges":[[10,15]],"weight":1000,"label":"Elemental Overload"},{"id":"ModB","values":[1],"ranges":[[1,2]]}]}],"mods":[{"id":"ModA","section":"explicit","values":[12],"ranges":[[10,15]],"roll":0},{"id":"Fixed","section":"implicit","values":[3],"ranges":[[3,3]]}]}
+            {"type":"unique","name":"Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"rolls":[{"distinct":"family","options":[{"id":"ModA","values":[12],"ranges":[[10,15]],"weight":0.25,"label":"Elemental Overload"},{"id":"ModB","values":[1],"ranges":[[1,2]]}]}],"mods":[{"id":"ModA","section":"explicit","values":[12],"ranges":[[10,15]],"roll":0},{"id":"Fixed","section":"implicit","values":[3],"ranges":[[3,3]]}]}
             {"type":"unique","name":"Old Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Fixed","section":"explicit","values":[3],"ranges":[[3,3]]}]}
             """;
 
@@ -310,11 +310,11 @@ public class CrafterCatalogTests
         Assert.Equal("family", pool.Distinct);
         Assert.Equal(2, pool.Options.Count);
         var first = pool.Options[0];
-        Assert.Equal(("ModA", 1000, "Elemental Overload"), (first.Id, first.Weight, first.Label));
+        Assert.Equal(("ModA", 0.25, "Elemental Overload"), (first.Id, first.Weight, first.Label));
         Assert.Equal([12], first.Values);
         Assert.Equal([(10, 15)], first.Ranges);
         var second = pool.Options[1];
-        Assert.Equal(("ModB", 1, (string?)null), (second.Id, second.Weight, second.Label));
+        Assert.Equal(("ModB", 1.0, (string?)null), (second.Id, second.Weight, second.Label));
         Assert.Equal([1], second.Values);
         Assert.Equal([(1, 2)], second.Ranges);
         Assert.Equal(0, unique.Mods[0].Roll);
