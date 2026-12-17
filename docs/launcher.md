@@ -1663,6 +1663,8 @@ write and gives it to the character in game.
   counts. The theme decides the jewel's affixes: Prefixes and Suffixes then list that theme's notables ("1 Added
   Passive Skill is …") with the modifiers every theme has. The prefix and suffix count for the rarity
   shows above them, and two modifiers of one group are marked; neither is refused.
+- **Quality** on a ring, amulet, belt or map has a list of types: the catalysts, or the map chisels. A catalyst raises only
+  the modifiers it names. The preview shows the raised values, the modifier rows the item's own.
 - **Preview** (right): the item as text in the game's rarity and modifier colours (readable on every scheme), with its
   name, item level, requirements, sockets, implicits, modifiers and states.
 - **Save** keeps it in **Saved** (left) with an optional label, in `crafted-items.json` beside Waypoint's settings:
@@ -1746,6 +1748,7 @@ without `unique` lines shows an empty unique list.
   Foulborn tag, the preview and saved list show `Foulborn {Name}`, and turning Foulborn off restores the original mods.
   Foulborn works alongside Vaal corruption and Volatile Vaal Orb; **Give item** and **Copy** require at least one
   Foulborn replacement when the item is marked Foulborn.
+- **Quality** has the same list of types on rings, amulets, belts and maps as in the item crafter.
 - **Preview** (right) shows the unique in its game colour with its base, item level, quality, implicits, explicits,
   Foulborn replacements and corruption. **Save** stores uniques in `unique-crafted-items.json` beside Waypoint's
   settings, separate from item crafter saved items; **Give item** and **Copy** send the same `/item_give` JSON with the

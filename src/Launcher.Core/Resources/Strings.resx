@@ -4041,6 +4041,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_4a1c51ca77b8" xml:space="preserve">
     <value>Enable choices apply at the next Gateway start. Build selected compiles this mod’s source.</value>
   </data>
+  <data name="Text_4a32ee655786" xml:space="preserve">
+    <value>Ordinary quality</value>
+  </data>
   <data name="Text_4a416d8a0cdb" xml:space="preserve">
     <value>Unavailable in this checkout</value>
   </data>
@@ -4427,6 +4430,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_5174093cf95b" xml:space="preserve">
     <value>Keep the older version; it won't update.</value>
+  </data>
+  <data name="Text_5195515f0eed" xml:space="preserve">
+    <value>No quality</value>
   </data>
   <data name="Text_5199860e98ea" xml:space="preserve">
     <value>New name for {0}</value>
@@ -12035,6 +12041,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e2db0b44df99" xml:space="preserve">
     <value>Room-authored anchor; actual monsters and positions may differ.</value>
+  </data>
+  <data name="Text_e2dc41e5935a" xml:space="preserve">
+    <value>{0}: +{1}%</value>
   </data>
   <data name="Text_e2f845426da4" xml:space="preserve">
     <value>This folder's game client is a link to another folder. Make a copy of it first.</value>

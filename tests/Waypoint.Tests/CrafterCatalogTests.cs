@@ -325,6 +325,58 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_quality_line_and_a_bases_quality_types_are_read()
+    {
+        const string lines = """
+            {"type":"quality","id":"JewelleryElementalQuality","name":"Quality (Elemental Damage Modifiers)","item":"Turbulent Catalyst","tags":["elemental_damage"],"raises":["implicit","prefix","suffix","explicit"]}
+            {"type":"base","id":"Metadata/Items/Rings/Ring1","name":"Iron Ring","class":"Ring","width":1,"height":1,"dropLevel":1,"requirements":[0,0,0],"sockets":0,"quality":false,"implicits":[],"pool":0,"influence":{},"crafted":0,"corrupted":0,"eldritch":0,"qualityTypes":["JewelleryElementalQuality","Unknown"]}
+            """;
+
+        var catalog = CrafterCatalog.Parse(lines);
+        var quality = catalog.Qualities["JewelleryElementalQuality"];
+        Assert.Equal("Turbulent Catalyst", quality.Item);
+        Assert.Equal(["elemental_damage"], quality.Tags);
+        Assert.Equal(["implicit", "prefix", "suffix", "explicit"], quality.Raises);
+        Assert.Equal(["JewelleryElementalQuality", "Unknown"], catalog.Bases[0].QualityTypes);
+        Assert.Equal([quality], catalog.QualitiesOf(catalog.Bases[0]));
+    }
+
+    [Fact]
+    public void A_quality_type_raises_only_the_mods_it_names_and_truncates_toward_zero()
+    {
+        var quality = new CraftQuality("Elemental", "Quality (Elemental Damage Modifiers)", "Turbulent Catalyst", ["elemental_damage"], ["prefix", "implicit"]);
+        var fire = new CraftMod("Fire1", "", 1, 1, 1, [0], ["elemental_damage"], [new CraftStat("fire", 10, 20)]);
+        var prefix = new CraftedMod { Id = "Fire1", Section = "explicit", Values = [15] };
+        Assert.Equal([19], CrafterCatalog.Raised(prefix, fire, quality, 30).Values);
+
+        var suffix = new CraftMod("Fire2", "", 2, 1, 1, [0], ["elemental_damage"], [new CraftStat("fire", 10, 20)]);
+        var suffixMod = new CraftedMod { Id = "Fire2", Section = "explicit", Values = [15] };
+        Assert.Same(suffixMod, CrafterCatalog.Raised(suffixMod, suffix, quality, 30));
+
+        var mana = new CraftMod("Mana1", "", 1, 1, 1, [0], ["mana"], [new CraftStat("mana", 10, 20)]);
+        Assert.Same(prefix, CrafterCatalog.Raised(prefix, mana, quality, 30));
+
+        var unscalable = new CraftMod("Fire3", "", 1, 1, 1, [0], ["elemental_damage"], [new CraftStat("fire", 10, 20)], Unscalable: true);
+        Assert.Same(prefix, CrafterCatalog.Raised(prefix, unscalable, quality, 30));
+        Assert.Same(prefix, CrafterCatalog.Raised(prefix, fire, null, 30));
+        Assert.Same(prefix, CrafterCatalog.Raised(prefix, fire, quality, 0));
+
+        // -15 times 1.3 is -19.5: toward zero, -19.
+        var cold = new CraftMod("Cold1", "", 3, 1, 1, [0], ["elemental_damage"], [new CraftStat("cold", -20, -10)]);
+        var rolled = new CraftedMod { Id = "Cold1", Section = "implicit", Values = [-15] };
+        Assert.Equal([-19], CrafterCatalog.Raised(rolled, cold, quality, 30).Values);
+    }
+
+    [Fact]
+    public void A_quality_type_is_in_the_spec_only_with_an_ordinary_quality_above_zero()
+    {
+        var item = new CraftedItem { Base = "B", Rarity = "normal", QualityType = "JewelleryElementalQuality", Quality = 20 };
+        Assert.Contains("\"qualityType\":\"JewelleryElementalQuality\"", item.Spec());
+        item.Quality = 0;
+        Assert.DoesNotContain("qualityType", item.Spec());
+    }
+
+    [Fact]
     public void A_line_break_in_a_description_makes_two_lines()
     {
         var description = new StatDescription(["charges"], [new DescriptionVariant(["#"], @"Used {0} times\nDoes not Queue", [])]);

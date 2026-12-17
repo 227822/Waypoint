@@ -387,6 +387,15 @@ public partial class UniqueCrafterWindow : FormWindow
         ShowPreview();
     }
 
+    void QualityTypeChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (_updating) return;
+        _item.QualityType = QualityTypeBox.SelectedItem is QualityTypeRow row ? row.Id : null;
+        if (_item.QualityType is not null && _item.Quality == 0) _item.Quality = 20;
+        else if (_item.QualityType is null && UniqueBase is { Quality: false }) _item.Quality = 0;
+        ShowItem();
+    }
+
     void LevelTyped(object sender, RoutedEventArgs e)
     {
         if (int.TryParse(LevelBox.Text, out int level)) LevelSlider.Value = Math.Clamp(level, 1, 100);
@@ -395,7 +404,7 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void QualityTyped(object sender, RoutedEventArgs e)
     {
-        if (int.TryParse(QualityBox.Text, out int quality)) QualitySlider.Value = Math.Clamp(quality, 0, 30);
+        if (int.TryParse(QualityBox.Text, out int quality)) QualitySlider.Value = Math.Clamp(quality, 0, (int)QualitySlider.Maximum);
         QualityBox.Text = ((int)QualitySlider.Value).ToString();
     }
 
@@ -449,8 +458,17 @@ public partial class UniqueCrafterWindow : FormWindow
                 : L.Text("Mark the unique Foulborn, then choose up to two explicit modifiers to replace.");
             LevelSlider.Value = _item.ItemLevel;
             LevelBox.Text = _item.ItemLevel.ToString();
+            IReadOnlyList<CraftQuality> qualityTypes = _catalog?.QualitiesOf(UniqueBase) ?? [];
+            QualityPanel.Visibility = UniqueBase is null || UniqueBase.Quality || qualityTypes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            var typeRows = CrafterCatalog.QualityTypeRows(UniqueBase, qualityTypes);
+            // Kept when it is the same list: this also runs while a type is being picked from it.
+            if (!QualityTypeBox.Items.OfType<QualityTypeRow>().SequenceEqual(typeRows)) QualityTypeBox.ItemsSource = typeRows;
+            QualityTypeBox.SelectedItem = QualityTypeBox.Items.OfType<QualityTypeRow>().FirstOrDefault(r => r.Id == _item.QualityType);
+            QualityTypeBox.Visibility = qualityTypes.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            QualitySlider.Maximum = Math.Max(30, _unique?.MaxQuality ?? 0);
             QualitySlider.Value = _item.Quality;
             QualityBox.Text = _item.Quality.ToString();
+            QualitySlider.IsEnabled = QualityBox.IsEnabled = !(UniqueBase is { Quality: false } && qualityTypes.Count > 0 && _item.QualityType is null);
             LabelBox.Text = _item.Label;
             ShowModRows();
         }
@@ -792,8 +810,10 @@ public partial class UniqueCrafterWindow : FormWindow
             PreviewBody.Children.Add(new Rectangle { Height = 1, Margin = new Thickness(24, 6, 24, 6), Fill = Tint(rarity, 120) });
         }
 
+        // The quality type the item has, which raises its mods in the preview (the editor rows keep the item's own values).
+        var raisedBy = _catalog.QualitiesOf(UniqueBase).FirstOrDefault(q => q.Id == _item.QualityType);
         Line(ClassName(_unique.Class));
-        if (_item.Quality > 0) Line(L.Text("Quality: +{0}%", _item.Quality), Theme.Brush("Shell.Text"));
+        if (_item.Quality > 0) Line(raisedBy is null ? L.Text("Quality: +{0}%", _item.Quality) : L.Text("{0}: +{1}%", raisedBy.Name, _item.Quality), Theme.Brush("Shell.Text"));
         Separator();
         Line(L.Text("Item Level: {0}", _item.ItemLevel), Theme.Brush("Shell.Text"));
         if (UniqueBase is { } b)
@@ -810,7 +830,7 @@ public partial class UniqueCrafterWindow : FormWindow
         {
             foreach (var m in list)
                 if (_catalog.Mods.GetValueOrDefault(m.Id) is { } mod)
-                    foreach (string line in ModLine(m, mod).Split('\n'))
+                    foreach (string line in ModLine(CrafterCatalog.Raised(m, mod, raisedBy, _item.Quality), mod).Split('\n'))
                         Line(line, GameColour(mod.Generation == 5 ? "corrupted" : "mod"));
         }
         if (enchants.Count > 0) { Separator(); Mods(enchants); }

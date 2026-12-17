@@ -240,6 +240,9 @@
               <Slider x:Name="QualitySlider" Minimum="0" Maximum="30" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                       ValueChanged="QualityChanged" />
             </DockPanel>
+            <ComboBox x:Name="QualityTypeBox" Margin="0,6,0,0" HorizontalAlignment="Stretch" SelectionChanged="QualityTypeChanged">
+              <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Text}" /></DataTemplate></ComboBox.ItemTemplate>
+            </ComboBox>
           </StackPanel>
         </Grid>
 

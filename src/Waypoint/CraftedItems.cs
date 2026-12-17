@@ -27,6 +27,8 @@ sealed class CraftedItem
     public string Rarity { get; set; } = "rare";
     public int ItemLevel { get; set; } = 84;
     public int Quality { get; set; }
+    /// <summary>The quality type chosen (a catalyst or chisel's id, as the catalog names it); null for the ordinary quality.</summary>
+    public string? QualityType { get; set; }
     public bool Identified { get; set; } = true;
     public List<string> States { get; set; } = [];
     /// <summary>A rare's two Words.dat keys (prefix, suffix); null for a random name.</summary>
@@ -49,6 +51,7 @@ sealed class CraftedItem
         rarity = Rarity,
         itemLevel = ItemLevel,
         quality = Quality > 0 ? Quality : (int?)null,
+        qualityType = Quality > 0 ? QualityType : null,
         identified = Identified ? (bool?)null : false,
         states = States.Count > 0 ? States : null,
         name = Rarity == "rare" && Name is [_, _] ? Name : null,
