@@ -1727,10 +1727,12 @@ selectable variants such as `Name (Variant)` and Forbidden Flame/Flesh class or 
 additive `unique` catalog lines and gives items through the same Waypoint Tools mod as the item crafter. A Gateway
 without `unique` lines shows an empty unique list.
 
-- **Uniques** (left): search by name, base or class; choosing one puts its implicits, hidden mods and explicit modifiers
-  on the item with the unique's own ranges. Hidden modifiers are kept when giving the item but are not shown. Uniques
-  whose modifiers are random when made (Watcher's Eye, Megalomaniac, timeless jewels) come with one representative set,
-  whose values can be edited but not the modifiers.
+- **Uniques** (left): search by name, base or class; choosing one puts its implicits, hidden mods and explicit
+  modifiers on the item with the unique's own ranges. Hidden modifiers are kept when giving the item but are not
+  shown. Uniques whose modifiers are random when made (Precursor's Emblem, Watcher's Eye, Megalomaniac) get freshly
+  rolled ones when chosen; each of them can be picked from a list of everything the unique can have, with a search box
+  above long lists; **Reroll modifiers** rolls them again, keeping a Foulborn replacement and the chosen corruption
+  implicit.
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
   - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
     page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked

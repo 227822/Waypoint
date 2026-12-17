@@ -297,6 +297,34 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_unique_catalog_line_keeps_its_random_roll_pools_and_drawn_mods()
+    {
+        const string lines = """
+            {"type":"unique","name":"Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"rolls":[{"distinct":"family","options":[{"id":"ModA","values":[12],"ranges":[[10,15]],"weight":1000,"label":"Elemental Overload"},{"id":"ModB","values":[1],"ranges":[[1,2]]}]}],"mods":[{"id":"ModA","section":"explicit","values":[12],"ranges":[[10,15]],"roll":0},{"id":"Fixed","section":"implicit","values":[3],"ranges":[[3,3]]}]}
+            {"type":"unique","name":"Old Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Fixed","section":"explicit","values":[3],"ranges":[[3,3]]}]}
+            """;
+
+        var catalog = CrafterCatalog.Parse(lines);
+        var unique = catalog.Uniques[0];
+        var pool = Assert.Single(unique.Rolls!);
+        Assert.Equal("family", pool.Distinct);
+        Assert.Equal(2, pool.Options.Count);
+        var first = pool.Options[0];
+        Assert.Equal(("ModA", 1000, "Elemental Overload"), (first.Id, first.Weight, first.Label));
+        Assert.Equal([12], first.Values);
+        Assert.Equal([(10, 15)], first.Ranges);
+        var second = pool.Options[1];
+        Assert.Equal(("ModB", 1, (string?)null), (second.Id, second.Weight, second.Label));
+        Assert.Equal([1], second.Values);
+        Assert.Equal([(1, 2)], second.Ranges);
+        Assert.Equal(0, unique.Mods[0].Roll);
+        Assert.Null(unique.Mods[1].Roll);
+        var old = catalog.Uniques[1];
+        Assert.Null(old.Rolls);
+        Assert.Null(old.Mods[0].Roll);
+    }
+
+    [Fact]
     public void A_line_break_in_a_description_makes_two_lines()
     {
         var description = new StatDescription(["charges"], [new DescriptionVariant(["#"], @"Used {0} times\nDoes not Queue", [])]);

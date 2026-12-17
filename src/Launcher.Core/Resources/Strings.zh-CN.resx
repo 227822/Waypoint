@@ -722,6 +722,9 @@
   <data name="Text_0ce2b3edbfd2" xml:space="preserve">
     <value>实时控制需要源码副本的原生辅助程序（Python + Frida），且客户端需位于可游玩区域。Gateway 停止时，启用选择会保存到其下次启动。否则请在游戏中使用显示的命令。已加载状态会在两分钟后或二进制文件/配置更改后失效。</value>
   </data>
+  <data name="Text_0ce5c7aef555" xml:space="preserve">
+    <value>重掷词缀</value>
+  </data>
   <data name="Text_0cef0d77a2fe" xml:space="preserve">
     <value>查看操作输出</value>
   </data>
@@ -1724,6 +1727,9 @@
   </data>
   <data name="Text_1f8d6be4b386" xml:space="preserve">
     <value>让 Waypoint 在托盘中保持运行</value>
+  </data>
+  <data name="Text_1fc005927ccd" xml:space="preserve">
+    <value>再次重掷随机词缀</value>
   </data>
   <data name="Text_1fc0e7076bb4" xml:space="preserve">
     <value>十字</value>
@@ -4736,6 +4742,9 @@
   </data>
   <data name="Text_57554df35355" xml:space="preserve">
     <value>安装并启用 LECE</value>
+  </data>
+  <data name="Text_5756686eddb4" xml:space="preserve">
+    <value>选择此词缀</value>
   </data>
   <data name="Text_575cbeca56f3" xml:space="preserve">
     <value>觉醒六分仪</value>
@@ -12206,6 +12215,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e6cd637f954b" xml:space="preserve">
     <value>游侠</value>
+  </data>
+  <data name="Text_e6d299c7df71" xml:space="preserve">
+    <value>已重掷随机词缀。</value>
   </data>
   <data name="Text_e6deff541223" xml:space="preserve">
     <value>LocalExile 还需要你再提供一些内容。点击“完成安装”即可补充。</value>

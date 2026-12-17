@@ -179,7 +179,9 @@ public partial class UniqueCrafterWindow : FormWindow
                 ItemLevel = unique.ItemLevel,
                 Quality = 0,
                 States = [.. unique.States],
-                Mods = [.. unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })],
+                Mods = _catalog is not null
+                    ? UniqueCrafting.RollModifiers(unique, _catalog.Mods, Random.Shared)
+                    : [.. unique.Mods.Select(m => new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] })],
             };
         }
         else
@@ -196,9 +198,8 @@ public partial class UniqueCrafterWindow : FormWindow
     }
 
     static string? FindChosenCorruption(CraftUnique unique, CraftedItem item) =>
-        item.Mods.FirstOrDefault(m => m.Section == "implicit"
-            && !unique.Mods.Any(u => u.Id == m.Id && u.Section == "implicit")
-            && m.Id.Length > 0)?.Id;
+        item.Mods.Count > unique.Mods.Count && item.Mods[unique.Mods.Count] is { Section: "implicit" } mod && mod.Id.Length > 0
+            ? mod.Id : null;
 
     // --- Corruption implicits ---
 
@@ -270,11 +271,10 @@ public partial class UniqueCrafterWindow : FormWindow
 
     void RemoveChosenCorruption()
     {
-        if (_corruptionId is { Length: > 0 } id)
-        {
-            _item.Mods.RemoveAll(m => m.Section == "implicit" && m.Id == id);
-            _corruptionId = null;
-        }
+        if (_unique is not null && _item.Mods.Count > _unique.Mods.Count
+            && _item.Mods[_unique.Mods.Count].Section == "implicit")
+            _item.Mods.RemoveAt(_unique.Mods.Count);
+        _corruptionId = null;
     }
 
     // --- Mode ---
@@ -342,10 +342,11 @@ public partial class UniqueCrafterWindow : FormWindow
     void ClampExplicitToNative()
     {
         if (_catalog is null) return;
-        foreach (var m in _item.Mods)
+        for (int index = 0; index < _item.Mods.Count; index++)
         {
+            var m = _item.Mods[index];
             if (m.Section != "explicit" || _catalog.Mods.GetValueOrDefault(m.Id) is not { } mod) continue;
-            var uniqueMod = UniqueModOf(m);
+            var uniqueMod = UniqueModOf(m, index);
             for (int i = 0; i < mod.Stats.Count && i < m.Values.Count; i++)
             {
                 var (min, max) = NativeRange(uniqueMod, mod, i);
@@ -354,7 +355,7 @@ public partial class UniqueCrafterWindow : FormWindow
         }
     }
 
-    UniqueMod? UniqueModOf(CraftedMod m) => _unique is null ? null : UniqueCrafting.ActiveMod(_unique, m);
+    UniqueMod? UniqueModOf(CraftedMod m, int slot) => _unique is null ? null : UniqueCrafting.ActiveMod(_unique, m, slot);
 
     static (int Min, int Max) NativeRange(UniqueMod? uniqueMod, CraftMod mod, int index)
     {
@@ -438,6 +439,7 @@ public partial class UniqueCrafterWindow : FormWindow
                 chip.IsEnabled = has && (mode != "volatile" || _unique?.Volatile == true);
             }
             VolatilePanel.Visibility = _mode == "volatile" ? Visibility.Visible : Visibility.Collapsed;
+            RerollButton.Visibility = has && _unique is not null && UniqueCrafting.HasRolls(_unique) ? Visibility.Visible : Visibility.Collapsed;
             bool foulbornAvailable = has && _unique is not null && UniqueCrafting.HasFoulborn(_unique);
             FoulbornCheck.IsEnabled = foulbornAvailable;
             FoulbornCheck.IsChecked = has && _item.Foulborn;
@@ -484,12 +486,26 @@ public partial class UniqueCrafterWindow : FormWindow
         };
     }
 
-    string KindOf(CraftMod mod, CraftedMod m) => IsFoulborn(m) ? L.Text("Foulborn")
+    string KindOf(CraftMod mod, CraftedMod m, int slot) => IsFoulborn(m, slot) ? L.Text("Foulborn")
         : m.Section == "enchant" ? L.Text("Enchantment") : mod.Generation == 5
         ? L.Text("Corruption") : m.Section == "implicit" ? L.Text("Implicit") : L.Text("Modifier");
 
-    bool IsFoulborn(CraftedMod m) =>
-        _unique is not null && _item.Foulborn && _unique.Mods.Any(u => u.Section == m.Section && u.Foulborn?.Any(o => o.Id == m.Id) == true);
+    bool IsFoulborn(CraftedMod m, int slot) =>
+        _unique is not null && _item.Foulborn && slot < _unique.Mods.Count
+        && _unique.Mods[slot].Section == m.Section && _unique.Mods[slot].Foulborn?.Any(o => o.Id == m.Id) == true;
+
+    void RerollModifiers(object sender, RoutedEventArgs e)
+    {
+        if (_unique is null || _catalog is null || !UniqueCrafting.HasRolls(_unique)) return;
+        _item.Mods = UniqueCrafting.RollModifiers(_unique, _catalog.Mods, Random.Shared, _item.Mods);
+        if (_mode == "volatile")
+        {
+            EnsureCorrupted();
+            _item.Mods = UniqueCrafting.RollVolatile(_unique, _catalog.Mods, Random.Shared, _item.Mods);
+        }
+        ShowItem();
+        Status(L.Text("Rerolled the random modifiers."));
+    }
 
     void FoulbornChanged(object sender, RoutedEventArgs e)
     {
@@ -530,13 +546,13 @@ public partial class UniqueCrafterWindow : FormWindow
         var head = new DockPanel { Margin = new Thickness(0, 0, 0, 4) };
         DockPanel.SetDock(head, Dock.Top);
         body.Children.Add(head);
-        if (m.Section == "implicit" && m.Id == _corruptionId)
+        if (_unique is not null && slotIndex >= _unique.Mods.Count && m.Section == "implicit" && m.Id == _corruptionId)
         {
             var remove = IconButton(PackIconKind.Close, L.Text("Remove"), () => { RemoveChosenCorruption(); ShowItem(); });
             DockPanel.SetDock(remove, Dock.Right);
             head.Children.Add(remove);
         }
-        var kind = new Border { Style = (Style)FindResource("Crafter.Tag"), Child = new TextBlock { Text = KindOf(mod, m), FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap } };
+        var kind = new Border { Style = (Style)FindResource("Crafter.Tag"), Child = new TextBlock { Text = KindOf(mod, m, slotIndex), FontSize = 11, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.NoWrap } };
         DockPanel.SetDock(kind, Dock.Left);
         head.Children.Add(kind);
         var text = new TextBlock { TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, FontWeight = FontWeights.SemiBold };
@@ -546,6 +562,74 @@ public partial class UniqueCrafterWindow : FormWindow
 
         var sliders = new StackPanel();
         body.Children.Add(sliders);
+        var uniqueMod = UniqueModOf(m, slotIndex);
+        if (_unique is not null && slotIndex < _unique.Mods.Count
+            && _unique.Mods[slotIndex].Roll is int rollIndex
+            && _unique.Rolls is { } rolls && rollIndex >= 0 && rollIndex < rolls.Count
+            && !IsFoulborn(m, slotIndex))
+        {
+            var pool = rolls[rollIndex];
+            string OptionText(UniqueRollOption option)
+            {
+                if (!string.IsNullOrWhiteSpace(option.Label)) return option.Label!;
+                if (_catalog?.Mods.GetValueOrDefault(option.Id) is { } optionMod)
+                {
+                    var lines = _display!.Lines(optionMod, option.Values);
+                    if (lines.Count > 0) return string.Join(" ", lines);
+                }
+                return option.Id;
+            }
+            void Choose(UniqueRollOption option)
+            {
+                if (_unique is null || _catalog is null || slotIndex >= _item.Mods.Count) return;
+                var replacement = new CraftedMod { Id = option.Id, Section = _item.Mods[slotIndex].Section, Values = [.. option.Values] };
+                if (_mode == "volatile")
+                    replacement = UniqueCrafting.RollVolatileMod(_unique, _catalog.Mods, Random.Shared, replacement, slotIndex);
+                _item.Mods[slotIndex] = replacement;
+                ShowItem();
+            }
+            var current = UniqueCrafting.OptionForSlot(_unique, _item.Mods, slotIndex);
+            var all = UniqueCrafting.OptionsForSlot(_unique, _item.Mods, slotIndex, _catalog!.Mods)
+                .Select(o => (Option: o, Text: OptionText(o))).ToList();
+            var shown = all;
+            bool filling = false;
+            var picker = new ComboBox
+            {
+                Margin = new Thickness(0, 0, 6, 4),
+                ToolTip = L.Text("Choose this modifier"),
+            };
+            void Fill(string query)
+            {
+                filling = true;
+                try
+                {
+                    shown = all.Where(c => UniqueCrafting.MatchesChoice(c.Text, c.Option.Id, query)).ToList();
+                    picker.ItemsSource = shown.Select(c => c.Text).ToList();
+                    picker.SelectedIndex = current is null ? -1 : shown.FindIndex(c => ReferenceEquals(c.Option, current));
+                }
+                finally { filling = false; }
+            }
+            Fill("");
+            picker.SelectionChanged += (_, _) =>
+            {
+                if (_updating || filling || picker.SelectedIndex < 0) return;
+                Choose(shown[picker.SelectedIndex].Option);
+            };
+            if (pool.Options.Count > 20)
+            {
+                var search = new TextBox { Margin = new Thickness(0, 0, 6, 4) };
+                HintAssist.SetHint(search, L.Text("Search modifiers"));
+                search.TextChanged += (_, _) => Fill(search.Text);
+                search.PreviewKeyDown += (_, e) =>
+                {
+                    if (e.Key != Key.Enter) return;
+                    picker.IsDropDownOpen = true;
+                    e.Handled = true;
+                };
+                sliders.Children.Add(search);
+            }
+            sliders.Children.Add(picker);
+        }
         if (_unique is not null && _item.Foulborn && slotIndex < _unique.Mods.Count
             && _unique.Mods[slotIndex] is { Section: "explicit" } original && original.Foulborn is { Count: > 0 } foulbornOptions)
         {
@@ -589,7 +673,6 @@ public partial class UniqueCrafterWindow : FormWindow
             };
             sliders.Children.Add(picker);
         }
-        var uniqueMod = UniqueModOf(m);
         for (int i = 0; i < mod.Stats.Count; i++)
         {
             var stat = mod.Stats[i];

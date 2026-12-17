@@ -221,6 +221,9 @@
         <TextBlock x:Name="FoulbornHint" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,2,0,0" />
 
         <DockPanel Margin="0,14,0,0">
+          <Button x:Name="RerollButton" DockPanel.Dock="Right" VerticalAlignment="Top" Margin="0,6,0,0"
+                  Content="{l:Loc 'Reroll modifiers'}" Click="RerollModifiers"
+                  ToolTip.Tip="{l:Loc 'Roll the random modifiers again'}" IsVisible="False" />
           <StackPanel VerticalAlignment="Center">
             <TextBlock Classes="crafterHeading" Text="{l:Loc 'MODIFIERS'}" Margin="0" />
             <TextBlock x:Name="ModHint" Classes="secondary" FontSize="11.5" Margin="0,2,0,0" TextWrapping="Wrap" />

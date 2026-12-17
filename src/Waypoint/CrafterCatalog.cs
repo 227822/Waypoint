@@ -49,13 +49,22 @@ sealed record RareWord(int List, uint Key, string Text);
 sealed record UniqueFoulbornMod(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges);
 
 /// <summary>A unique modifier from a catalog "unique" line: its list, a representative roll, the unique's own range
-/// per stat, and any Foulborn counterparts for an explicit mod.</summary>
+/// per stat, any Foulborn counterparts for an explicit mod, and which random roll pool it was drawn from.</summary>
 sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
-    IReadOnlyList<UniqueFoulbornMod>? Foulborn = null);
+    IReadOnlyList<UniqueFoulbornMod>? Foulborn = null, int? Roll = null);
+
+/// <summary>One option a random unique modifier pool can draw: a mod, a representative roll, its own ranges, a weight
+/// (left out of the catalog when 1) and an optional label for a choice the mod's wording cannot name.</summary>
+sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
+    int Weight = 1, string? Label = null);
+
+/// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
+/// several draws of it stay distinct.</summary>
+sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
-    bool Volatile, IReadOnlyList<UniqueMod> Mods);
+    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null);
 
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
@@ -195,7 +204,10 @@ sealed class CrafterCatalog
                             m.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
                             m.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
                             m.TryGetProperty("foulborn", out var foulborn) && foulborn.ValueKind == JsonValueKind.Array
-                                ? [.. foulborn.EnumerateArray().Select(ParseFoulbornMod)] : null))]));
+                                ? [.. foulborn.EnumerateArray().Select(ParseFoulbornMod)] : null,
+                            m.TryGetProperty("roll", out var roll) && roll.ValueKind == JsonValueKind.Number ? roll.GetInt32() : null))],
+                        e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
+                            ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null));
                     break;
             }
         }
@@ -206,6 +218,19 @@ sealed class CrafterCatalog
     static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
         e.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
         e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
+
+    static UniqueRollPool ParseRollPool(JsonElement e) => new(
+        e.TryGetProperty("distinct", out var distinct) && distinct.ValueKind == JsonValueKind.String ? distinct.GetString() : null,
+        e.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
+            ? [.. options.EnumerateArray().Select(ParseRollOption)] : []);
+
+    static UniqueRollOption ParseRollOption(JsonElement e) => new(Str(e, "id"),
+        e.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array
+            ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+        e.TryGetProperty("ranges", out var ranges) && ranges.ValueKind == JsonValueKind.Array
+            ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
+        e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetInt32() : 1,
+        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],
