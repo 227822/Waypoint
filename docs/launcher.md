@@ -1728,7 +1728,9 @@ additive `unique` catalog lines and gives items through the same Waypoint Tools 
 without `unique` lines shows an empty unique list.
 
 - **Uniques** (left): search by name, base or class; choosing one puts its implicits, hidden mods and explicit modifiers
-  on the item with the unique's own ranges. Hidden modifiers are kept when giving the item but are not shown.
+  on the item with the unique's own ranges. Hidden modifiers are kept when giving the item but are not shown. Uniques
+  whose modifiers are random when made (Watcher's Eye, Megalomaniac, timeless jewels) come with one representative set,
+  whose values can be edited but not the modifiers.
 - **Corruption** (center): **None**, **Vaal corruption** or **Volatile Vaal Orb**, never both:
   - **Vaal corruption** chooses one corruption implicit from the base's corrupted pool on the **Corruption implicits**
     page. It is added alongside the unique's existing implicits (choosing another replaces it), and the item is marked
@@ -1736,7 +1738,7 @@ without `unique` lines shows an empty unique list.
   - **Volatile Vaal Orb** is offered only when the server says the unique can take that orb. Selecting it marks the item
     Corrupted with no chosen corruption implicit, rolls a surviving result the way the server does, and expands each
     explicit scalable stat's slider and box to its 0.78-1.22x possible range. The destroyed outcome is not made.
-    Switching back to None clamps explicit values to their native ranges.
+    Leaving Volatile (switching to None or Vaal corruption) clamps explicit values to their native ranges.
 - **Foulborn** (center): a unique with a Foulborn version in LocalExile can be marked **Foulborn unique** and have up to
   two explicit modifiers replaced with their Foulborn counterparts, chosen per modifier. Replaced mod cards show a
   Foulborn tag, the preview and saved list show `Foulborn {Name}`, and turning Foulborn off restores the original mods.

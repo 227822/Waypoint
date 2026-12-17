@@ -301,6 +301,7 @@ partial class UniqueCrafterWindow : FormWindow
             RefreshModeButtons();
             return;
         }
+        string previous = _mode;
         if (mode != "vaal") RemoveChosenCorruption();
         if (mode == "volatile")
         {
@@ -308,17 +309,19 @@ partial class UniqueCrafterWindow : FormWindow
             _item.Mods = UniqueCrafting.RollVolatile(_unique, _catalog.Mods, Random.Shared, _item.Mods);
             _mode = "volatile";
         }
-        else if (mode == "vaal")
-        {
-            ClampExplicitToNative();
-            EnsureCorrupted();
-            _mode = "vaal";
-        }
         else
         {
-            ClampExplicitToNative();
-            _mode = "none";
-            if (!IsInherent("corrupted")) _item.States.Remove("corrupted");
+            if (previous == "volatile") ClampExplicitToNative();
+            if (mode == "vaal")
+            {
+                EnsureCorrupted();
+                _mode = "vaal";
+            }
+            else
+            {
+                _mode = "none";
+                if (!IsInherent("corrupted")) _item.States.Remove("corrupted");
+            }
         }
         _item.UniqueMode = _mode;
         ShowItem();
@@ -848,8 +851,9 @@ partial class UniqueCrafterWindow : FormWindow
     {
         ShowSavedButtons();
         if (_updating || SavedList.SelectedItems is not { Count: 1 } || SavedList.SelectedItem is not UniqueSavedRow row || _catalog is null) return;
-        var unique = _catalog.Uniques.FirstOrDefault(u => u.Name == row.Item.Unique)
-            ?? _catalog.Uniques.FirstOrDefault(u => u.Base == row.Item.Base);
+        var unique = _catalog.Uniques.FirstOrDefault(u => u.Name == row.Item.Unique && u.Base == row.Item.Base);
+        if (unique is null && string.IsNullOrEmpty(row.Item.Base))
+            unique = _catalog.Uniques.FirstOrDefault(u => u.Name == row.Item.Unique);
         if (unique is null) { Status(L.Text("This Gateway has no unique {0}", row.Item.Unique ?? row.Item.Base), error: true); return; }
         OpenUnique(unique, row.Item);
     }
@@ -980,8 +984,9 @@ partial class UniqueCrafterWindow : FormWindow
             Status(L.Text("Choose at least one Foulborn replacement first."), error: true);
             return;
         }
+        string name = _unique.Name;
         GiveButton.IsEnabled = false;
-        Status(L.Text("Giving {0} …", _unique.Name));
+        Status(L.Text("Giving {0} …", name));
         try
         {
             string root = Environment.CurrentDirectory;
@@ -992,7 +997,7 @@ partial class UniqueCrafterWindow : FormWindow
             }
             var answer = await WaypointToolsMod.GiveItemAsync(root, _item.Spec(), character: null, TimeSpan.FromSeconds(35));
             Status(answer.Message, error: !answer.Ok);
-            _shared.Logs.Write($"unique crafter: {WaypointToolsMod.Id} item_give {_unique.Name}: {answer.Message}", answer.Ok ? Severity.Info : Severity.Error);
+            _shared.Logs.Write($"unique crafter: {WaypointToolsMod.Id} item_give {name}: {answer.Message}", answer.Ok ? Severity.Info : Severity.Error);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException or System.Text.Json.JsonException
             or UnauthorizedAccessException or System.Net.Http.HttpRequestException or TaskCanceledException or InvalidDataException)
