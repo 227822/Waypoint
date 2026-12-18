@@ -38,6 +38,20 @@
                 <Border Width="340" Margin="0,0,14,14" Padding="18,16" CornerRadius="8" BorderThickness="1"
                         Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}">
                     <DockPanel>
+                        <Button x:Name="UniqueCrafterButton" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Style="{StaticResource Shell.PrimaryButton}" Click="OpenUniqueCrafter"
+                                Content="{l:Loc 'Open unique crafter'}" Margin="0,12,0,0" />
+                        <md:PackIcon DockPanel.Dock="Left" Kind="DiamondStone" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Top"
+                                     Foreground="{DynamicResource Shell.Accent}" />
+                        <StackPanel>
+                            <TextBlock Text="{l:Loc 'Unique crafter'}" FontSize="15" FontWeight="SemiBold" />
+                            <TextBlock Style="{StaticResource Shell.Secondary}" TextWrapping="Wrap" Margin="0,4,0,0"
+                                       Text="{l:Loc 'Spawn any unique with a chosen corruption implicit or a Volatile Vaal Orb result. Save it or give it to the character in game.'}" />
+                        </StackPanel>
+                    </DockPanel>
+                </Border>
+                <Border Width="340" Margin="0,0,14,14" Padding="18,16" CornerRadius="8" BorderThickness="1"
+                        Background="{DynamicResource Shell.Panel}" BorderBrush="{DynamicResource Shell.Border}">
+                    <DockPanel>
                         <Button x:Name="PobButton" DockPanel.Dock="Bottom" HorizontalAlignment="Left" Style="{StaticResource Shell.PrimaryButton}" Click="OpenPobImporter"
                                 Content="{l:Loc 'Open PoB importer'}" Margin="0,12,0,0" />
                         <md:PackIcon DockPanel.Dock="Left" Kind="AccountArrowRightOutline" Width="36" Height="36" Margin="0,0,14,0" VerticalAlignment="Top"

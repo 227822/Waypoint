@@ -281,6 +281,50 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_unique_catalog_line_keeps_its_Foulborn_replacement_options()
+    {
+        const string lines = """
+            {"type":"unique","name":"Test Unique","base":"Metadata/Items/Amulets/Amulet1","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Original","section":"explicit","values":[15],"ranges":[[10,20]],"foulborn":[{"id":"Foulborn","values":[40],"ranges":[[30,40]]}]}]}
+            {"type":"unique","name":"Old Unique","base":"Metadata/Items/Amulets/Amulet1","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Original","section":"explicit","values":[15],"ranges":[[10,20]]}]}
+            """;
+
+        var catalog = CrafterCatalog.Parse(lines);
+        var replacement = Assert.Single(Assert.Single(catalog.Uniques[0].Mods).Foulborn!);
+        Assert.Equal("Foulborn", replacement.Id);
+        Assert.Equal([40], replacement.Values);
+        Assert.Equal([(30, 40)], replacement.Ranges);
+        Assert.Empty(Assert.Single(catalog.Uniques[1].Mods).Foulborn ?? []);
+    }
+
+    [Fact]
+    public void A_unique_catalog_line_keeps_its_random_roll_pools_and_drawn_mods()
+    {
+        const string lines = """
+            {"type":"unique","name":"Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"rolls":[{"distinct":"family","options":[{"id":"ModA","values":[12],"ranges":[[10,15]],"weight":0.25,"label":"Elemental Overload"},{"id":"ModB","values":[1],"ranges":[[1,2]]}]}],"mods":[{"id":"ModA","section":"explicit","values":[12],"ranges":[[10,15]],"roll":0},{"id":"Fixed","section":"implicit","values":[3],"ranges":[[3,3]]}]}
+            {"type":"unique","name":"Old Random Unique","base":"B","class":"Amulet","itemLevel":1,"states":[],"fractured":0,"volatile":true,"mods":[{"id":"Fixed","section":"explicit","values":[3],"ranges":[[3,3]]}]}
+            """;
+
+        var catalog = CrafterCatalog.Parse(lines);
+        var unique = catalog.Uniques[0];
+        var pool = Assert.Single(unique.Rolls!);
+        Assert.Equal("family", pool.Distinct);
+        Assert.Equal(2, pool.Options.Count);
+        var first = pool.Options[0];
+        Assert.Equal(("ModA", 0.25, "Elemental Overload"), (first.Id, first.Weight, first.Label));
+        Assert.Equal([12], first.Values);
+        Assert.Equal([(10, 15)], first.Ranges);
+        var second = pool.Options[1];
+        Assert.Equal(("ModB", 1.0, (string?)null), (second.Id, second.Weight, second.Label));
+        Assert.Equal([1], second.Values);
+        Assert.Equal([(1, 2)], second.Ranges);
+        Assert.Equal(0, unique.Mods[0].Roll);
+        Assert.Null(unique.Mods[1].Roll);
+        var old = catalog.Uniques[1];
+        Assert.Null(old.Rolls);
+        Assert.Null(old.Mods[0].Roll);
+    }
+
+    [Fact]
     public void A_catalog_with_crafting_sources_keeps_them_and_marks_legacy_mods()
     {
         var catalog = CrafterCatalog.Parse(Lines + "\n" + """

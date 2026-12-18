@@ -4,11 +4,12 @@ using System.Text.RegularExpressions;
 
 namespace Waypoint;
 
-sealed record CraftStat(string Id, int Min, int Max);
+sealed record CraftStat(string Id, int Min, int Max, bool Scalable = true);
 
 /// <param name="Generation">Mods.dat GenerationType: 1 prefix, 2 suffix, 3 implicit, 5 corruption, 28/29 Eldritch …</param>
 sealed record CraftMod(string Id, string Name, int Generation, int Domain, int Level, IReadOnlyList<int> Families,
-    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats, IReadOnlyList<string>? Sources = null, bool Legacy = false)
+    IReadOnlyList<string> Tags, IReadOnlyList<CraftStat> Stats, bool Unscalable = false,
+    IReadOnlyList<string>? Sources = null, bool Legacy = false)
 {
     public bool Prefix => Generation == 1;
     public bool Suffix => Generation == 2;
@@ -50,6 +51,27 @@ sealed record StatDescription(IReadOnlyList<string> Stats, IReadOnlyList<Descrip
 
 sealed record RareWord(int List, uint Key, string Text);
 
+/// <summary>One Foulborn replacement for a unique explicit mod.</summary>
+sealed record UniqueFoulbornMod(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges);
+
+/// <summary>A unique modifier from a catalog "unique" line: its list, a representative roll, the unique's own range
+/// per stat, any Foulborn counterparts for an explicit mod, and which random roll pool it was drawn from.</summary>
+sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
+    IReadOnlyList<UniqueFoulbornMod>? Foulborn = null, int? Roll = null);
+
+/// <summary>One option a random unique modifier pool can draw: a mod, a representative roll, its own ranges, a weight
+/// (left out of the catalog when 1, a fraction on Forbidden jewels) and an optional label for a choice the mod's wording cannot name.</summary>
+sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
+    double Weight = 1, string? Label = null);
+
+/// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
+/// several draws of it stay distinct.</summary>
+sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options);
+
+/// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
+sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
+    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null);
+
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
 /// Agents/docs/dev/item-crafter.md): item classes, bases, the mods each base can have, how the game words their stats,
@@ -62,6 +84,7 @@ sealed class CrafterCatalog
     public IReadOnlyDictionary<string, CraftMod> Mods { get; }
     public IReadOnlyDictionary<int, IReadOnlyList<CraftMod>> Pools { get; }
     public IReadOnlyList<RareWord> Words { get; }
+    public IReadOnlyList<CraftUnique> Uniques { get; }
     public IReadOnlyList<CraftSource> Sources { get; }
     readonly Dictionary<string, StatDescription> _descriptions;
     readonly Dictionary<int, Dictionary<string, int>> _tiers = [];
@@ -71,7 +94,7 @@ sealed class CrafterCatalog
 
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
         Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
-        List<CraftSource>? sources = null)
+        List<CraftUnique>? uniques = null, List<CraftSource>? sources = null)
     {
         Classes = classes;
         Bases = bases;
@@ -79,6 +102,7 @@ sealed class CrafterCatalog
         Pools = pools;
         _descriptions = descriptions;
         Words = words;
+        Uniques = uniques ?? [];
         Sources = sources ?? [];
     }
 
@@ -138,6 +162,7 @@ sealed class CrafterCatalog
         var poolIds = new Dictionary<int, List<string>>();
         var descriptions = new Dictionary<string, StatDescription>(StringComparer.Ordinal);
         var words = new List<RareWord>();
+        var uniques = new List<CraftUnique>();
         var sources = new List<CraftSource>();
         var seenSources = new HashSet<string>(StringComparer.Ordinal);
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -160,7 +185,9 @@ sealed class CrafterCatalog
                     var mod = new CraftMod(Str(e, "id"), Str(e, "name"), Int(e, "generation"), Int(e, "domain"), Int(e, "level"),
                         [.. e.GetProperty("families").EnumerateArray().Select(f => f.GetInt32())],
                         [.. e.GetProperty("tags").EnumerateArray().Select(t => t.GetString()!)],
-                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max")))],
+                        [.. e.GetProperty("stats").EnumerateArray().Select(s => new CraftStat(Str(s, "id"), Int(s, "min"), Int(s, "max"),
+                            Bool(s, "scalable", true)))],
+                        Bool(e, "unscalable", false),
                         modSources,
                         e.TryGetProperty("legacy", out var legacy) && legacy.ValueKind == JsonValueKind.True);
                     mods[mod.Id] = mod;
@@ -190,11 +217,41 @@ sealed class CrafterCatalog
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
                     break;
+                case "unique":
+                    uniques.Add(new CraftUnique(Str(e, "name"), Str(e, "base"), Str(e, "class"), Int(e, "itemLevel"),
+                        e.TryGetProperty("states", out var stateArray) ? [.. stateArray.EnumerateArray().Select(s => s.GetString()!)] : [],
+                        Int(e, "fractured"), Bool(e, "volatile", false),
+                        [.. e.GetProperty("mods").EnumerateArray().Select(m => new UniqueMod(Str(m, "id"), Str(m, "section"),
+                            m.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+                            m.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
+                            m.TryGetProperty("foulborn", out var foulborn) && foulborn.ValueKind == JsonValueKind.Array
+                                ? [.. foulborn.EnumerateArray().Select(ParseFoulbornMod)] : null,
+                            m.TryGetProperty("roll", out var roll) && roll.ValueKind == JsonValueKind.Number ? roll.GetInt32() : null))],
+                        e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
+                            ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null));
+                    break;
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words, sources);
+        return new(classes, bases, mods, resolved, descriptions, words, uniques, sources);
     }
+
+    static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
+        e.TryGetProperty("values", out var values) ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+        e.TryGetProperty("ranges", out var ranges) ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : []);
+
+    static UniqueRollPool ParseRollPool(JsonElement e) => new(
+        e.TryGetProperty("distinct", out var distinct) && distinct.ValueKind == JsonValueKind.String ? distinct.GetString() : null,
+        e.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
+            ? [.. options.EnumerateArray().Select(ParseRollOption)] : []);
+
+    static UniqueRollOption ParseRollOption(JsonElement e) => new(Str(e, "id"),
+        e.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array
+            ? [.. values.EnumerateArray().Select(v => v.GetInt32())] : [],
+        e.TryGetProperty("ranges", out var ranges) && ranges.ValueKind == JsonValueKind.Array
+            ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
+        e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetDouble() : 1,
+        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],
@@ -220,6 +277,9 @@ sealed class CrafterCatalog
 
     static string Str(JsonElement e, string name) => e.GetProperty(name).GetString() ?? "";
     static int Int(JsonElement e, string name) => e.GetProperty(name).GetInt32();
+    static bool Bool(JsonElement e, string name, bool fallback) =>
+        e.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
+            ? value.GetBoolean() : fallback;
 
     /// <summary>A base's pool, for an item with these mods: a cluster jewel's affixes ("pool") are its theme's, where its
     /// notables are; without a theme, and for every other pool, the base's own.</summary>
