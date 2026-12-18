@@ -45,11 +45,16 @@ static class LocalizationChecks
             "nothing saved follows the system's language when there is a catalog for it; a saved language wins; an unknown one is English");
         try
         {
+            const string literalLabel = "Allow < > { }";
+            L.Current.SetLanguage("en");
+            check(L.Text(literalLabel) == literalLabel, "English mod labels retain literal braces");
             foreach (string tag in tags.Skip(1))
             {
                 var catalog = catalogs[tag];
                 string Translated(string source) => catalog[L.ResourceKey(source)];
                 L.Current.SetLanguage(tag);
+                check(L.Text(literalLabel) == Translated("Allow < > {{ }}") && L.Text("Unknown { } label") == "Unknown { } label",
+                    $"{tag}: literal braces in mod labels use the escaped catalog entry and unknown labels stay intact");
                 check(L.Current.Language == tag && L.Current.Culture.Name == tag && CultureInfo.CurrentUICulture.Name == tag, $"{tag} is shown, and the UI culture follows it");
                 check(L.Text("Play") == Translated("Play") && L.Text("Play") != "Play" && L.Text("Setup checks · {0} need attention", 3).Contains('3'),
                     $"{tag} resources load and format actual interface text");
