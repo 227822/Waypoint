@@ -348,7 +348,7 @@ public partial class ItemCrafterWindow : FormWindow
     // --- The modifiers to add ---
 
     /// <summary>A kind in the picker: a pool of the base, the list its mods go into, and which of them.</summary>
-    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter)
+    sealed record ModKindChoice(string Label, string Pool, string Section, Func<CraftMod, bool> Filter, string Source = "")
     {
         public override string ToString() => Label;
     }
@@ -373,7 +373,9 @@ public partial class ItemCrafterWindow : FormWindow
         if (_base?.Enchants.Count > 0) kinds.Add(new(L.Text("Enchantments"), BaseEnchants, "enchant", _ => true));
         kinds.Add(new(L.Text("Corruption implicits"), "corrupted", "implicit", _ => true));
         kinds.Add(new(L.Text("Eldritch implicits"), "eldritch", "implicit", _ => true));
-        kinds.Add(new(L.Text("Any modifier (no rules)"), "", "explicit", _ => true));
+        foreach (var source in _catalog.Sources)
+            kinds.Add(new(L.Text(source.Name), "", "", _ => true, source.Id));
+        kinds.Add(new(L.Text("Any modifier (no rules)"), "", "", _ => true));
         ModKind.ItemsSource = kinds;
         ModKind.SelectedIndex = selected >= 0 && selected < kinds.Count ? selected : 0;
         ShowMods();
@@ -392,11 +394,18 @@ public partial class ItemCrafterWindow : FormWindow
         }
         if (ModKind.SelectedItem is not ModKindChoice kind) return;
         string search = ModSearch.Text.Trim();
+        HashSet<string> matchingSources = search.Length == 0
+            ? []
+            : _catalog.Sources.Where(s => Matches(s.Id, search) || Matches(s.Name, search) || Matches(L.Text(s.Name), search))
+                .Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         int level = _item.ItemLevel;
-        IEnumerable<(CraftMod Mod, int Pool)> mods = kind.Pool.Length == 0
+        IEnumerable<(CraftMod Mod, int Pool)> mods = kind.Source.Length > 0
+            ? _catalog.Mods.Values.Where(m => m.Sources?.Contains(kind.Source) == true).Select(m => (m, -1))
+            : kind.Pool.Length == 0
             ? _catalog.Mods.Values.Select(m => (m, -1))
             : kind.Pool == BaseEnchants ? _base.Enchants.Select(e => _catalog.Mods.GetValueOrDefault(e.Id)).OfType<CraftMod>().Select(m => (m, -1))
             : _catalog.PoolId(_base, kind.Pool, _item.Mods) is var pool && _catalog.Pools.TryGetValue(pool, out var listed) ? listed.Where(kind.Filter).Select(m => (m, pool)) : [];
+        mods = mods.Where(p => ShowLegacy.IsChecked == true || kind.Source.Length > 0 || !p.Mod.Legacy);
         var rows = new List<ModRow>();
         foreach (var group in mods.GroupBy(p => p.Mod.Group))
         {
@@ -413,11 +422,13 @@ public partial class ItemCrafterWindow : FormWindow
                 string text = lines.Count > 0 ? string.Join("\n", lines) : $"{mod.Id} ({string.Join(", ", mod.Stats.Select(s => s.Id))})";
                 if (search.Length > 0 && !Matches(text, search) && !Matches(mod.Id, search) && !Matches(name, search)
                     && !Matches(mod.Name, search) && !mod.Tags.Any(t => Matches(t, search))
+                    && !(mod.Sources?.Any(matchingSources.Contains) == true)
                     && !(_display.HasDescriptions && _catalog.Lines(mod, values).Any(line => Matches(line, search))))
                     continue;
                 int tier = poolId >= 0 ? _catalog.Tier(poolId, mod) : 0;
                 string detail = string.Join(" · ", new[] { name, L.Text("item level {0}", mod.Level), mod.Id }.Where(s => s.Length > 0));
-                rows.Add(new ModRow(mod, poolId, kind.Section, tier > 0 ? $"T{tier}" : "·", tier > 0 ? L.Text("Tier {0} of {1}", tier, tiers.Count) : "",
+                string section = kind.Section.Length > 0 ? kind.Section : mod.DefaultSection;
+                rows.Add(new ModRow(mod, poolId, section, tier > 0 ? $"T{tier}" : "·", tier > 0 ? L.Text("Tier {0} of {1}", tier, tiers.Count) : "",
                     text, detail, mod.Level <= level ? 1 : .5));
             }
             if (rows.Count > 1500) break;
@@ -1121,6 +1132,7 @@ public partial class ItemCrafterWindow : FormWindow
         BaseSearch.Text = ModSearch.Text = SavedSearch.Text = "";
         BestTiers.IsChecked = true;
         AnyLevel.IsChecked = false;
+        ShowLegacy.IsChecked = false;
         ModKind.SelectedIndex = 0;
         SavedList.UnselectAll();
         Open(new CraftedItem());

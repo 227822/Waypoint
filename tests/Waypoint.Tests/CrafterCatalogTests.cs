@@ -325,6 +325,39 @@ public class CrafterCatalogTests
     }
 
     [Fact]
+    public void A_catalog_with_crafting_sources_keeps_them_and_marks_legacy_mods()
+    {
+        var catalog = CrafterCatalog.Parse(Lines + "\n" + """
+            {"type":"source","id":"beastcraft","name":"Beastcrafted"}
+            {"type":"source","id":"beastcraft","name":"Duplicate"}
+            {"type":"source","id":"","name":"Missing id"}
+            {"type":"source","id":"incursion","name":""}
+            {"type":"mod","id":"EssenceMod","name":"Essenced","generation":1,"domain":1,"level":1,"families":[0],"tags":[],"sources":["beastcraft","incursion"],"legacy":false,"stats":[{"id":"base_maximum_life","min":1,"max":2}]}
+            {"type":"mod","id":"LegacyMod","name":"Old","generation":2,"domain":1,"level":1,"families":[1],"tags":[],"sources":null,"legacy":true,"stats":[{"id":"mana_+%","min":-1,"max":-1}]}
+            {"type":"mod","id":"EnchantMod","name":"Enchanted","generation":10,"domain":1,"level":1,"families":[2],"tags":[],"stats":[{"id":"base_maximum_life","min":1,"max":1}]}
+            {"type":"mod","id":"ImplicitMod","name":"Implicit","generation":3,"domain":1,"level":1,"families":[3],"tags":[],"stats":[{"id":"base_maximum_life","min":1,"max":1}]}
+            """);
+
+        Assert.Equal([("beastcraft", "Beastcrafted"), ("incursion", "incursion")],
+            catalog.Sources.Select(s => (s.Id, s.Name)));
+        Assert.Equal(["beastcraft", "incursion"], catalog.Mods["EssenceMod"].Sources);
+        Assert.False(catalog.Mods["EssenceMod"].Legacy);
+        Assert.Null(catalog.Mods["LegacyMod"].Sources);
+        Assert.True(catalog.Mods["LegacyMod"].Legacy);
+        Assert.Equal("explicit", catalog.Mods["EssenceMod"].DefaultSection);
+        Assert.Equal("explicit", catalog.Mods["LegacyMod"].DefaultSection);
+        Assert.Equal("enchant", catalog.Mods["EnchantMod"].DefaultSection);
+        Assert.Equal("implicit", catalog.Mods["ImplicitMod"].DefaultSection);
+
+        // A Gateway from before crafting sources: the additive fields are simply absent.
+        var older = CrafterCatalog.Parse(Lines);
+        Assert.Empty(older.Sources);
+        Assert.Null(older.Mods["IncreasedLife6"].Sources);
+        Assert.False(older.Mods["IncreasedLife6"].Legacy);
+        Assert.Equal("explicit", older.Mods["IncreasedLife6"].DefaultSection);
+    }
+
+    [Fact]
     public void A_quality_line_and_a_bases_quality_types_are_read()
     {
         const string lines = """
