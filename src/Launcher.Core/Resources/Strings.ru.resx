@@ -135,6 +135,9 @@
   <data name="Text_01d7e78ca148" xml:space="preserve">
     <value>Уникальный предмет Миража с Сареша — 1 из</value>
   </data>
+  <data name="Text_01d9f1323b9d" xml:space="preserve">
+    <value>Устаревшие / неиспользуемые</value>
+  </data>
   <data name="Text_01deac2c6a06" xml:space="preserve">
     <value>Лабиринт дня каждой сложности в виде карты: комнаты, кратчайший путь к Изаро, ловушки, головоломки, тёмные святыни, ключи и двери.</value>
   </data>
@@ -1288,6 +1291,9 @@
   </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>Обновить аккаунты</value>
+  </data>
+  <data name="Text_12b7dd3c2d60" xml:space="preserve">
+    <value>Звериное ремесло</value>
   </data>
   <data name="Text_12b9b4fa9837" xml:space="preserve">
     <value>Аметистовый</value>
@@ -2658,6 +2664,9 @@
   <data name="Text_2622a68ee9da" xml:space="preserve">
     <value>совпадает с LocalExile</value>
   </data>
+  <data name="Text_2622cea5c7de" xml:space="preserve">
+    <value>Возвышенное влияние</value>
+  </data>
   <data name="Text_262be24adfee" xml:space="preserve">
     <value>Уровень области</value>
   </data>
@@ -3541,6 +3550,9 @@
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>На этом локальном порту работает страница. Для второй страницы задайте другой порт.</value>
+  </data>
+  <data name="Text_32faeb3d6401" xml:space="preserve">
+    <value>Завуалированные</value>
   </data>
   <data name="Text_32fb7334a2c6" xml:space="preserve">
     <value>Персональный токен доступа сохранён</value>
@@ -4931,6 +4943,9 @@
   </data>
   <data name="Text_482e7662e079" xml:space="preserve">
     <value>В личном сундуке Ctrl+щелчок и Ctrl+Shift+щелчок отправляют зарегистрированную валюту сразу в расширенную секцию.</value>
+  </data>
+  <data name="Text_4836831594c4" xml:space="preserve">
+    <value>Особые свойства</value>
   </data>
   <data name="Text_484b4c464f7e" xml:space="preserve">
     <value>Опыт камней</value>
@@ -8440,6 +8455,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_7de3d6ccd781" xml:space="preserve">
     <value>Отсканируйте этот код мобильным приложением Steam (Steam Guard, затем кнопка сканирования) и подтвердите вход. Игра загружается с вашего аккаунта Steam, в библиотеке которого должна быть Path of Exile.</value>
   </data>
+  <data name="Text_7de5a138fd9b" xml:space="preserve">
+    <value>Синтез</value>
+  </data>
   <data name="Text_7def4e5a805e" xml:space="preserve">
     <value>Кнопка «Играть» получает новейший LocalExile не чаще раза в день, сначала создав резервную копию сохранений. Копия с вашими изменениями остаётся нетронутой.</value>
   </data>
@@ -11794,6 +11812,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_afbb2e8b37b4" xml:space="preserve">
     <value>Не удалось запустить git: {0}. Установите Git для Windows и перезапустите Waypoint.</value>
   </data>
+  <data name="Text_afbdf593317c" xml:space="preserve">
+    <value>Показывать также устаревшие или неиспользуемые свойства, недоступные при обычном ремесле 3.29.</value>
+  </data>
   <data name="Text_afc05ca34f9e" xml:space="preserve">
     <value>В вашем форке (origin), но не в LocalExile</value>
   </data>
@@ -12569,6 +12590,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_bae1e8710ff4" xml:space="preserve">
     <value>Оставьте обязательный игровой набор включённым. Его модули не объявлены независимо отключаемыми.</value>
+  </data>
+  <data name="Text_baf47053cb83" xml:space="preserve">
+    <value>Устаревшие / прочие</value>
   </data>
   <data name="Text_baf5d82057e7" xml:space="preserve">
     <value>Орхидея</value>
@@ -15642,6 +15666,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_e9d8992f3481" xml:space="preserve">
     <value>disable</value>
   </data>
+  <data name="Text_e9de01d2929a" xml:space="preserve">
+    <value>Рекомбинатор</value>
+  </data>
   <data name="Text_e9e895e3c405" xml:space="preserve">
     <value>Войдите в игровую область для управления модами или остановите Gateway, чтобы сохранить выбор модов.</value>
   </data>
@@ -15815,6 +15842,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_ec0a7a7da019" xml:space="preserve">
     <value>Клиент запущен: «Играть» закроет его и запустит снова.</value>
+  </data>
+  <data name="Text_ec12cce44f59" xml:space="preserve">
+    <value>Вмешательство (Храм)</value>
   </data>
   <data name="Text_ec2480809846" xml:space="preserve">
     <value>Для обычных, волшебных и редких предметов от этой цены нужны ценные особенности (ранг 1, раскол, синтез, осквернение, влияние, возвышенные свойства или свойства рекомбинатора). Без них большинство не выставляется, остальные продаются дёшево. Сапогам нужна и скорость передвижения. 0 — без ограничений.</value>

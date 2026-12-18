@@ -135,6 +135,9 @@
   <data name="Text_01d7e78ca148" xml:space="preserve">
     <value>萨雷什掉落幻境传奇：1/N</value>
   </data>
+  <data name="Text_01d9f1323b9d" xml:space="preserve">
+    <value>旧版 / 未被引用</value>
+  </data>
   <data name="Text_01deac2c6a06" xml:space="preserve">
     <value>以地图显示当天每个难度的迷宫：房间、通往伊泽洛的最短路线、陷阱、谜题、黑影祭坛、钥匙和门。</value>
   </data>
@@ -1288,6 +1291,9 @@
   </data>
   <data name="Text_126b8d3e1100" xml:space="preserve">
     <value>重新加载账号</value>
+  </data>
+  <data name="Text_12b7dd3c2d60" xml:space="preserve">
+    <value>野兽工艺</value>
   </data>
   <data name="Text_12b9b4fa9837" xml:space="preserve">
     <value>紫晶</value>
@@ -2658,6 +2664,9 @@
   <data name="Text_2622a68ee9da" xml:space="preserve">
     <value>与 LocalExile 一致</value>
   </data>
+  <data name="Text_2622cea5c7de" xml:space="preserve">
+    <value>高阶势力</value>
+  </data>
   <data name="Text_262be24adfee" xml:space="preserve">
     <value>区域等级</value>
   </data>
@@ -3541,6 +3550,9 @@
   </data>
   <data name="Text_32e62d5d8917" xml:space="preserve">
     <value>网页使用此本机端口。要同时使用第二个网页，请为其设置另一个端口。</value>
+  </data>
+  <data name="Text_32faeb3d6401" xml:space="preserve">
+    <value>隐匿</value>
   </data>
   <data name="Text_32fb7334a2c6" xml:space="preserve">
     <value>已保存个人访问令牌</value>
@@ -4931,6 +4943,9 @@
   </data>
   <data name="Text_482e7662e079" xml:space="preserve">
     <value>在个人仓库中用 Ctrl+单击或 Ctrl+Shift+单击时，将已注册的通货直接存入扩展通货页。</value>
+  </data>
+  <data name="Text_4836831594c4" xml:space="preserve">
+    <value>特殊词缀</value>
   </data>
   <data name="Text_484b4c464f7e" xml:space="preserve">
     <value>宝石经验</value>
@@ -8440,6 +8455,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7de3d6ccd781" xml:space="preserve">
     <value>请用 Steam 手机应用扫描此二维码（Steam 令牌，然后点击扫描按钮）并确认登录。游戏来自你自己的 Steam 账号，该账号的库中需要有流放之路。</value>
   </data>
+  <data name="Text_7de5a138fd9b" xml:space="preserve">
+    <value>追忆</value>
+  </data>
   <data name="Text_7def4e5a805e" xml:space="preserve">
     <value>“开始游戏”每天最多获取一次最新的 LocalExile，获取前会先备份你的存档。包含你自己更改的副本不会被改动。</value>
   </data>
@@ -11794,6 +11812,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_afbb2e8b37b4" xml:space="preserve">
     <value>无法运行 git：{0}。请安装 Git for Windows，然后重新打开启动器。</value>
   </data>
+  <data name="Text_afbdf593317c" xml:space="preserve">
+    <value>同时列出普通 3.29 工艺中无法获得的旧版或未被引用词缀</value>
+  </data>
   <data name="Text_afc05ca34f9e" xml:space="preserve">
     <value>在你的复刻（origin）上，不在 LocalExile 上</value>
   </data>
@@ -12569,6 +12590,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bae1e8710ff4" xml:space="preserve">
     <value>请保持必需的玩法模块组启用。这些模块未声明可以单独禁用。</value>
+  </data>
+  <data name="Text_baf47053cb83" xml:space="preserve">
+    <value>旧版 / 其他</value>
   </data>
   <data name="Text_baf5d82057e7" xml:space="preserve">
     <value>兰花紫</value>
@@ -15642,6 +15666,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e9d8992f3481" xml:space="preserve">
     <value>disable</value>
   </data>
+  <data name="Text_e9de01d2929a" xml:space="preserve">
+    <value>重组器</value>
+  </data>
   <data name="Text_e9e895e3c405" xml:space="preserve">
     <value>进入可游玩区域以使用实时控制，或停止 Gateway 以保存启用设置。</value>
   </data>
@@ -15815,6 +15842,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ec0a7a7da019" xml:space="preserve">
     <value>客户端正在运行：“开始游戏”会将其关闭并重新启动。</value>
+  </data>
+  <data name="Text_ec12cce44f59" xml:space="preserve">
+    <value>穿越（神庙）</value>
   </data>
   <data name="Text_ec2480809846" xml:space="preserve">
     <value>达到该价值的普通、魔法或稀有物品需有玩家愿意付费的卖点（1 阶词缀、分裂、综合、腐化、势力、升阶或重组词缀等）才会上架。缺少卖点的多数不上架，少数低价出售。靴子还需移动速度。0 表示不限。</value>

@@ -1650,8 +1650,11 @@ write and gives it to the character in game.
   item of that base has: a cluster jewel's "Adds N Passive Skills", which also holds its theme (what its small passives
   grant), and its jewel sockets. Without them it adds no passive. Explicit modifiers the new base can have stay.
 - **Add modifiers** (left): one kind at a time: prefixes, suffixes, the bench's crafted modifiers, what each influence
-  on the item adds, the base's enchantments (to put one back), corruption and Eldritch implicits, or any modifier
-  without rules. Each shows its tier (T1 the best),
+  on the item adds, the base's enchantments (to put one back), corruption and Eldritch implicits, special crafting-source
+  categories from the Gateway (Beastcrafted, Essence, Incursion (Temple), Veiled, Delve, Synthesis, Elevated influence,
+  Recombinator, Enchantments, Map fragments, Special modifiers, Legacy / unreferenced), or any modifier without rules.
+  **Legacy / other** also lists zero-weight modifiers no 3.29 crafting system references; it is off by default. Each
+  shows its tier (T1 the best),
   its range as the game words it, its affix name and the item level it needs; **Best tier only** keeps the best tier for
   the item level of each group, **Above item level** also lists those that need more. Double-click, Enter or **+** adds one.
 - The item (middle): rarity, item level, quality, sockets as `/sockets` takes them (shown as coloured, linked circles;

@@ -132,8 +132,10 @@
             </TextBox>
             <WrapPanel DockPanel.Dock="Top" Margin="0,2,0,2">
               <CheckBox x:Name="BestTiers" Content="{l:Loc 'Best tier only'}" IsChecked="True" IsCheckedChanged="ModFilterChanged" Margin="0,0,12,0" />
-              <CheckBox x:Name="AnyLevel" Content="{l:Loc 'Above item level'}" IsCheckedChanged="ModFilterChanged"
+              <CheckBox x:Name="AnyLevel" Content="{l:Loc 'Above item level'}" IsCheckedChanged="ModFilterChanged" Margin="0,0,12,0"
                         ToolTip.Tip="{l:Loc 'Also list modifiers that need a higher item level than the item has'}" />
+              <CheckBox x:Name="ShowLegacy" Content="{l:Loc 'Legacy / other'}" IsCheckedChanged="ModFilterChanged"
+                        ToolTip.Tip="{l:Loc 'Also list legacy or unreferenced modifiers that are not available from normal 3.29 crafting'}" />
             </WrapPanel>
             <TextBlock x:Name="ModHint" DockPanel.Dock="Top" Classes="secondary" FontSize="11.5" TextWrapping="Wrap" Margin="0,0,0,4" />
             <ListBox x:Name="ModList" ScrollViewer.HorizontalScrollBarVisibility="Disabled" DoubleTapped="ModListDoubleClick" KeyDown="ModListKeyDown">
