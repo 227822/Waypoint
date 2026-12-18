@@ -5106,6 +5106,9 @@
   <data name="Text_4a1c51ca77b8" xml:space="preserve">
     <value>Выбор модов применяется при следующем запуске Gateway. «Собрать выбранный» компилирует исходники мода.</value>
   </data>
+  <data name="Text_4a32ee655786" xml:space="preserve">
+    <value>Обычное качество</value>
+  </data>
   <data name="Text_4a416d8a0cdb" xml:space="preserve">
     <value>Недоступно в этой копии</value>
   </data>
@@ -5600,6 +5603,9 @@
   </data>
   <data name="Text_5174093cf95b" xml:space="preserve">
     <value>Оставить старую версию: она не будет обновляться.</value>
+  </data>
+  <data name="Text_5195515f0eed" xml:space="preserve">
+    <value>Без качества</value>
   </data>
   <data name="Text_5199860e98ea" xml:space="preserve">
     <value>Новое имя для {0}</value>
@@ -15326,6 +15332,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e2db0b44df99" xml:space="preserve">
     <value>Точка из данных комнаты; реальные монстры и их позиции могут отличаться.</value>
+  </data>
+  <data name="Text_e2dc41e5935a" xml:space="preserve">
+    <value>{0}: +{1}%</value>
   </data>
   <data name="Text_e2f845426da4" xml:space="preserve">
     <value>Клиент игры в этой папке — ссылка на другую папку. Сначала сделайте его копию.</value>

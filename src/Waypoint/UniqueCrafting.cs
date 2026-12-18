@@ -65,6 +65,13 @@ static class UniqueCrafting
     static bool SameOption(UniqueRollOption a, UniqueRollOption b) =>
         a.Id == b.Id && a.Values.SequenceEqual(b.Values);
 
+    /// <summary>Whether an option cannot join another drawn slot's: the same option, or in a pool that repeats only one it
+    /// excludes.</summary>
+    static bool Blocked(UniqueRollPool pool, UniqueRollOption option, UniqueRollOption other) =>
+        pool.Repeats
+            ? option.Excludes?.Contains(other.Id) == true || other.Excludes?.Contains(option.Id) == true
+            : SameOption(option, other);
+
     static (int Index, UniqueRollOption Option)? FindOption(UniqueRollPool pool, CraftedMod mod)
     {
         UniqueRollOption? fallback = null, sameValues = null;
@@ -149,7 +156,7 @@ static class UniqueCrafting
     }
 
     /// <summary>The options a drawn slot may take now: weighted above zero, not the same option (id and values) as any
-    /// other drawn slot of the unique whatever its pool, and adhering to this pool's "family" or "stats" distinct rule
+    /// other drawn slot of the unique whatever its pool (in a pool that repeats: none another slot excludes), and adhering to this pool's "family" or "stats" distinct rule
     /// against the other draws of the same pool.</summary>
     public static IReadOnlyList<UniqueRollOption> OptionsForSlot(CraftUnique unique, IReadOnlyList<CraftedMod> mods, int slot,
         IReadOnlyDictionary<string, CraftMod> catalogMods)
@@ -171,7 +178,7 @@ static class UniqueCrafting
         foreach (var option in pool.Options)
         {
             if (option.Weight <= 0) continue;
-            if (taken.Any(o => SameOption(o, option))) continue;
+            if (taken.Any(o => Blocked(pool, option, o))) continue;
             if (Conflicts(pool, option, samePool, catalogMods)) continue;
             options.Add(option);
         }
@@ -200,7 +207,7 @@ static class UniqueCrafting
     }
 
     /// <summary>Rolls every random modifier slot of a unique: each draw is chosen by weight among the options still allowed
-    /// (no draw may repeat the same option as another slot of the unique whatever its pool, and no shared family or stat
+    /// (no draw may repeat the same option as another slot of the unique whatever its pool unless the pool repeats, and no shared family or stat
     /// for a pool's "family"/"stats" rule), then each of its values rolls evenly within its range. Other mods, a Foulborn
     /// replacement and a chosen corruption implicit stay as they are. Without active mods the unique's template mods are
     /// the starting point.</summary>
@@ -233,8 +240,8 @@ static class UniqueCrafting
                 for (int index = 0; index < pool.Options.Count; index++)
                 {
                     var option = pool.Options[index];
-                    if (option.Weight <= 0 || takenIndices.Contains(index)) continue;
-                    if (rolled.Any(r => r.PoolIndex != rollIndex && SameOption(r.Option, option))) continue;
+                    if (option.Weight <= 0 || !pool.Repeats && takenIndices.Contains(index)) continue;
+                    if (rolled.Any(r => (pool.Repeats || r.PoolIndex != rollIndex) && Blocked(pool, option, r.Option))) continue;
                     if (Conflicts(pool, option, taken, catalogMods)) continue;
                     candidates.Add((index, option));
                     total += option.Weight;

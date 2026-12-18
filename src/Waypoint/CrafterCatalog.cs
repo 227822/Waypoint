@@ -41,9 +41,17 @@ sealed record CraftCluster(int Size, string Passives, int Min, int Max, IReadOnl
 /// <param name="Pools">"pool" (prefixes and suffixes), "crafted", "corrupted", "eldritch", and "shaper" … "warlord" (what
 /// an influence adds).</param>
 /// <param name="Enchants">Empty for most bases, and for every base of a Gateway that does not list them yet.</param>
+/// <param name="QualityTypes">The ids of the quality types (catalysts, chisels) the base takes, in the catalog's order.</param>
 sealed record CraftBase(string Id, string Name, string Class, int Width, int Height, int DropLevel, IReadOnlyList<int> Requirements,
     int Sockets, bool Quality, IReadOnlyList<string> Implicits, IReadOnlyDictionary<string, int> Pools, IReadOnlyList<CraftEnchant> Enchants,
-    CraftCluster? Cluster = null);
+    CraftCluster? Cluster = null, IReadOnlyList<string>? QualityTypes = null);
+
+/// <summary>A quality type from a catalog "quality" line: what it raises (a catalyst or chisel), the tags of the mods it
+/// raises (none: all of the kinds it raises), and the kinds it raises (implicit, enchant, prefix, suffix, explicit).</summary>
+sealed record CraftQuality(string Id, string Name, string Item, IReadOnlyList<string> Tags, IReadOnlyList<string> Raises);
+
+/// <summary>A row of the quality type box: a type's id (null for the base's ordinary quality or none) and its text.</summary>
+sealed record QualityTypeRow(string? Id, string Text);
 
 sealed record DescriptionVariant(IReadOnlyList<string> When, string Text, IReadOnlyList<(string Name, int Stat)> Handlers);
 
@@ -61,16 +69,18 @@ sealed record UniqueMod(string Id, string Section, IReadOnlyList<int> Values, IR
 
 /// <summary>One option a random unique modifier pool can draw: a mod, a representative roll, its own ranges, a weight
 /// (left out of the catalog when 1, a fraction on Forbidden jewels) and an optional label for a choice the mod's wording cannot name.</summary>
+/// <param name="Excludes">In a pool that repeats: the mods this option cannot be on the item with (its own id: once only).</param>
 sealed record UniqueRollOption(string Id, IReadOnlyList<int> Values, IReadOnlyList<(int Min, int Max)> Ranges,
-    double Weight = 1, string? Label = null);
+    double Weight = 1, string? Label = null, IReadOnlyList<string>? Excludes = null);
 
 /// <summary>A random unique modifier pool from a catalog "unique" line ("rolls"): the options it draws from and how
 /// several draws of it stay distinct.</summary>
-sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options);
+/// <param name="Repeats">The same option can be drawn more than once (Precursor's Emblem).</param>
+sealed record UniqueRollPool(string? Distinct, IReadOnlyList<UniqueRollOption> Options, bool Repeats = false);
 
 /// <summary>A selectable unique from a catalog "unique" line (a definition or one of its variants).</summary>
 sealed record CraftUnique(string Name, string Base, string Class, int ItemLevel, IReadOnlyList<string> States, int Fractured,
-    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null);
+    bool Volatile, IReadOnlyList<UniqueMod> Mods, IReadOnlyList<UniqueRollPool>? Rolls = null, int MaxQuality = 0);
 
 /// <summary>
 /// What the item crafter offers, from the Gateway itself (<c>GameServer.Gateway crafter</c>, the server's
@@ -86,6 +96,7 @@ sealed class CrafterCatalog
     public IReadOnlyList<RareWord> Words { get; }
     public IReadOnlyList<CraftUnique> Uniques { get; }
     public IReadOnlyList<CraftSource> Sources { get; }
+    public IReadOnlyDictionary<string, CraftQuality> Qualities { get; }
     readonly Dictionary<string, StatDescription> _descriptions;
     readonly Dictionary<int, Dictionary<string, int>> _tiers = [];
 
@@ -94,7 +105,7 @@ sealed class CrafterCatalog
 
     CrafterCatalog(Dictionary<string, string> classes, List<CraftBase> bases, Dictionary<string, CraftMod> mods,
         Dictionary<int, IReadOnlyList<CraftMod>> pools, Dictionary<string, StatDescription> descriptions, List<RareWord> words,
-        List<CraftUnique>? uniques = null, List<CraftSource>? sources = null)
+        List<CraftUnique>? uniques = null, List<CraftSource>? sources = null, IReadOnlyDictionary<string, CraftQuality>? qualities = null)
     {
         Classes = classes;
         Bases = bases;
@@ -104,6 +115,7 @@ sealed class CrafterCatalog
         Words = words;
         Uniques = uniques ?? [];
         Sources = sources ?? [];
+        Qualities = qualities ?? new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
     }
 
     static CrafterCatalog? _loaded;
@@ -165,6 +177,7 @@ sealed class CrafterCatalog
         var uniques = new List<CraftUnique>();
         var sources = new List<CraftSource>();
         var seenSources = new HashSet<string>(StringComparer.Ordinal);
+        var qualities = new Dictionary<string, CraftQuality>(StringComparer.Ordinal);
         foreach (string line in jsonLines.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
             if (!line.StartsWith('{')) continue;
@@ -208,11 +221,16 @@ sealed class CrafterCatalog
                         Int(e, "dropLevel"), [.. e.GetProperty("requirements").EnumerateArray().Select(r => r.GetInt32())], Int(e, "sockets"),
                         e.GetProperty("quality").GetBoolean(), [.. e.GetProperty("implicits").EnumerateArray().Select(m => m.GetString()!)], pools,
                         e.TryGetProperty("enchants", out var enchants) ? [.. enchants.EnumerateArray().Select(Enchant)] : [],
-                        e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null));
+                        e.TryGetProperty("cluster", out var cluster) ? Cluster(cluster) : null,
+                        e.TryGetProperty("qualityTypes", out var qualityTypes) ? [.. qualityTypes.EnumerateArray().Select(q => q.GetString()!)] : null));
                     break;
                 case "desc":
                     var description = ParseDescription(e);
                     foreach (string stat in description.Stats) descriptions.TryAdd(stat, description);
+                    break;
+                case "quality":
+                    string qualityItem = e.TryGetProperty("item", out var qItem) && qItem.ValueKind == JsonValueKind.String ? qItem.GetString() ?? "" : "";
+                    qualities[Str(e, "id")] = new CraftQuality(Str(e, "id"), Str(e, "name"), qualityItem, Strings(e, "tags"), Strings(e, "raises"));
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));
@@ -228,12 +246,13 @@ sealed class CrafterCatalog
                                 ? [.. foulborn.EnumerateArray().Select(ParseFoulbornMod)] : null,
                             m.TryGetProperty("roll", out var roll) && roll.ValueKind == JsonValueKind.Number ? roll.GetInt32() : null))],
                         e.TryGetProperty("rolls", out var rolls) && rolls.ValueKind == JsonValueKind.Array
-                            ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null));
+                            ? [.. rolls.EnumerateArray().Select(ParseRollPool)] : null,
+                        e.TryGetProperty("maxQuality", out var maxQuality) ? maxQuality.GetInt32() : 0));
                     break;
             }
         }
         var resolved = poolIds.ToDictionary(p => p.Key, p => (IReadOnlyList<CraftMod>)[.. p.Value.Select(mods.GetValueOrDefault).OfType<CraftMod>()]);
-        return new(classes, bases, mods, resolved, descriptions, words, uniques, sources);
+        return new(classes, bases, mods, resolved, descriptions, words, uniques, sources, qualities);
     }
 
     static UniqueFoulbornMod ParseFoulbornMod(JsonElement e) => new(Str(e, "id"),
@@ -243,7 +262,8 @@ sealed class CrafterCatalog
     static UniqueRollPool ParseRollPool(JsonElement e) => new(
         e.TryGetProperty("distinct", out var distinct) && distinct.ValueKind == JsonValueKind.String ? distinct.GetString() : null,
         e.TryGetProperty("options", out var options) && options.ValueKind == JsonValueKind.Array
-            ? [.. options.EnumerateArray().Select(ParseRollOption)] : []);
+            ? [.. options.EnumerateArray().Select(ParseRollOption)] : [],
+        Bool(e, "repeats", false));
 
     static UniqueRollOption ParseRollOption(JsonElement e) => new(Str(e, "id"),
         e.TryGetProperty("values", out var values) && values.ValueKind == JsonValueKind.Array
@@ -251,7 +271,9 @@ sealed class CrafterCatalog
         e.TryGetProperty("ranges", out var ranges) && ranges.ValueKind == JsonValueKind.Array
             ? [.. ranges.EnumerateArray().Select(r => (r[0].GetInt32(), r[1].GetInt32()))] : [],
         e.TryGetProperty("weight", out var weight) && weight.ValueKind == JsonValueKind.Number ? weight.GetDouble() : 1,
-        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null);
+        e.TryGetProperty("label", out var label) && label.ValueKind == JsonValueKind.String ? label.GetString() : null,
+        e.TryGetProperty("excludes", out var excludes) && excludes.ValueKind == JsonValueKind.Array
+            ? [.. excludes.EnumerateArray().Select(x => x.GetString()!)] : null);
 
     internal static StatDescription ParseDescription(JsonElement e) => new(
         [.. e.GetProperty("stats").EnumerateArray().Select(s => s.GetString()!)],
@@ -276,6 +298,8 @@ sealed class CrafterCatalog
     }
 
     static string Str(JsonElement e, string name) => e.GetProperty(name).GetString() ?? "";
+    static IReadOnlyList<string> Strings(JsonElement e, string name) =>
+        e.TryGetProperty(name, out var array) && array.ValueKind == JsonValueKind.Array ? [.. array.EnumerateArray().Select(s => s.GetString()!)] : [];
     static int Int(JsonElement e, string name) => e.GetProperty(name).GetInt32();
     static bool Bool(JsonElement e, string name, bool fallback) =>
         e.TryGetProperty(name, out var value) && value.ValueKind is JsonValueKind.True or JsonValueKind.False
@@ -319,6 +343,43 @@ sealed class CrafterCatalog
         b?.Cluster?.Passives == mod.Id && Theme(b, [m]) is { } theme ? [.. Lines(mod, m.Values), .. ThemeLines(theme)] : Lines(mod, m.Values);
 
     public StatDescription? Description(string stat) => _descriptions.GetValueOrDefault(stat);
+
+    /// <summary>The rows of a base's quality type box: its ordinary quality (or none), then each of its types as "Item: what the
+    /// type raises" (the part of its Name in parentheses).</summary>
+    public static IReadOnlyList<QualityTypeRow> QualityTypeRows(CraftBase? b, IReadOnlyList<CraftQuality> types) =>
+        [new QualityTypeRow(null, b?.Quality == true ? L.Text("Ordinary quality") : L.Text("No quality")),
+         .. types.Select(q => new QualityTypeRow(q.Id, $"{q.Item}: {Inside(q.Name)}"))];
+
+    static string Inside(string name)
+    {
+        int open = name.IndexOf('(');
+        return open < 0 ? name : name[(open + 1)..].TrimEnd(')');
+    }
+
+    /// <summary>The quality types a base takes, in the base's order; unknown ids are skipped. None for no base.</summary>
+    public IReadOnlyList<CraftQuality> QualitiesOf(CraftBase? b) =>
+        b?.QualityTypes is { } types ? [.. types.Select(Qualities.GetValueOrDefault).OfType<CraftQuality>()] : [];
+
+    /// <summary>The mod with the values a quality type raises it to: each scalable value times (100 + percent)%, rounded toward
+    /// zero. Returns m itself when the quality is null, percent is 0, or the type does not raise this mod.</summary>
+    public static CraftedMod Raised(CraftedMod m, CraftMod mod, CraftQuality? quality, int percent)
+    {
+        if (quality is null || percent == 0 || mod.Unscalable) return m;
+        string? kind = m.Section switch
+        {
+            "implicit" => "implicit",
+            "enchant" => "enchant",
+            "explicit" => mod.Generation == 1 ? "prefix" : mod.Generation == 2 ? "suffix" : "explicit",
+            _ => null,
+        };
+        if (kind is null || !quality.Raises.Contains(kind)) return m;
+        if (quality.Tags.Count > 0 && !quality.Tags.Any(t => mod.Tags.Contains(t))) return m;
+        var raised = new CraftedMod { Id = m.Id, Section = m.Section, Values = [.. m.Values] };
+        for (int i = 0; i < raised.Values.Count && i < mod.Stats.Count; i++)
+            if (mod.Stats[i].Scalable)
+                raised.Values[i] = (int)decimal.Truncate((decimal)raised.Values[i] * (100 + percent) / 100);
+        return raised;
+    }
 
     /// <summary>The mods a new item of the base has: its enchantments with the base's values (a cluster jewel adds no
     /// passive without them), then its implicits at their best.</summary>

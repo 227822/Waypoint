@@ -5106,6 +5106,9 @@
   <data name="Text_4a1c51ca77b8" xml:space="preserve">
     <value>启用设置将在下次启动 Gateway 时生效。“构建所选”会编译此模组的源码。</value>
   </data>
+  <data name="Text_4a32ee655786" xml:space="preserve">
+    <value>普通品质</value>
+  </data>
   <data name="Text_4a416d8a0cdb" xml:space="preserve">
     <value>此源码副本中不可用</value>
   </data>
@@ -5600,6 +5603,9 @@
   </data>
   <data name="Text_5174093cf95b" xml:space="preserve">
     <value>保留旧版本；它不会更新。</value>
+  </data>
+  <data name="Text_5195515f0eed" xml:space="preserve">
+    <value>无品质</value>
   </data>
   <data name="Text_5199860e98ea" xml:space="preserve">
     <value>{0} 的新名称</value>
@@ -15326,6 +15332,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e2db0b44df99" xml:space="preserve">
     <value>房间预设锚点；实际怪物及其位置可能不同。</value>
+  </data>
+  <data name="Text_e2dc41e5935a" xml:space="preserve">
+    <value>{0}: +{1}%</value>
   </data>
   <data name="Text_e2f845426da4" xml:space="preserve">
     <value>此文件夹的游戏客户端是指向另一个文件夹的链接。请先为它创建副本。</value>
