@@ -425,6 +425,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>When on, currency-style drops (orbs, scrolls, fragments, scarabs, essences, fossils, resonators, oils, catalysts, splinters, breachstones, delirium orbs, divination cards, incubators, vault keys) are automatically picked up and deposited into matching stash tabs when they drop in your area. Items you dropped yourself are left alone, and anything that does not fit stays on the ground. Can also be toggled with /qol autostash [on|off].</value>
   </data>
+  <data name="Text_067df14b1846" xml:space="preserve">
+    <value>Chance for a map to hold a captive djinn guarded by Rotheld Wardens (Varashta's Wishes and a Mirage of the map). -1: the game's chance (3.30): 5% in the Atlas's maps, 8% in older and tierless maps, 3% in Ruthless, none in unique maps. 0 to 100: that chance in every map. A map's map_mirage_chance_+% increases it.</value>
+  </data>
   <data name="Text_069d94390a6c" xml:space="preserve">
     <value>Check Frida</value>
   </data>
@@ -1091,6 +1094,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_0f94768a7880" xml:space="preserve">
     <value>Scourge Orb: left out of the pool</value>
   </data>
+  <data name="Text_0f9ae1b9799f" xml:space="preserve">
+    <value>Atlas passive tree</value>
+  </data>
   <data name="Text_0fa5ec4ebbe9" xml:space="preserve">
     <value>Refresh local status (F5)</value>
   </data>
@@ -1217,6 +1223,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   <data name="Text_11a02c8c8502" xml:space="preserve">
     <value>Maximizes numeric stat rolls (like a built-in Divine Orb) on Magic/Rare items when crafting with currency orbs (/tto_maxroll).</value>
   </data>
+  <data name="Text_11a1d44dd072" xml:space="preserve">
+    <value>Multiplies the points from the four Labyrinth ascendancy awards. 1 keeps the live values.</value>
+  </data>
   <data name="Text_11a62c23412b" xml:space="preserve">
     <value>city</value>
   </data>
@@ -1255,6 +1264,9 @@ Your saves were backed up before applying. Start the servers and log in to play.
   </data>
   <data name="Text_121e08966248" xml:space="preserve">
     <value>No usable client was found. Searched {0}.</value>
+  </data>
+  <data name="Text_1220c4aab045" xml:space="preserve">
+    <value>Scales what Empowerment does to an enemy. Per point of Empowerment the enemy gains 1% monster toughness, 0.5% damage, 1% item rarity, 0.5% item quantity and 1% experience. These amounts are estimates, not retail values.</value>
   </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>Appearance saved.</value>
@@ -1893,6 +1905,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1b692fee11f2" xml:space="preserve">
     <value>One card's own chance (card name: factor)</value>
   </data>
+  <data name="Text_1b69b97097bf" xml:space="preserve">
+    <value>Afarud Packs per Mirage</value>
+  </data>
   <data name="Text_1b7432d5feb3" xml:space="preserve">
     <value>twisted</value>
   </data>
@@ -2085,11 +2100,17 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>Waypoint offers to install Frida when you use a feature that needs it.</value>
   </data>
+  <data name="Text_1edccdbfcd97" xml:space="preserve">
+    <value>Passive skill tree</value>
+  </data>
   <data name="Text_1edce696fe4f" xml:space="preserve">
     <value>Leave this client as it is</value>
   </data>
   <data name="Text_1f08634207ab" xml:space="preserve">
     <value>Show operation log</value>
+  </data>
+  <data name="Text_1f0d72a8abe1" xml:space="preserve">
+    <value>Packs of Afarud Shieldbearers and Bladedancers in each Mirage. Afarud monsters can drop the Afarud uniques; the Mirage's Astral monsters, its Astral Wardens and Ridan can drop the Restored Maraketh uniques.</value>
   </data>
   <data name="Text_1f14def65c07" xml:space="preserve">
     <value>{0}, {1}, in use</value>
@@ -2228,6 +2249,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_2116693c448c" xml:space="preserve">
     <value>This league is ended or does not allow new characters. Module choices are read-only.</value>
+  </data>
+  <data name="Text_212123ee18d5" xml:space="preserve">
+    <value>Multiplies passive skill points from character levels and quest/generic Books of Skill. 1 keeps the live values.</value>
   </data>
   <data name="Text_2125db5eddda" xml:space="preserve">
     <value>LocalExile is ready</value>
@@ -2387,6 +2411,9 @@ Close the game and anything else using that folder, then try again.</value>
   </data>
   <data name="Text_22f51c1eee46" xml:space="preserve">
     <value>When a LocalExile folder that has a game client gets another version from Steam:</value>
+  </data>
+  <data name="Text_22fc0a216ebb" xml:space="preserve">
+    <value>Unlock All Sentinel Slots</value>
   </data>
   <data name="Text_230841178e46" xml:space="preserve">
     <value>Could not open download page: </value>
@@ -2988,6 +3015,9 @@ Change location above to choose somewhere else.</value>
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>Setup stopped</value>
+  </data>
+  <data name="Text_2b37496dff66" xml:space="preserve">
+    <value>Chance for a dropped map without an implicit or an enchantment to carry "Area contains an Empowered Mirage which covers the entire Map". Such a map always holds a captive djinn, and its Mirage has no border: the whole map.</value>
   </data>
   <data name="Text_2b4048cd80c1" xml:space="preserve">
     <value>Nothing matches the search.</value>
@@ -4323,6 +4353,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_3ef245e2b194" xml:space="preserve">
     <value>Ritual altars, encounters and rewards.</value>
   </data>
+  <data name="Text_3ef3148624d3" xml:space="preserve">
+    <value>Multiplies every Atlas passive point source: normal, unique and Nightmare map bonus objectives, Maven invitations, and pinnacle/memory Atlas Books of Skill. 1 keeps the live values.</value>
+  </data>
   <data name="Text_3ef49830a24a" xml:space="preserve">
     <value>Unique Belts</value>
   </data>
@@ -4514,6 +4547,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4246183e5a00" xml:space="preserve">
     <value>Off: it unlocks at once when the monster dies.</value>
+  </data>
+  <data name="Text_424d3f5d8b44" xml:space="preserve">
+    <value>Restore the Sentinel league (3.18.0e): Stalker, Pandemonium and Apex Sentinels that drop from monsters, deploy from the league HUD, empower enemies and grant rewards, with the Sentinel Controller, Sentinel Caches, unique Sentinels, Power Cores and Recombinators, the 3.18.0 drop levels and modifier weights, and an optional LECE plugin for the assembly window.</value>
   </data>
   <data name="Text_42610696b9f9" xml:space="preserve">
     <value>This storage layout can be browsed, but account changes are disabled because its schema or import state is unfamiliar.</value>
@@ -5150,6 +5186,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_4c6bd3223d9b" xml:space="preserve">
     <value>Old versions of uniques (Kaom's Heart before 1.0.0, Bramblejack before 3.19.0 ...) and uniques the game removed, from Path of Building's records (legacyuniques.json: 819 uniques, 692 with old versions, 163 removed). They drop from bosses.</value>
+  </data>
+  <data name="Text_4c7560414d81" xml:space="preserve">
+    <value>Separate multipliers for every passive point source: the passive skill tree, ascendancy, the Atlas tree, Wildwood ascendancy and the Genesis Tree.</value>
   </data>
   <data name="Text_4c764cb6248e" xml:space="preserve">
     <value>Shadow</value>
@@ -6509,6 +6548,9 @@ Waypoint will create a backup first. Equipped gear, flasks, sockets/gems, passiv
   <data name="Text_618d9325ab24" xml:space="preserve">
     <value>Scourge Orb</value>
   </data>
+  <data name="Text_6196662d9b6e" xml:space="preserve">
+    <value>Ascendancy (Labyrinth)</value>
+  </data>
   <data name="Text_619a2ccf126c" xml:space="preserve">
     <value>forest</value>
   </data>
@@ -6760,6 +6802,9 @@ Setup can identify PathOfExile.exe while extraction reads Game.exe in this Local
   </data>
   <data name="Text_64cff1319d2f" xml:space="preserve">
     <value>Action</value>
+  </data>
+  <data name="Text_64d2657bf44e" xml:space="preserve">
+    <value>Scales the chance of each Sentinel reward modifier (currency, uniques, maps, and others) to drop an extra reward from an empowered enemy.</value>
   </data>
   <data name="Text_64de296f520d" xml:space="preserve">
     <value>Chance to keep default area setting (%)</value>
@@ -7360,6 +7405,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>Not started: the game client does not fit this LocalExile.</value>
   </data>
+  <data name="Text_6dac3b2cacd6" xml:space="preserve">
+    <value>Gives every character the Sentinel Controller and lets all three Sentinel slots deploy whatever the Controller's tree powers. Turn it off to play as the league did: a slot deploys only once the Controller has been used and filaments power that slot.</value>
+  </data>
   <data name="Text_6dafb2da0b4c" xml:space="preserve">
     <value>★ Pin</value>
   </data>
@@ -7581,6 +7629,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>First character level affected by the extra player-experience penalty.</value>
+  </data>
+  <data name="Text_7187779eee2a" xml:space="preserve">
+    <value>Per-cell stack limit for ordinary stackable item types in the player inventory and normal stash tabs. 65535 is the wire limit.</value>
   </data>
   <data name="Text_718870a89c04" xml:space="preserve">
     <value>Pick another LocalExile server checkout; the launcher starts again on it</value>
@@ -7827,6 +7878,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_758f487fe8e9" xml:space="preserve">
     <value>Inventory</value>
+  </data>
+  <data name="Text_7596a7abb399" xml:space="preserve">
+    <value>Use numbered chat choices for these characters without opening a native picker. The client plugin is still required.</value>
   </data>
   <data name="Text_7596fade4e2a" xml:space="preserve">
     <value>Calls/s</value>
@@ -8235,6 +8289,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_7b7914b171ea" xml:space="preserve">
     <value>SSF Hardcore</value>
+  </data>
+  <data name="Text_7b7a1aa47669" xml:space="preserve">
+    <value>Offered Wishes (testing)</value>
   </data>
   <data name="Text_7b87ce9947e9" xml:space="preserve">
     <value>Of the flasks that drop (any rarity): one of 214 flask implicits that act when the flask is used, during its effect ("During Effect, ..."), or give a unique's effect during it (Headhunter's and 69 more). Marked, so loot filters show them. 0: never.</value>
@@ -8890,6 +8947,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   <data name="Text_85c520266a0f" xml:space="preserve">
     <value>Default 0 (off): borrowed unique modifiers are curated per unique as their rarest weighted chase outcome in uniquetwists.json. Set above 0 only if you also want extra random same-class borrows during normal twists.</value>
   </data>
+  <data name="Text_85dbe3dc6f6d" xml:space="preserve">
+    <value>For testing: wish names separated by commas (for example "Prosperity, Rust, Fortune"). Each window offers the first ones of the list not chosen yet, whatever the area's level. Empty: random wishes.</value>
+  </data>
   <data name="Text_85e42208a02f" xml:space="preserve">
     <value>No level requirements</value>
   </data>
@@ -9453,6 +9513,9 @@ Switching to it builds and runs that code on this computer with your rights, liv
   </data>
   <data name="Text_8e9a29e2340c" xml:space="preserve">
     <value>New character...</value>
+  </data>
+  <data name="Text_8ea9bd0d9810" xml:space="preserve">
+    <value>Sentinel</value>
   </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>Experience</value>
@@ -10049,6 +10112,9 @@ Dependencies: {3}
   </data>
   <data name="Text_9709653fc80c" xml:space="preserve">
     <value>Trade</value>
+  </data>
+  <data name="Text_970a6eb1a207" xml:space="preserve">
+    <value>Empowerment Strength</value>
   </data>
   <data name="Text_970b08a02cb0" xml:space="preserve">
     <value>Reading local branches and GitHub PR metadata…</value>
@@ -10876,6 +10942,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a307b32442e5" xml:space="preserve">
     <value>Checking your account</value>
   </data>
+  <data name="Text_a31ae6d85f52" xml:space="preserve">
+    <value>Multiplies the Wildwood descendancy layer's points (Primalist, Warden of the Maji, Warlock of the Mists). 1 keeps the live values.</value>
+  </data>
   <data name="Text_a322defaba83" xml:space="preserve">
     <value>Build or install this mod first; its binary manifest is missing.</value>
   </data>
@@ -11134,6 +11203,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a67ecaab2e09" xml:space="preserve">
     <value>Services stopped. Exiting Waypoint.</value>
   </data>
+  <data name="Text_a68026831478" xml:space="preserve">
+    <value>Apply below stack size</value>
+  </data>
   <data name="Text_a685a63b433f" xml:space="preserve">
     <value>Endurance, Frenzy and Power Charges</value>
   </data>
@@ -11190,6 +11262,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a710c2b90913" xml:space="preserve">
     <value>Unsaved changes</value>
+  </data>
+  <data name="Text_a710efac2aa7" xml:space="preserve">
+    <value>Genesis Tree</value>
   </data>
   <data name="Text_a71162b3bbb4" xml:space="preserve">
     <value>network mode is {0}: the character won't move</value>
@@ -11253,6 +11328,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a7ee0e757c44" xml:space="preserve">
     <value>Sanity: only modifiers uniques of that kind of item have</value>
+  </data>
+  <data name="Text_a80203e4dba6" xml:space="preserve">
+    <value>Max stack size</value>
   </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>Needs Gateway running, an enabled built mod, and a client in a playable area (Python + Frida).</value>
@@ -11346,6 +11424,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a9ada4eade1d" xml:space="preserve">
     <value>A save backup will be created before this change.</value>
+  </data>
+  <data name="Text_a9c8cf61662e" xml:space="preserve">
+    <value>Bigger Stacks</value>
   </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>The Eternal Labyrinth</value>
@@ -12069,6 +12150,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_b4cd5d1c0ce4" xml:space="preserve">
     <value>Delve</value>
   </data>
+  <data name="Text_b4d0c1516792" xml:space="preserve">
+    <value>How often monsters drop Sentinels. GGG never published the rate; the default is about one Sentinel per 600 normal monsters before item quantity (magic monsters 3x, rare 12x, unique 25x).</value>
+  </data>
   <data name="Text_b4dc3ae4cc09" xml:space="preserve">
     <value>Compass of Heresy: Possessed chance in a map that has none (%)</value>
   </data>
@@ -12516,6 +12600,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_bb501d7877eb" xml:space="preserve">
     <value>Community</value>
   </data>
+  <data name="Text_bb52f6270a63" xml:space="preserve">
+    <value>Raises per-cell stack limits in the player inventory and normal stash tabs for ordinary stackable item types.</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Next, choose modules and review your league.</value>
   </data>
@@ -12695,6 +12782,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_be46faa4a87c" xml:space="preserve">
     <value>Choose an account from the list, or change your search.</value>
+  </data>
+  <data name="Text_be67b3a576b9" xml:space="preserve">
+    <value>The Sentinel league (3.18): deploy Stalker, Pandemonium and Apex Sentinels to empower monsters for greater rewards.</value>
   </data>
   <data name="Text_be69bdfc52f0" xml:space="preserve">
     <value>On a corrupted rare: takes Fossils from the inventory, rerolls the item by their rules and gives it a new Vaal implicit, or destroys it.</value>
@@ -12933,6 +13023,9 @@ Waypoint will create a save backup first, then create the character with all imp
   <data name="Text_c1a29e503987" xml:space="preserve">
     <value>Deposit items from Rucksack</value>
   </data>
+  <data name="Text_c1bc63e35d10" xml:space="preserve">
+    <value>Multiplies the Genesis Tree points and unlock caps from Breach quests and gifts across all four sub-trees. 1 keeps the live values.</value>
+  </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Update</value>
   </data>
@@ -12980,6 +13073,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_c292f774fcb9" xml:space="preserve">
     <value>/legacy give ... puts this mod's items on the ground for testing.</value>
+  </data>
+  <data name="Text_c29a08235c9a" xml:space="preserve">
+    <value>Sentinel Drop Rate</value>
   </data>
   <data name="Text_c29d9392b89a" xml:space="preserve">
     <value>Everything is in place. Press Play in Waypoint to start the game. Log in with your account: its name goes in the Email field. LocalExile has its own game settings, so your normal Path of Exile keeps its own.</value>
@@ -14319,6 +14415,9 @@ Client: {2}</value>
   <data name="Text_d7f7fd482a81" xml:space="preserve">
     <value>Saresh drops Screams of the Desiccated: 1 in</value>
   </data>
+  <data name="Text_d81023912aac" xml:space="preserve">
+    <value>Chat picker characters</value>
+  </data>
   <data name="Text_d8161e94c679" xml:space="preserve">
     <value>Source unavailable. Updates paused.</value>
   </data>
@@ -14806,6 +14905,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_df59cd0e567a" xml:space="preserve">
     <value>This checkout is older than the launcher hooks, so its Gateway cannot list commands: pull the server's main branch.</value>
+  </data>
+  <data name="Text_df67e7f5324d" xml:space="preserve">
+    <value>Wildwood ascendancy</value>
   </data>
   <data name="Text_df6935185e64" xml:space="preserve">
     <value>The selected LECE bundle does not include version.dll required for Proxy mode.</value>
@@ -15371,6 +15473,9 @@ Your previous character state was backed up before applying. Start the servers a
   </data>
   <data name="Text_e79eb8b4707f" xml:space="preserve">
     <value>Frida is optional and not installed; normal play is available.</value>
+  </data>
+  <data name="Text_e7a216e5570f" xml:space="preserve">
+    <value>Empowered Mirage Map Chance</value>
   </data>
   <data name="Text_e7b8cd4e8858" xml:space="preserve">
     <value>Login and character selection</value>
@@ -16172,6 +16277,9 @@ The client must be a version this LocalExile runs. Or choose Game client in the 
   <data name="Text_f312a057c65e" xml:space="preserve">
     <value>{0} has no Path of Exile client that LocalExile can use.</value>
   </data>
+  <data name="Text_f34b8e023d09" xml:space="preserve">
+    <value>Reward Chance</value>
+  </data>
   <data name="Text_f34ba9fc922c" xml:space="preserve">
     <value>Random name</value>
   </data>
@@ -16490,6 +16598,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_f8fdc6337b21" xml:space="preserve">
     <value>LECE required for {0}</value>
+  </data>
+  <data name="Text_f8fe98b794ee" xml:space="preserve">
+    <value>Passive Multiplier</value>
   </data>
   <data name="Text_f902df3c3516" xml:space="preserve">
     <value>{0} → {1}</value>
@@ -16910,6 +17021,9 @@ Mods at backup: </value>
   </data>
   <data name="Text_fece8604a2c2" xml:space="preserve">
     <value>Game settings</value>
+  </data>
+  <data name="Text_fecefe7584d6" xml:space="preserve">
+    <value>Only item types whose live stack size is below this value are raised; 1,000 keeps high-cap types (Rogue's Markers, Expedition artifacts, lifeforce, gold) at their own limits. Types that turn into another item when full (shards, splinters) keep their own limit.</value>
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>Ocean</value>

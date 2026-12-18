@@ -425,6 +425,9 @@
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>Автоматически подбирает в текущей области и отправляет в подходящие секции тайника сферы, свитки, фрагменты, скарабеев, сущности, ископаемые, резонаторы, масла, катализаторы, осколки, камни Разлома, сферы Делириума, гадальные карты, инкубаторы и ключи от хранилищ. Выброшенные вами вещи и всё, что не поместилось, остаются на земле. Переключение через /qol autostash [on|off].</value>
   </data>
+  <data name="Text_067df14b1846" xml:space="preserve">
+    <value>Шанс встретить на карте пленённого джинна под охраной гнилостных тюремщиков. Освобождение джинна открывает желания Варашты и мираж карты. При -1 действуют шансы версии 3.30. На картах Атласа шанс составляет 5%, на старых картах и картах без тира — 8%, в Беспощадном режиме — 3%. На уникальных картах джинн не появляется. Значение от 0 до 100 задаёт единый шанс для всех карт. Свойство карты map_mirage_chance_+% повышает этот шанс.</value>
+  </data>
   <data name="Text_069d94390a6c" xml:space="preserve">
     <value>Проверить Frida</value>
   </data>
@@ -1091,6 +1094,9 @@
   <data name="Text_0f94768a7880" xml:space="preserve">
     <value>Исключения для сферы Нашествия</value>
   </data>
+  <data name="Text_0f9ae1b9799f" xml:space="preserve">
+    <value>Древо умений Атласа</value>
+  </data>
   <data name="Text_0fa5ec4ebbe9" xml:space="preserve">
     <value>Обновить состояние (F5)</value>
   </data>
@@ -1217,6 +1223,9 @@
   <data name="Text_11a02c8c8502" xml:space="preserve">
     <value>При применении валюты к волшебным и редким предметам доводит числовые значения свойств до максимума, как встроенная божественная сфера (/tto_maxroll).</value>
   </data>
+  <data name="Text_11a1d44dd072" xml:space="preserve">
+    <value>Умножает очки Восхождения за каждое из четырёх прохождений Лабиринта. При значении 1 количество очков не меняется.</value>
+  </data>
   <data name="Text_11a62c23412b" xml:space="preserve">
     <value>Города</value>
   </data>
@@ -1255,6 +1264,9 @@
   </data>
   <data name="Text_121e08966248" xml:space="preserve">
     <value>Подходящий клиент не найден. Поиск: {0}.</value>
+  </data>
+  <data name="Text_1220c4aab045" xml:space="preserve">
+    <value>Изменяет эффект усиления врага. Каждое очко усиления повышает стойкость монстра на 1%, урон на 0,5%, редкость предметов на 1%, количество предметов на 0,5% и получаемый опыт на 1%. Это приблизительные оценки. Значения на официальных серверах могут отличаться.</value>
   </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>Оформление сохранено.</value>
@@ -1893,6 +1905,9 @@
   <data name="Text_1b692fee11f2" xml:space="preserve">
     <value>Шанс отдельной карты (название: множитель)</value>
   </data>
+  <data name="Text_1b69b97097bf" xml:space="preserve">
+    <value>Группы афарудцев в каждом мираже</value>
+  </data>
   <data name="Text_1b7432d5feb3" xml:space="preserve">
     <value>Искажённый</value>
   </data>
@@ -2085,11 +2100,17 @@
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>Waypoint предложит установить Frida при использовании функции, которой она нужна.</value>
   </data>
+  <data name="Text_1edccdbfcd97" xml:space="preserve">
+    <value>Древо пассивных умений</value>
+  </data>
   <data name="Text_1edce696fe4f" xml:space="preserve">
     <value>Оставить этот клиент как есть</value>
   </data>
   <data name="Text_1f08634207ab" xml:space="preserve">
     <value>Показать журнал операций</value>
+  </data>
+  <data name="Text_1f0d72a8abe1" xml:space="preserve">
+    <value>Число групп щитоносцев и танцоров с клинками афарудцев в каждом мираже. Из афарудцев могут выпасть уникальные предметы афарудцев, а из астральных монстров, астральных стражей и Ридана в мираже — восстановленные уникальные предметы маракетов.</value>
   </data>
   <data name="Text_1f14def65c07" xml:space="preserve">
     <value>{0}, {1}, используется</value>
@@ -2228,6 +2249,9 @@
   </data>
   <data name="Text_2116693c448c" xml:space="preserve">
     <value>Эта лига завершена или не допускает новых персонажей. Выбор модулей доступен только для чтения.</value>
+  </data>
+  <data name="Text_212123ee18d5" xml:space="preserve">
+    <value>Умножает очки пассивных умений за уровни персонажа, а также за квестовые и обычные книги умений. При значении 1 количество очков не меняется.</value>
   </data>
   <data name="Text_2125db5eddda" xml:space="preserve">
     <value>LocalExile готов</value>
@@ -2387,6 +2411,9 @@
   </data>
   <data name="Text_22f51c1eee46" xml:space="preserve">
     <value>Когда папка LocalExile, в которой уже есть клиент игры, получает другую версию из Steam:</value>
+  </data>
+  <data name="Text_22fc0a216ebb" xml:space="preserve">
+    <value>Открыть все ячейки Часовых</value>
   </data>
   <data name="Text_230841178e46" xml:space="preserve">
     <value>Не удалось открыть страницу загрузки: </value>
@@ -2988,6 +3015,9 @@
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>Настройка остановлена</value>
+  </data>
+  <data name="Text_2b37496dff66" xml:space="preserve">
+    <value>Шанс того, что выпавшая карта без собственного свойства и зачарования получит свойство «В области есть усиленный мираж, охватывающий всю карту». На такой карте всегда есть пленённый джинн, а мираж не имеет границ и занимает всю карту.</value>
   </data>
   <data name="Text_2b4048cd80c1" xml:space="preserve">
     <value>По запросу ничего не найдено.</value>
@@ -4323,6 +4353,9 @@
   <data name="Text_3ef245e2b194" xml:space="preserve">
     <value>Алтари, сражения и награды Ритуала.</value>
   </data>
+  <data name="Text_3ef3148624d3" xml:space="preserve">
+    <value>Умножает очки умений Атласа из всех источников, включая дополнительные задания обычных и уникальных карт и карт кошмара, приглашения Мейвен и книги умений Атласа за высших боссов и воспоминания. При значении 1 количество очков не меняется.</value>
+  </data>
   <data name="Text_3ef49830a24a" xml:space="preserve">
     <value>Уникальные пояса</value>
   </data>
@@ -4514,6 +4547,9 @@
   </data>
   <data name="Text_4246183e5a00" xml:space="preserve">
     <value>Если выключено, украшение открывается сразу при гибели монстра.</value>
+  </data>
+  <data name="Text_424d3f5d8b44" xml:space="preserve">
+    <value>Возвращает лигу «Часовой» (3.18.0e). Из монстров выпадают Часовые-охотники, Часовые-пандемонии и Апекс-Часовые. Запускайте их с панели лиги, чтобы усиливать врагов и получать награды. Включены пульт управления, тайники Часовых, уникальные Часовые, энергоядра и рекомбинаторы. Уровни выпадения и веса свойств взяты из версии 3.18.0. Для окна сборки доступен дополнительный плагин LECE.</value>
   </data>
   <data name="Text_42610696b9f9" xml:space="preserve">
     <value>Эти данные можно просматривать, но изменение аккаунтов отключено: схема хранения или состояние импорта не распознаны.</value>
@@ -5150,6 +5186,9 @@
   </data>
   <data name="Text_4c6bd3223d9b" xml:space="preserve">
     <value>С боссов выпадают старые версии уникальных предметов (Сердце Каома до 1.0.0, Шипастая броня до 3.19.0 и др.) и удалённые предметы из записей Path of Building. В legacyuniques.json 819 предметов, 692 со старыми версиями и 163 удалённых.</value>
+  </data>
+  <data name="Text_4c7560414d81" xml:space="preserve">
+    <value>Отдельные множители очков для древа пассивных умений, Восхождения, древа Атласа, Восхождения Диколесья и Дерева зарождения.</value>
   </data>
   <data name="Text_4c764cb6248e" xml:space="preserve">
     <value>Бандит</value>
@@ -6509,6 +6548,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_618d9325ab24" xml:space="preserve">
     <value>Сфера Нашествия</value>
   </data>
+  <data name="Text_6196662d9b6e" xml:space="preserve">
+    <value>Восхождение (Лабиринт)</value>
+  </data>
   <data name="Text_619a2ccf126c" xml:space="preserve">
     <value>Лес</value>
   </data>
@@ -6760,6 +6802,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_64cff1319d2f" xml:space="preserve">
     <value>Действие</value>
+  </data>
+  <data name="Text_64d2657bf44e" xml:space="preserve">
+    <value>Изменяет шанс выпадения дополнительной награды из усиленного врага для каждого свойства Часового, дающего награды (валюту, уникальные предметы, карты и другие).</value>
   </data>
   <data name="Text_64de296f520d" xml:space="preserve">
     <value>Шанс сохранить настройки области (%)</value>
@@ -7360,6 +7405,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>Не запущено: игровой клиент не подходит к этому LocalExile.</value>
   </data>
+  <data name="Text_6dac3b2cacd6" xml:space="preserve">
+    <value>Даёт каждому персонажу пульт управления и позволяет запускать Часовых из всех трёх ячеек независимо от питания в древе пульта. Если отключить, действуют правила лиги. Для запуска нужно сначала использовать пульт и подвести питание к нужной ячейке по проводникам.</value>
+  </data>
   <data name="Text_6dafb2da0b4c" xml:space="preserve">
     <value>★ Закрепить</value>
   </data>
@@ -7581,6 +7629,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>Первый уровень персонажа, на котором действует дополнительный штраф к опыту.</value>
+  </data>
+  <data name="Text_7187779eee2a" xml:space="preserve">
+    <value>Максимальный размер стопки обычных складываемых предметов в одной ячейке инвентаря персонажа или обычной вкладки тайника. Предел сетевого протокола — 65535.</value>
   </data>
   <data name="Text_718870a89c04" xml:space="preserve">
     <value>Выбрать другой репозиторий сервера LocalExile; Waypoint перезапустится с ним</value>
@@ -7827,6 +7878,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_758f487fe8e9" xml:space="preserve">
     <value>Инвентарь</value>
+  </data>
+  <data name="Text_7596a7abb399" xml:space="preserve">
+    <value>Для этих персонажей выбор выполняется по номеру в чате без открытия встроенного окна выбора. Клиентский плагин по-прежнему необходим.</value>
   </data>
   <data name="Text_7596fade4e2a" xml:space="preserve">
     <value>Вызовов/с</value>
@@ -8235,6 +8289,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_7b7914b171ea" xml:space="preserve">
     <value>Хардкор (SSF)</value>
+  </data>
+  <data name="Text_7b7a1aa47669" xml:space="preserve">
+    <value>Предлагаемые желания (для тестов)</value>
   </data>
   <data name="Text_7b87ce9947e9" xml:space="preserve">
     <value>Флакон любой редкости может получить одно из 214 собственных свойств при применении или во время действия, в том числе эффект Охотника за головами или ещё 69 уникальных предметов. Метка видна фильтрам. 0 — никогда.</value>
@@ -8890,6 +8947,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_85c520266a0f" xml:space="preserve">
     <value>По умолчанию 0 (выкл.). В uniquetwists.json для каждого уникального предмета подобраны заимствования как самые редкие результаты. Положительное значение добавляет случайные заимствования в том же классе при обычных искажениях.</value>
   </data>
+  <data name="Text_85dbe3dc6f6d" xml:space="preserve">
+    <value>Для тестирования укажите названия желаний через запятую, например «Prosperity, Rust, Fortune». В каждом окне предлагаются первые ещё не выбранные желания из списка независимо от уровня области. Оставьте поле пустым для случайного выбора.</value>
+  </data>
   <data name="Text_85e42208a02f" xml:space="preserve">
     <value>Без требований к уровню</value>
   </data>
@@ -9453,6 +9513,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_8e9a29e2340c" xml:space="preserve">
     <value>Новый персонаж...</value>
+  </data>
+  <data name="Text_8ea9bd0d9810" xml:space="preserve">
+    <value>Часовой</value>
   </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>Опыт</value>
@@ -10049,6 +10112,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_9709653fc80c" xml:space="preserve">
     <value>Торговля</value>
+  </data>
+  <data name="Text_970a6eb1a207" xml:space="preserve">
+    <value>Множитель эффекта усиления</value>
   </data>
   <data name="Text_970b08a02cb0" xml:space="preserve">
     <value>Читаем локальные ветки и данные PR GitHub…</value>
@@ -10876,6 +10942,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a307b32442e5" xml:space="preserve">
     <value>Проверка учётной записи</value>
   </data>
+  <data name="Text_a31ae6d85f52" xml:space="preserve">
+    <value>Умножает очки Восхождения Диколесья для Первобытницы, Хранительницы Маджи и Чернокнижника туманов. При значении 1 количество очков не меняется.</value>
+  </data>
   <data name="Text_a322defaba83" xml:space="preserve">
     <value>Сначала соберите или установите этот мод: его mod.json отсутствует.</value>
   </data>
@@ -11134,6 +11203,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a67ecaab2e09" xml:space="preserve">
     <value>Службы остановлены. Выход из Waypoint.</value>
   </data>
+  <data name="Text_a68026831478" xml:space="preserve">
+    <value>Порог исходного размера стопки</value>
+  </data>
   <data name="Text_a685a63b433f" xml:space="preserve">
     <value>Заряды выносливости, ярости и энергии</value>
   </data>
@@ -11190,6 +11262,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a710c2b90913" xml:space="preserve">
     <value>Несохранённые изменения</value>
+  </data>
+  <data name="Text_a710efac2aa7" xml:space="preserve">
+    <value>Дерево зарождения</value>
   </data>
   <data name="Text_a71162b3bbb4" xml:space="preserve">
     <value>режим работы сети {0}: персонаж не сможет двигаться</value>
@@ -11253,6 +11328,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a7ee0e757c44" xml:space="preserve">
     <value>Строгий режим — только свойства уникальных предметов того же типа</value>
+  </data>
+  <data name="Text_a80203e4dba6" xml:space="preserve">
+    <value>Максимальный размер стопки</value>
   </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>Нужны запущенный Gateway, включённый собранный мод и клиент в игровой области (Python + Frida).</value>
@@ -11346,6 +11424,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a9ada4eade1d" xml:space="preserve">
     <value>Перед изменением будет создана резервная копия сохранений.</value>
+  </data>
+  <data name="Text_a9c8cf61662e" xml:space="preserve">
+    <value>Увеличенные стопки</value>
   </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>Вечный Лабиринт</value>
@@ -12069,6 +12150,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_b4cd5d1c0ce4" xml:space="preserve">
     <value>Спуск</value>
   </data>
+  <data name="Text_b4d0c1516792" xml:space="preserve">
+    <value>Частота выпадения Часовых из монстров. GGG не публиковала точный шанс. По умолчанию без бонусов к количеству предметов выпадает примерно один Часовой на 600 обычных монстров. Для волшебных монстров шанс выше в 3 раза, для редких — в 12, для уникальных — в 25.</value>
+  </data>
   <data name="Text_b4dc3ae4cc09" xml:space="preserve">
     <value>Компас ереси — шанс одержимости на картах без него (%)</value>
   </data>
@@ -12516,6 +12600,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_bb501d7877eb" xml:space="preserve">
     <value>Сообщество</value>
   </data>
+  <data name="Text_bb52f6270a63" xml:space="preserve">
+    <value>Увеличивает размер стопки обычных складываемых предметов в каждой ячейке инвентаря персонажа и обычных вкладок тайника.</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>Далее выберите модули и проверьте свою лигу.</value>
   </data>
@@ -12695,6 +12782,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_be46faa4a87c" xml:space="preserve">
     <value>Выберите аккаунт из списка или измените запрос поиска.</value>
+  </data>
+  <data name="Text_be67b3a576b9" xml:space="preserve">
+    <value>Лига «Часовой» (3.18). Запускайте Часовых-охотников, Часовых-пандемониев и Апекс-Часовых, чтобы усиливать монстров и получать больше наград.</value>
   </data>
   <data name="Text_be69bdfc52f0" xml:space="preserve">
     <value>Для осквернённого редкого предмета. Расходует ископаемые из инвентаря, меняет свойства по их правилам и добавляет новое собственное свойство ваал либо уничтожает предмет.</value>
@@ -12933,6 +13023,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_c1a29e503987" xml:space="preserve">
     <value>Перекладывать добычу из рюкзака в тайник</value>
   </data>
+  <data name="Text_c1bc63e35d10" xml:space="preserve">
+    <value>Умножает очки и пределы разблокировки, которые дают задания Разлома и дары во всех четырёх ветвях Дерева зарождения. При значении 1 исходные значения сохраняются.</value>
+  </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>Обновить</value>
   </data>
@@ -12980,6 +13073,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_c292f774fcb9" xml:space="preserve">
     <value>/legacy give ... создаёт на земле предметы мода для тестов.</value>
+  </data>
+  <data name="Text_c29a08235c9a" xml:space="preserve">
+    <value>Шанс выпадения Часовых</value>
   </data>
   <data name="Text_c29d9392b89a" xml:space="preserve">
     <value>Всё готово. Нажмите «Играть» в Waypoint, чтобы запустить игру. Войдите с учётной записью: её имя вводится в поле «Эл. почта» (Email). У LocalExile собственные настройки игры, поэтому у вашей обычной Path of Exile остаются свои.</value>
@@ -14319,6 +14415,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_d7f7fd482a81" xml:space="preserve">
     <value>«Крики иссушённых» с Сареша — 1 из</value>
   </data>
+  <data name="Text_d81023912aac" xml:space="preserve">
+    <value>Персонажи с выбором через чат</value>
+  </data>
   <data name="Text_d8161e94c679" xml:space="preserve">
     <value>Источник недоступен. Обновления приостановлены.</value>
   </data>
@@ -14806,6 +14905,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_df59cd0e567a" xml:space="preserve">
     <value>Этот репозиторий старше хуков Waypoint, поэтому его Gateway не может вывести список команд: обновите ветку main сервера.</value>
+  </data>
+  <data name="Text_df67e7f5324d" xml:space="preserve">
+    <value>Восхождение Диколесья</value>
   </data>
   <data name="Text_df6935185e64" xml:space="preserve">
     <value>Выбранный пакет LECE не содержит файл version.dll, необходимый для режима прокси.</value>
@@ -15371,6 +15473,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_e79eb8b4707f" xml:space="preserve">
     <value>Frida не обязательна и не установлена; обычная игра доступна.</value>
+  </data>
+  <data name="Text_e7a216e5570f" xml:space="preserve">
+    <value>Шанс выпадения карты с усиленным миражом</value>
   </data>
   <data name="Text_e7b8cd4e8858" xml:space="preserve">
     <value>Вход и выбор персонажа</value>
@@ -16172,6 +16277,9 @@ Waypoint сначала создаст резервную копию сохра�
   <data name="Text_f312a057c65e" xml:space="preserve">
     <value>В {0} нет клиента Path of Exile, с которым может работать LocalExile.</value>
   </data>
+  <data name="Text_f34b8e023d09" xml:space="preserve">
+    <value>Шанс награды</value>
+  </data>
   <data name="Text_f34ba9fc922c" xml:space="preserve">
     <value>Случайное имя</value>
   </data>
@@ -16490,6 +16598,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_f8fdc6337b21" xml:space="preserve">
     <value>Для {0} требуется LECE</value>
+  </data>
+  <data name="Text_f8fe98b794ee" xml:space="preserve">
+    <value>Множители очков пассивных умений</value>
   </data>
   <data name="Text_f902df3c3516" xml:space="preserve">
     <value>{0} → {1}</value>
@@ -16910,6 +17021,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_fece8604a2c2" xml:space="preserve">
     <value>Настройки игры</value>
+  </data>
+  <data name="Text_fecefe7584d6" xml:space="preserve">
+    <value>Увеличивает только стопки с исходным пределом ниже этого значения. При значении 1 000 разбойничьи жетоны, артефакты Экспедиции, жизненная сила и золото сохраняют свой высокий предел. У предметов, превращающихся в другой предмет при заполнении стопки (осколки, щепки), предел всегда остаётся прежним.</value>
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>Океан</value>

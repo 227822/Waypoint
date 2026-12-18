@@ -425,6 +425,9 @@
   <data name="Text_067bb2bccc7d" xml:space="preserve">
     <value>自动拾取当前区域掉落的通货类物品并存入对应仓库页，包括各类宝珠、卷轴、碎片、圣甲虫、精华、化石、共振器、油、催化剂、裂片、裂隙石、迷雾玉、命运卡、孕育石和宝库钥匙。你主动丢弃的物品和放不下的物品留在地面。也可用 /qol autostash [on|off] 切换。</value>
   </data>
+  <data name="Text_067df14b1846" xml:space="preserve">
+    <value>地图中出现由罗斯尔德守卫看守的受困巨灵的几率。解救巨灵后可向瓦拉煞许愿并进入该地图的幻境。设为 -1 时沿用游戏 3.30 的几率，异界图鉴中的地图为 5%，旧版和无阶级地图为 8%，残酷模式为 3%，传奇地图不会出现。设为 0 至 100 时，所有地图均使用指定几率。地图属性 map_mirage_chance_+% 会提高此几率。</value>
+  </data>
   <data name="Text_069d94390a6c" xml:space="preserve">
     <value>检查 Frida</value>
   </data>
@@ -1091,6 +1094,9 @@
   <data name="Text_0f94768a7880" xml:space="preserve">
     <value>灾魇石排除的词缀</value>
   </data>
+  <data name="Text_0f9ae1b9799f" xml:space="preserve">
+    <value>异界天赋树</value>
+  </data>
   <data name="Text_0fa5ec4ebbe9" xml:space="preserve">
     <value>刷新本地状态（F5）</value>
   </data>
@@ -1217,6 +1223,9 @@
   <data name="Text_11a02c8c8502" xml:space="preserve">
     <value>使用通货制作魔法或稀有物品时，将词缀数值取满，效果类似内置神圣石（/tto_maxroll）。</value>
   </data>
+  <data name="Text_11a1d44dd072" xml:space="preserve">
+    <value>调整四次迷宫升华奖励给予的升华点数。设为 1 时保留原值。</value>
+  </data>
   <data name="Text_11a62c23412b" xml:space="preserve">
     <value>城市</value>
   </data>
@@ -1255,6 +1264,9 @@
   </data>
   <data name="Text_121e08966248" xml:space="preserve">
     <value>未找到可用的客户端。已搜索：{0}。</value>
+  </data>
+  <data name="Text_1220c4aab045" xml:space="preserve">
+    <value>调整强化对敌人的影响。每点强化使怪物的坚韧提高 1%、伤害提高 0.5%、物品稀有度提高 1%、物品数量提高 0.5%、经验值提高 1%。这些数值均为估算值，官方服的实际数值可能不同。</value>
   </data>
   <data name="Text_122b49fe8f4e" xml:space="preserve">
     <value>外观已保存。</value>
@@ -1893,6 +1905,9 @@
   <data name="Text_1b692fee11f2" xml:space="preserve">
     <value>单张卡的几率（卡名：倍率）</value>
   </data>
+  <data name="Text_1b69b97097bf" xml:space="preserve">
+    <value>每个幻境中的阿法鲁德怪群数</value>
+  </data>
   <data name="Text_1b7432d5feb3" xml:space="preserve">
     <value>扭曲</value>
   </data>
@@ -2085,11 +2100,17 @@
   <data name="Text_1ecc776c6f65" xml:space="preserve">
     <value>使用需要 Frida 的功能时，Waypoint 会提示安装。</value>
   </data>
+  <data name="Text_1edccdbfcd97" xml:space="preserve">
+    <value>天赋树</value>
+  </data>
   <data name="Text_1edce696fe4f" xml:space="preserve">
     <value>保持此客户端不变</value>
   </data>
   <data name="Text_1f08634207ab" xml:space="preserve">
     <value>显示操作日志</value>
+  </data>
+  <data name="Text_1f0d72a8abe1" xml:space="preserve">
+    <value>每个幻境中阿法鲁德持盾者和舞刃者的怪群数量。阿法鲁德怪物可掉落阿法鲁德传奇物品。幻境中的星界怪物、星界守卫和里丹可掉落复原的马拉克斯传奇物品。</value>
   </data>
   <data name="Text_1f14def65c07" xml:space="preserve">
     <value>{0}，{1}，使用中</value>
@@ -2228,6 +2249,9 @@
   </data>
   <data name="Text_2116693c448c" xml:space="preserve">
     <value>此联盟已结束或不允许创建新角色。模块选择为只读。</value>
+  </data>
+  <data name="Text_212123ee18d5" xml:space="preserve">
+    <value>调整角色升级以及使用任务和通用天赋之书获得的天赋点数。设为 1 时保留原值。</value>
   </data>
   <data name="Text_2125db5eddda" xml:space="preserve">
     <value>LocalExile 已就绪</value>
@@ -2387,6 +2411,9 @@
   </data>
   <data name="Text_22f51c1eee46" xml:space="preserve">
     <value>当已有游戏客户端的 LocalExile 文件夹从 Steam 获取另一个版本时：</value>
+  </data>
+  <data name="Text_22fc0a216ebb" xml:space="preserve">
+    <value>解锁所有守望栏位</value>
   </data>
   <data name="Text_230841178e46" xml:space="preserve">
     <value>无法打开下载页面：</value>
@@ -2988,6 +3015,9 @@
   </data>
   <data name="Text_2b28514da699" xml:space="preserve">
     <value>安装已停止</value>
+  </data>
+  <data name="Text_2b37496dff66" xml:space="preserve">
+    <value>掉落的地图若没有基底词缀或附魔，有此几率获得“区域内有覆盖整张地图的强化幻境”。这类地图必定有受困巨灵，幻境没有边界，覆盖整张地图。</value>
   </data>
   <data name="Text_2b4048cd80c1" xml:space="preserve">
     <value>没有与搜索匹配的结果。</value>
@@ -4323,6 +4353,9 @@
   <data name="Text_3ef245e2b194" xml:space="preserve">
     <value>祭祀祭坛、遭遇战及奖励。</value>
   </data>
+  <data name="Text_3ef3148624d3" xml:space="preserve">
+    <value>调整所有来源的异界天赋点数，包括普通、传奇和梦魇地图的额外目标、释界之邀，以及巅峰首领和记忆奖励的异界天赋之书。设为 1 时保留原值。</value>
+  </data>
   <data name="Text_3ef49830a24a" xml:space="preserve">
     <value>传奇腰带</value>
   </data>
@@ -4514,6 +4547,9 @@
   </data>
   <data name="Text_4246183e5a00" xml:space="preserve">
     <value>关闭后，怪物死亡时立即解锁外观。</value>
+  </data>
+  <data name="Text_424d3f5d8b44" xml:space="preserve">
+    <value>重现守望联盟（3.18.0e）。怪物会掉落潜行守望、万劫守望和巅峰守望。通过联盟界面部署守望，强化敌人并获取奖励。包含守望控制器、守望宝箱、传奇守望、动力核心和重组装置，沿用 3.18.0 的掉落等级和词缀权重。可选装 LECE 插件以使用组装窗口。</value>
   </data>
   <data name="Text_42610696b9f9" xml:space="preserve">
     <value>可以浏览此存储结构，但由于无法识别其架构或导入状态，账号更改已禁用。</value>
@@ -5150,6 +5186,9 @@
   </data>
   <data name="Text_4c6bd3223d9b" xml:space="preserve">
     <value>首领可掉落旧版传奇（如 1.0.0 前的冈姆的壮志、3.19.0 前的刺棘宝甲）和已移除的传奇。数据来自 Path of Building 的记录（legacyuniques.json 共 819 件，692 件有旧版，163 件已移除）。</value>
+  </data>
+  <data name="Text_4c7560414d81" xml:space="preserve">
+    <value>可分别设置天赋树、升华、异界天赋树、荒林升华和创世之树的点数倍率。</value>
   </data>
   <data name="Text_4c764cb6248e" xml:space="preserve">
     <value>暗影刺客</value>
@@ -6509,6 +6548,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_618d9325ab24" xml:space="preserve">
     <value>灾魇石</value>
   </data>
+  <data name="Text_6196662d9b6e" xml:space="preserve">
+    <value>升华（迷宫）</value>
+  </data>
   <data name="Text_619a2ccf126c" xml:space="preserve">
     <value>森林</value>
   </data>
@@ -6760,6 +6802,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_64cff1319d2f" xml:space="preserve">
     <value>操作</value>
+  </data>
+  <data name="Text_64d2657bf44e" xml:space="preserve">
+    <value>调整守望的各类奖励词缀（通货、传奇物品、地图等）使受强化敌人掉落额外奖励的几率。</value>
   </data>
   <data name="Text_64de296f520d" xml:space="preserve">
     <value>保留区域默认设置的几率（%）</value>
@@ -7360,6 +7405,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>未启动：游戏客户端与此 LocalExile 不匹配。</value>
   </data>
+  <data name="Text_6dac3b2cacd6" xml:space="preserve">
+    <value>为每个角色提供守望控制器，无论控制器天赋树如何供能，三个栏位均可部署守望。关闭后沿用原联盟规则，需先使用控制器，再通过导线为对应栏位供能才能部署。</value>
+  </data>
   <data name="Text_6dafb2da0b4c" xml:space="preserve">
     <value>★ 固定</value>
   </data>
@@ -7581,6 +7629,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_717f864b6152" xml:space="preserve">
     <value>开始对角色经验施加额外惩罚的等级。</value>
+  </data>
+  <data name="Text_7187779eee2a" xml:space="preserve">
+    <value>角色背包和普通仓库页中常规可堆叠物品的单格堆叠上限。网络协议允许的最大值为 65535。</value>
   </data>
   <data name="Text_718870a89c04" xml:space="preserve">
     <value>选择另一个 LocalExile 服务器源码副本；启动器会以它重新启动</value>
@@ -7827,6 +7878,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_758f487fe8e9" xml:space="preserve">
     <value>背包</value>
+  </data>
+  <data name="Text_7596a7abb399" xml:space="preserve">
+    <value>这些角色通过聊天栏中的编号选项进行选择，无需打开原生选择窗口。仍需安装客户端插件。</value>
   </data>
   <data name="Text_7596fade4e2a" xml:space="preserve">
     <value>调用/秒</value>
@@ -8235,6 +8289,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7b7914b171ea" xml:space="preserve">
     <value>独狼专家</value>
+  </data>
+  <data name="Text_7b7a1aa47669" xml:space="preserve">
+    <value>可选愿望（测试用）</value>
   </data>
   <data name="Text_7b87ce9947e9" xml:space="preserve">
     <value>任意稀有度的掉落药剂可获得 214 种固定词缀之一，在使用时、生效期间触发，或在生效期间提供猎首及另外 69 种传奇效果之一。带有标记，过滤器可显示。0 表示从不。</value>
@@ -8890,6 +8947,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_85c520266a0f" xml:space="preserve">
     <value>默认 0（关闭）。uniquetwists.json 为每件传奇精选了借用词缀，作为权重最低的稀有结果。仅在希望普通扭曲也随机借用同类传奇词缀时设为正值。</value>
   </data>
+  <data name="Text_85dbe3dc6f6d" xml:space="preserve">
+    <value>测试时可输入愿望名称，用英文逗号分隔，例如“Prosperity, Rust, Fortune”。每次打开许愿窗口时，按列表顺序提供尚未选过的愿望，无视区域等级。留空则随机提供。</value>
+  </data>
   <data name="Text_85e42208a02f" xml:space="preserve">
     <value>无等级需求</value>
   </data>
@@ -9453,6 +9513,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8e9a29e2340c" xml:space="preserve">
     <value>新建角色...</value>
+  </data>
+  <data name="Text_8ea9bd0d9810" xml:space="preserve">
+    <value>守望</value>
   </data>
   <data name="Text_8eab0f09df01" xml:space="preserve">
     <value>经验</value>
@@ -10049,6 +10112,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9709653fc80c" xml:space="preserve">
     <value>交易</value>
+  </data>
+  <data name="Text_970a6eb1a207" xml:space="preserve">
+    <value>强化效果倍率</value>
   </data>
   <data name="Text_970b08a02cb0" xml:space="preserve">
     <value>正在读取本地分支和 GitHub PR 元数据…</value>
@@ -10876,6 +10942,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a307b32442e5" xml:space="preserve">
     <value>正在检查你的账号</value>
   </data>
+  <data name="Text_a31ae6d85f52" xml:space="preserve">
+    <value>调整荒林升华职业（原始猎人、玛季守卫、迷雾术士）获得的点数。设为 1 时保留原值。</value>
+  </data>
   <data name="Text_a322defaba83" xml:space="preserve">
     <value>请先构建或安装此模组：缺少其二进制清单。</value>
   </data>
@@ -11134,6 +11203,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a67ecaab2e09" xml:space="preserve">
     <value>服务已停止。正在退出 Waypoint。</value>
   </data>
+  <data name="Text_a68026831478" xml:space="preserve">
+    <value>仅调整原上限低于此值的物品</value>
+  </data>
   <data name="Text_a685a63b433f" xml:space="preserve">
     <value>耐力球、狂怒球和暴击球</value>
   </data>
@@ -11190,6 +11262,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a710c2b90913" xml:space="preserve">
     <value>未保存的更改</value>
+  </data>
+  <data name="Text_a710efac2aa7" xml:space="preserve">
+    <value>创世之树</value>
   </data>
   <data name="Text_a71162b3bbb4" xml:space="preserve">
     <value>连线模式为 {0}：角色将无法移动</value>
@@ -11253,6 +11328,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a7ee0e757c44" xml:space="preserve">
     <value>合理模式仅限同类传奇物品拥有的词缀</value>
+  </data>
+  <data name="Text_a80203e4dba6" xml:space="preserve">
+    <value>单格堆叠上限</value>
   </data>
   <data name="Text_a80983dbe5df" xml:space="preserve">
     <value>需要 Gateway 正在运行、一个已启用且已构建的模组，以及位于可游玩区域的客户端（Python + Frida）。</value>
@@ -11346,6 +11424,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a9ada4eade1d" xml:space="preserve">
     <value>进行此更改前将创建存档备份。</value>
+  </data>
+  <data name="Text_a9c8cf61662e" xml:space="preserve">
+    <value>提高堆叠上限</value>
   </data>
   <data name="Text_a9cdee2ac3fb" xml:space="preserve">
     <value>永恒帝王迷宫</value>
@@ -12069,6 +12150,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b4cd5d1c0ce4" xml:space="preserve">
     <value>地心</value>
   </data>
+  <data name="Text_b4d0c1516792" xml:space="preserve">
+    <value>怪物掉落守望的频率。GGG 从未公布具体掉率。按默认值，在不计物品数量加成时，平均每击杀 600 只普通怪物掉落 1 个守望。魔法、稀有和传奇怪物的掉率分别为普通怪物的 3 倍、12 倍和 25 倍。</value>
+  </data>
   <data name="Text_b4dc3ae4cc09" xml:space="preserve">
     <value>异端罗盘：原本无附身几率的地图获得的几率（%）</value>
   </data>
@@ -12516,6 +12600,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_bb501d7877eb" xml:space="preserve">
     <value>社区</value>
   </data>
+  <data name="Text_bb52f6270a63" xml:space="preserve">
+    <value>提高角色背包和普通仓库页中常规可堆叠物品的单格堆叠上限。</value>
+  </data>
   <data name="Text_bb5e603fa102" xml:space="preserve">
     <value>接下来请选择模块并确认联盟配置。</value>
   </data>
@@ -12695,6 +12782,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_be46faa4a87c" xml:space="preserve">
     <value>从列表中选择账号，或更改搜索条件。</value>
+  </data>
+  <data name="Text_be67b3a576b9" xml:space="preserve">
+    <value>守望联盟（3.18）。部署潜行守望、万劫守望和巅峰守望，强化怪物以获得更丰厚的奖励。</value>
   </data>
   <data name="Text_be69bdfc52f0" xml:space="preserve">
     <value>对已腐化的稀有物品使用，消耗背包中的化石，按化石规则重骰并添加新的瓦尔固定词缀，或摧毁物品。</value>
@@ -12933,6 +13023,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c1a29e503987" xml:space="preserve">
     <value>将行囊物品存入仓库</value>
   </data>
+  <data name="Text_c1bc63e35d10" xml:space="preserve">
+    <value>调整裂隙任务和赠礼为创世之树四个分支提供的点数及解锁上限。设为 1 时保留原值。</value>
+  </data>
   <data name="Text_c1c1009d3f37" xml:space="preserve">
     <value>更新</value>
   </data>
@@ -12980,6 +13073,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_c292f774fcb9" xml:space="preserve">
     <value>/legacy give ... 在地上生成模组物品供测试。</value>
+  </data>
+  <data name="Text_c29a08235c9a" xml:space="preserve">
+    <value>守望掉落率</value>
   </data>
   <data name="Text_c29d9392b89a" xml:space="preserve">
     <value>一切就绪。在 Waypoint 中点击“开始游戏”即可启动游戏。使用你的账号登录：将账号名填入“电邮”（Email）字段。LocalExile 使用自己的游戏设置，因此你平时的流放之路会保留原有设置。</value>
@@ -14319,6 +14415,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d7f7fd482a81" xml:space="preserve">
     <value>萨雷什掉落干涸之嚎：1/N</value>
   </data>
+  <data name="Text_d81023912aac" xml:space="preserve">
+    <value>使用聊天栏选择的角色</value>
+  </data>
   <data name="Text_d8161e94c679" xml:space="preserve">
     <value>来源不可用。已暂停更新。</value>
   </data>
@@ -14806,6 +14905,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_df59cd0e567a" xml:space="preserve">
     <value>此源码副本早于启动器钩子，因此其 Gateway 无法列出命令：请拉取服务器的 main 分支。</value>
+  </data>
+  <data name="Text_df67e7f5324d" xml:space="preserve">
+    <value>荒林升华</value>
   </data>
   <data name="Text_df6935185e64" xml:space="preserve">
     <value>所选 LECE 套件缺少代理模式所需的 version.dll。</value>
@@ -15371,6 +15473,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e79eb8b4707f" xml:space="preserve">
     <value>Frida 是可选组件，尚未安装；仍可正常游戏。</value>
+  </data>
+  <data name="Text_e7a216e5570f" xml:space="preserve">
+    <value>强化幻境地图出现几率</value>
   </data>
   <data name="Text_e7b8cd4e8858" xml:space="preserve">
     <value>登录和角色选择</value>
@@ -16172,6 +16277,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f312a057c65e" xml:space="preserve">
     <value>{0} 中没有 LocalExile 可以使用的流放之路客户端。</value>
   </data>
+  <data name="Text_f34b8e023d09" xml:space="preserve">
+    <value>奖励几率</value>
+  </data>
   <data name="Text_f34ba9fc922c" xml:space="preserve">
     <value>随机名称</value>
   </data>
@@ -16490,6 +16598,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f8fdc6337b21" xml:space="preserve">
     <value>{0} 需要 LECE</value>
+  </data>
+  <data name="Text_f8fe98b794ee" xml:space="preserve">
+    <value>天赋点倍率</value>
   </data>
   <data name="Text_f902df3c3516" xml:space="preserve">
     <value>{0} → {1}</value>
@@ -16910,6 +17021,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fece8604a2c2" xml:space="preserve">
     <value>游戏设置</value>
+  </data>
+  <data name="Text_fecefe7584d6" xml:space="preserve">
+    <value>仅提高原堆叠上限低于此值的物品的上限。设为 1,000 时，盗贼之印、探险文物、生灵之力和金币等上限较高的物品保留原上限。堆满后会转化为其他物品的碎片、裂片等始终保留原上限。</value>
   </data>
   <data name="Text_fed12611d2d8" xml:space="preserve">
     <value>海洋</value>
