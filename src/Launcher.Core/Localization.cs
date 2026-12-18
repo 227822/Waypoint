@@ -36,8 +36,16 @@ public sealed class L : INotifyPropertyChanged
     public static string ResourceKey(string source) => "Text_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source.ReplaceLineEndings("\n"))))[..12];
     public static string Text(string source, params object?[] arguments)
     {
-        string format = Resources.GetString(ResourceKey(source), Current.Culture) ?? source;
-        return arguments.Length == 0 ? format : string.Format(Current.Culture, format, arguments);
+        string? format = Resources.GetString(ResourceKey(source), Current.Culture);
+        if (format is not null) return arguments.Length == 0 ? format : string.Format(Current.Culture, format, arguments);
+        // External labels can contain literal braces. Catalogs escape them for CompositeFormat validation.
+        if (arguments.Length == 0 && source.AsSpan().ContainsAny('{', '}'))
+        {
+            string escaped = source.Replace("{", "{{").Replace("}", "}}");
+            if (Resources.GetString(ResourceKey(escaped), Current.Culture) is { } literal)
+                return string.Format(Current.Culture, literal, arguments);
+        }
+        return arguments.Length == 0 ? source : string.Format(Current.Culture, source, arguments);
     }
     /// <summary>The English source text behind shown text. A mod's own data (an item name in a map setting, a monster id)
     /// is only shown translated, so what a text box holds comes back to the canonical source when saved.</summary>
