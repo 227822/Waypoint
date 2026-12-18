@@ -229,7 +229,8 @@ sealed class CrafterCatalog
                     foreach (string stat in description.Stats) descriptions.TryAdd(stat, description);
                     break;
                 case "quality":
-                    qualities[Str(e, "id")] = new CraftQuality(Str(e, "id"), Str(e, "name"), Str(e, "item"), Strings(e, "tags"), Strings(e, "raises"));
+                    string qualityItem = e.TryGetProperty("item", out var qItem) && qItem.ValueKind == JsonValueKind.String ? qItem.GetString() ?? "" : "";
+                    qualities[Str(e, "id")] = new CraftQuality(Str(e, "id"), Str(e, "name"), qualityItem, Strings(e, "tags"), Strings(e, "raises"));
                     break;
                 case "word":
                     words.Add(new RareWord(Int(e, "list"), e.GetProperty("key").GetUInt32(), Str(e, "text")));

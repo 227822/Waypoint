@@ -68,7 +68,9 @@ static class UniqueCrafting
     /// <summary>Whether an option cannot join another drawn slot's: the same option, or in a pool that repeats only one it
     /// excludes.</summary>
     static bool Blocked(UniqueRollPool pool, UniqueRollOption option, UniqueRollOption other) =>
-        pool.Repeats ? option.Excludes?.Contains(other.Id) == true : SameOption(option, other);
+        pool.Repeats
+            ? option.Excludes?.Contains(other.Id) == true || other.Excludes?.Contains(option.Id) == true
+            : SameOption(option, other);
 
     static (int Index, UniqueRollOption Option)? FindOption(UniqueRollPool pool, CraftedMod mod)
     {
