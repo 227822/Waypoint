@@ -256,7 +256,7 @@ public class SettingsFormTests : IDisposable
         var clear = bar.Children.OfType<Button>().Single();
         var count = bar.Children.OfType<TextBlock>().Single();
         var note = editor.Children.OfType<TextBlock>().Single();
-        var advanced = editor.Children.OfType<CheckBox>().Single();
+        var advanced = editor.Children.OfType<WrapPanel>().Single().Children.OfType<CheckBox>().Single();
         var group = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
         var nested = Walk(group).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
         var rate = editor.Children.OfType<StackPanel>().First(p => Walk(p).OfType<Slider>().Any());
@@ -292,6 +292,31 @@ public class SettingsFormTests : IDisposable
         Assert.True(nested.IsExpanded);
         Assert.False(editor.Dirty);
         Assert.Equal(0, edits);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_reach_every_group_and_survive_a_search() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        var buttons = tools.Children.OfType<Button>().ToArray();
+        var expand = buttons.Single(b => Equals(b.Content, L.Text("Expand all")));
+        var collapse = buttons.Single(b => Equals(b.Content, L.Text("Collapse all")));
+        var search = editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        Click(expand);
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
+        Click(collapse);
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
+
+        // A search opens what it shows; collapsing during it is what clearing the search restores.
+        search.Text = "advanced";
+        Click(collapse);
+        search.Text = "";
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
+        Assert.False(editor.Dirty);
     });
 
     [Fact]

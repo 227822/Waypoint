@@ -2682,6 +2682,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>This LocalExile lists no versions to download. LocalExile v0.5.0-beta and later do.</value>
   </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>Collapse all</value>
+  </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>Creating a consistent SQLite snapshot and checking its integrity.</value>
   </data>
@@ -11133,6 +11136,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>Path of Exile {0} was found on this PC. Waypoint can copy it over your current client.</value>
+  </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>Expand all</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>Looking for a game client on this PC…</value>

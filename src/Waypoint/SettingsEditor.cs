@@ -101,9 +101,20 @@ sealed class SettingsEditor : StackPanel
 
         bool HasAdvanced(IEnumerable<ModSetting> settings) => settings.Any(s => s.Advanced || HasAdvanced(s.Children ?? [])
             || s.Item is { } item && HasAdvanced([item]) || s.Value is { } value && HasAdvanced([value]));
-        if (HasAdvanced(form.Settings)) Children.Add(_advanced);
+        // Show advanced settings and the expand/collapse buttons share one row, which wraps in narrow panels.
+        var tools = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+        _advanced.Margin = new Thickness(0, 0, 16, 0);
+        _advanced.VerticalAlignment = VerticalAlignment.Center;
+        if (HasAdvanced(form.Settings)) tools.Children.Add(_advanced);
         CheckChanged(_advanced, UpdateConditions);
+        Children.Add(tools);
         BuildGroup(this, form.Settings, s => form.Current(s), _read, _roots);
+        if (Nodes(_roots).Count(n => n.Expander is not null) >= 2)
+        {
+            tools.Children.Add(Button(L.Text("Expand all"), () => ExpandAll(true)));
+            tools.Children.Add(Button(L.Text("Collapse all"), () => ExpandAll(false)));
+        }
+        Show(tools, tools.Children.Count > 0);
 
         Themed(_empty, TextBlock.ForegroundProperty, "Shell.TextSecondary");
         A11y.SetLiveSetting(_empty, LiveSetting.Polite);
@@ -113,6 +124,18 @@ sealed class SettingsEditor : StackPanel
 
         _building = false;
         UpdateConditions();
+    }
+    static IEnumerable<SettingNode> Nodes(IEnumerable<SettingNode> nodes) => nodes.SelectMany(n => Nodes(n.Children).Prepend(n));
+    /// <summary>Opens or closes every group, list and map, hidden ones included. During a search the choice also replaces
+    /// the state the search would restore, so clearing it keeps what the player asked for.</summary>
+    void ExpandAll(bool expanded)
+    {
+        foreach (var node in Nodes(_roots))
+            if (node.Expander is { } expander)
+            {
+                expander.IsExpanded = expanded;
+                if (node.PreSearchExpanded is not null) node.PreSearchExpanded = expanded;
+            }
     }
     void Change()
     {
