@@ -40,9 +40,10 @@ sealed class SettingsEditor : StackPanel
     readonly ModSettingsForm _form;
     readonly Dictionary<string, Func<JsonNode?>> _read = new(StringComparer.Ordinal);
     readonly List<SettingNode> _roots = [];
-    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 0, 16) };
+    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBox _search = new() { VerticalAlignment = VerticalAlignment.Center };
-    readonly Button _clear;
+    readonly Button _clear, _expandAll, _collapseAll;
+    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
     bool _building = true;
@@ -102,19 +103,12 @@ sealed class SettingsEditor : StackPanel
         bool HasAdvanced(IEnumerable<ModSetting> settings) => settings.Any(s => s.Advanced || HasAdvanced(s.Children ?? [])
             || s.Item is { } item && HasAdvanced([item]) || s.Value is { } value && HasAdvanced([value]));
         // Show advanced settings and the expand/collapse buttons share one row, which wraps in narrow panels.
-        var tools = new WrapPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
-        _advanced.Margin = new Thickness(0, 0, 16, 0);
-        _advanced.VerticalAlignment = VerticalAlignment.Center;
-        if (HasAdvanced(form.Settings)) tools.Children.Add(_advanced);
+        if (HasAdvanced(form.Settings)) _tools.Children.Add(_advanced);
         CheckChanged(_advanced, UpdateConditions);
-        Children.Add(tools);
+        _tools.Children.Add(_expandAll = Button(L.Text("Expand all"), () => ExpandAll(true)));
+        _tools.Children.Add(_collapseAll = Button(L.Text("Collapse all"), () => ExpandAll(false)));
+        Children.Add(_tools);
         BuildGroup(this, form.Settings, s => form.Current(s), _read, _roots);
-        if (Nodes(_roots).Count(n => n.Expander is not null) >= 2)
-        {
-            tools.Children.Add(Button(L.Text("Expand all"), () => ExpandAll(true)));
-            tools.Children.Add(Button(L.Text("Collapse all"), () => ExpandAll(false)));
-        }
-        Show(tools, tools.Children.Count > 0);
 
         Themed(_empty, TextBlock.ForegroundProperty, "Shell.TextSecondary");
         A11y.SetLiveSetting(_empty, LiveSetting.Polite);
@@ -126,7 +120,7 @@ sealed class SettingsEditor : StackPanel
         UpdateConditions();
     }
     static IEnumerable<SettingNode> Nodes(IEnumerable<SettingNode> nodes) => nodes.SelectMany(n => Nodes(n.Children).Prepend(n));
-    /// <summary>Opens or closes every group, list and map, hidden ones included. During a search the choice also replaces
+    /// <summary>Opens or closes everything that has an expander, hidden ones included. During a search the choice also replaces
     /// the state the search would restore, so clearing it keeps what the player asked for.</summary>
     void ExpandAll(bool expanded)
     {
@@ -183,6 +177,12 @@ sealed class SettingsEditor : StackPanel
             // A list or map is one setting regardless of how many rows the player has added.
             return !visible ? 0 : group ? children : 1;
         }
+
+        // Adding or removing an entry changes how many there are.
+        bool several = Nodes(_roots).Count(n => n.Expander is not null) >= 2;
+        Show(_expandAll, several);
+        Show(_collapseAll, several);
+        Show(_tools, several || _tools.Children.Contains(_advanced));
 
         int totalMatched = 0;
         foreach (var root in _roots)

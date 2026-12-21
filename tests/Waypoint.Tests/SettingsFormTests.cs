@@ -311,12 +311,49 @@ public class SettingsFormTests : IDisposable
         Click(collapse);
         Assert.All(expanders, e => Assert.False(e.IsExpanded));
 
-        // A search opens what it shows; collapsing during it is what clearing the search restores.
-        search.Text = "advanced";
+        // A search opens what it shows; what is clicked during it is what clearing the search restores.
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        advanced.IsChecked = true;
+        var matched = expanders.Where(e => Equals(e.Header, "advanced") || Equals(e.Header, "nested")).ToArray();
+        Assert.Equal(2, matched.Length);
+
+        Click(expand);
+        search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
         Click(collapse);
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
         search.Text = "";
         Assert.All(expanders, e => Assert.False(e.IsExpanded));
+
+        search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+        Click(expand);
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
+        search.Text = "";
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
         Assert.False(editor.Dirty);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_follow_added_and_removed_entries() => OnSta(() =>
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+            {"version":1,"settings":{"profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
+            """);
+        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        void Click(string name) => Walk(editor).OfType<Button>().Single(b => Equals(b.Content, L.Text(name)))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        Assert.Equal(Visibility.Collapsed, tools.Visibility);
+        Click("Add entry");
+        Assert.Equal(Visibility.Visible, tools.Visibility);
+        Assert.All(tools.Children.OfType<Button>(), b => Assert.Equal(Visibility.Visible, b.Visibility));
+        Click("Expand all");
+        Assert.All(Walk(editor).OfType<Expander>(), e => Assert.True(e.IsExpanded));
+        Click("Remove");
+        Assert.Equal(Visibility.Collapsed, tools.Visibility);
     });
 
     [Fact]
