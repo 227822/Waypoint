@@ -353,8 +353,11 @@ public class SettingsFormTests : IDisposable
         Assert.True(editor.Dirty);
         Assert.All(matched, e => Assert.False(e.IsExpanded));
 
-        // Another query is another search: it opens what it shows again.
+        // Another query is another search: it opens what it shows, also what shows only later.
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        advanced.IsChecked = false;
         search.Text = "activ";
+        advanced.IsChecked = true;
         Assert.All(matched, e => Assert.True(e.IsExpanded));
     });
 

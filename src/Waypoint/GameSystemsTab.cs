@@ -401,7 +401,9 @@ public sealed partial class GameSystemsTab : UserControl
         var modeDisclosure = new Expander { Header = Type(L.Text("League settings"), 14, true), Content = settings, IsExpanded = _settingsExpanded };
         _leagueSettings = modeDisclosure;
 #if WINDOWS
-        modeDisclosure.Expanded += (_, _) => _settingsExpanded = true; modeDisclosure.Collapsed += (_, _) => _settingsExpanded = false;
+        // The groups of the settings inside bubble these too: read this one's own state.
+        modeDisclosure.Expanded += (_, _) => _settingsExpanded = modeDisclosure.IsExpanded;
+        modeDisclosure.Collapsed += (_, _) => _settingsExpanded = modeDisclosure.IsExpanded;
 #else
         modeDisclosure.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _settingsExpanded = modeDisclosure.IsExpanded; };
 #endif
