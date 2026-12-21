@@ -335,6 +335,30 @@ public class SettingsFormTests : IDisposable
     });
 
     [Fact]
+    public void An_edit_during_a_search_keeps_what_was_closed_closed() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        var collapse = tools.Children.OfType<Button>().Single(b => Equals(b.Content, L.Text("Collapse all")));
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        var search = editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+        var matched = Walk(editor).OfType<Expander>()
+            .Where(e => Equals(e.Header, "advanced") || Equals(e.Header, "nested")).ToArray();
+        Assert.Equal(2, matched.Length);
+
+        search.Text = "active";
+        collapse.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        var edited = Walk(matched[^1]).OfType<CheckBox>().Single();
+        edited.IsChecked = edited.IsChecked != true;
+        Assert.True(editor.Dirty);
+        Assert.All(matched, e => Assert.False(e.IsExpanded));
+
+        // Another query is another search: it opens what it shows again.
+        search.Text = "activ";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+    });
+
+    [Fact]
     public void Expand_all_and_collapse_all_follow_added_and_removed_entries() => OnSta(() =>
     {
         Directory.CreateDirectory(_root);

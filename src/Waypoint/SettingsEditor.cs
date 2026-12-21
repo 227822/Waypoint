@@ -38,6 +38,7 @@ sealed class SettingsEditor : StackPanel
     /// <summary>A card narrower than this (a side panel, a small window) puts its control under its text.</summary>
     const double StackBelow = 520;
     readonly ModSettingsForm _form;
+    string _shownQuery = "";
     readonly Dictionary<string, Func<JsonNode?>> _read = new(StringComparer.Ordinal);
     readonly List<SettingNode> _roots = [];
     readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
@@ -142,6 +143,9 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
+        // An edit during a search leaves what the player closed since closed; only what it newly shows opens.
+        bool newQuery = query != _shownQuery;
+        _shownQuery = query;
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
         int expanders = 0;
@@ -168,8 +172,11 @@ sealed class SettingsEditor : StackPanel
                 if (allowed && !advanced) expanders++;
                 if (searching && visible)
                 {
-                    node.PreSearchExpanded ??= expander.IsExpanded;
-                    expander.IsExpanded = true;
+                    if (newQuery || node.PreSearchExpanded is null)
+                    {
+                        node.PreSearchExpanded ??= expander.IsExpanded;
+                        expander.IsExpanded = true;
+                    }
                 }
                 else if (!searching && node.PreSearchExpanded is bool previous)
                 {
