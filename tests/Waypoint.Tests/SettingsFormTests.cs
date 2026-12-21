@@ -359,6 +359,12 @@ public class SettingsFormTests : IDisposable
         search.Text = "activ";
         advanced.IsChecked = true;
         Assert.All(matched, e => Assert.True(e.IsExpanded));
+
+        // So is an earlier query typed again after one that hid them.
+        collapse.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        search.Text = "activx";
+        search.Text = "activ";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
     });
 
     [Fact]

@@ -32,8 +32,8 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
-        /// <summary>The search that last opened it, null outside one.</summary>
-        public string? OpenedFor { get; set; }
+        /// <summary>The search (<see cref="_searchCount"/>) that last opened it.</summary>
+        public int OpenedIn { get; set; }
     }
 
     const double ControlWidth = 280;
@@ -45,6 +45,8 @@ sealed class SettingsEditor : StackPanel
     readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBox _search = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly Button _clear, _expandAll, _collapseAll;
+    string _query = "";
+    int _searchCount;
     readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
@@ -144,6 +146,7 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
+        if (query != _query) (_query, _searchCount) = (query, _searchCount + 1);
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
         int expanders = 0;
@@ -171,10 +174,10 @@ sealed class SettingsEditor : StackPanel
                 if (searching && visible)
                 {
                     // Once per search: an edit during it leaves what the player closed since closed.
-                    if (node.OpenedFor != query)
+                    if (node.OpenedIn != _searchCount)
                     {
                         node.PreSearchExpanded ??= expander.IsExpanded;
-                        node.OpenedFor = query;
+                        node.OpenedIn = _searchCount;
                         expander.IsExpanded = true;
                     }
                 }
@@ -182,7 +185,6 @@ sealed class SettingsEditor : StackPanel
                 {
                     expander.IsExpanded = previous;
                     node.PreSearchExpanded = null;
-                    node.OpenedFor = null;
                 }
             }
             // A list or map is one setting regardless of how many rows the player has added.
