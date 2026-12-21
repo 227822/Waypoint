@@ -365,6 +365,13 @@ public class SettingsFormTests : IDisposable
         search.Text = "activx";
         search.Text = "activ";
         Assert.All(matched, e => Assert.True(e.IsExpanded));
+
+        // Collapse all closes what the search shows only later too.
+        advanced.IsChecked = false;
+        search.Text = "active";
+        collapse.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        advanced.IsChecked = true;
+        Assert.All(matched, e => Assert.False(e.IsExpanded));
     });
 
     [Fact]
