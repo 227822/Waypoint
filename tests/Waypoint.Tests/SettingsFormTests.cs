@@ -357,6 +357,34 @@ public class SettingsFormTests : IDisposable
     });
 
     [Fact]
+    public void Expand_all_and_collapse_all_show_only_with_something_to_open() => OnSta(() =>
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+            {"version":1,"settings":{"on":{"type":"bool","default":true},
+             "a":{"type":"group","advanced":true,"when":{"on":true},"settings":{"x":{"type":"number","default":2}}},
+             "b":{"type":"group","advanced":true,"settings":{"y":{"type":"number","default":2}}}}}
+            """);
+        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        void Shown(bool shown) => Assert.All(tools.Children.OfType<Button>(),
+            b => Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, b.Visibility));
+
+        Shown(false);
+        Assert.Equal(Visibility.Visible, tools.Visibility);
+        advanced.IsChecked = true;
+        Shown(true);
+        var search = editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+        search.Text = "nothing";
+        Shown(true);
+        search.Text = "";
+        var on = Walk(editor).OfType<CheckBox>().Single(c => !ReferenceEquals(c, advanced));
+        on.IsChecked = false;
+        Shown(false);
+    });
+
+    [Fact]
     public void Search_respects_conditions_and_keeps_hidden_edits_for_save_and_reset() => OnSta(() =>
     {
         var editor = new SettingsEditor(Load("""{"enabled":false,"advanced":{"delay":6,"future":42},"profiles":{"Player":{"enabled":false,"speed":3}}}"""));

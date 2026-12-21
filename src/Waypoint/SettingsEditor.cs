@@ -144,6 +144,7 @@ sealed class SettingsEditor : StackPanel
         bool searching = query.Length > 0;
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
+        int expanders = 0;
 
         // Visit even hidden groups so clearing the filter restores every expander, including groups
         // that changed visibility during the search. A failed condition also rules out the advanced hint.
@@ -163,6 +164,8 @@ sealed class SettingsEditor : StackPanel
             Show(node.Holder, visible);
             if (node.Expander is { } expander)
             {
+                // What the search leaves out still counts: the buttons do not come and go while typing.
+                if (allowed && !advanced) expanders++;
                 if (searching && visible)
                 {
                     node.PreSearchExpanded ??= expander.IsExpanded;
@@ -178,15 +181,14 @@ sealed class SettingsEditor : StackPanel
             return !visible ? 0 : group ? children : 1;
         }
 
-        // Adding or removing an entry changes how many there are.
-        bool several = Nodes(_roots).Count(n => n.Expander is not null) >= 2;
-        Show(_expandAll, several);
-        Show(_collapseAll, several);
-        Show(_tools, several || _tools.Children.Contains(_advanced));
-
         int totalMatched = 0;
         foreach (var root in _roots)
             totalMatched += Evaluate(root, ancestorMatched: false, allowed: true, advanced: false);
+
+        // Entries, conditions and the advanced ones change how many there are to open.
+        Show(_expandAll, expanders >= 2);
+        Show(_collapseAll, expanders >= 2);
+        Show(_tools, expanders >= 2 || _tools.Children.Contains(_advanced));
 
         Show(_clear, searching);
         _matchCount.Text = searching ? L.Text("{0} matching", totalMatched) : "";
