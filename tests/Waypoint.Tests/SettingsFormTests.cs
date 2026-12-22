@@ -355,6 +355,26 @@ public class SettingsFormTests : IDisposable
         Assert.False(nested.IsExpanded);
     });
 
+    [Theory]
+    [InlineData("Collapse all", false)]
+    [InlineData("Expand all", true)]
+    public void Clearing_a_search_restores_the_choice_for_a_group_shown_later(string button, bool expanded) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        var search = editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+        var later = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
+        search.Text = "active";
+        tools.Children.OfType<Button>().Single(b => Equals(b.Content, L.Text(button)))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        Assert.Equal(expanded, later.IsExpanded);
+
+        later.IsExpanded = !expanded;
+        search.Text = "";
+        Assert.Equal(expanded, later.IsExpanded);
+    });
+
     [Fact]
     public void An_edit_during_a_search_keeps_what_was_closed_closed() => OnSta(() =>
     {

@@ -136,7 +136,7 @@ sealed class SettingsEditor : StackPanel
                 if (node.Expander is { } expander)
                 {
                     expander.IsExpanded = expanded;
-                    if (node.PreSearchExpanded is not null) node.PreSearchExpanded = expanded;
+                    if (_query.Length > 0) node.PreSearchExpanded = expanded;
                     node.SetIn = _searchCount;
                 }
                 Visit(node.Children);
