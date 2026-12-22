@@ -47,7 +47,7 @@ sealed class SettingsEditor : StackPanel
     readonly Button _clear, _expandAll, _collapseAll;
     string _query = "";
     int _searchCount;
-    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
+    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal };
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
     bool _building = true;
@@ -123,18 +123,24 @@ sealed class SettingsEditor : StackPanel
         _building = false;
         UpdateConditions();
     }
-    static IEnumerable<SettingNode> Nodes(IEnumerable<SettingNode> nodes) => nodes.SelectMany(n => Nodes(n.Children).Prepend(n));
-    /// <summary>Opens or closes everything that has an expander, hidden ones included. During a search the choice also replaces
-    /// the state the search would restore, so clearing it keeps what the player asked for.</summary>
+    /// <summary>Opens or closes every group, list, map and source-based choices setting, hidden ones included. During a search
+    /// the choice also replaces the state the search would restore, so clearing it keeps what the player asked for.</summary>
     void ExpandAll(bool expanded)
     {
-        foreach (var node in Nodes(_roots))
-            if (node.Expander is { } expander)
+        Visit(_roots);
+        void Visit(List<SettingNode> nodes)
+        {
+            foreach (var node in nodes)
             {
-                expander.IsExpanded = expanded;
-                if (node.PreSearchExpanded is not null) node.PreSearchExpanded = expanded;
-                node.OpenedIn = _searchCount;
+                if (node.Expander is { } expander)
+                {
+                    expander.IsExpanded = expanded;
+                    if (node.PreSearchExpanded is not null) node.PreSearchExpanded = expanded;
+                    node.OpenedIn = _searchCount;
+                }
+                Visit(node.Children);
             }
+        }
     }
     void Change()
     {
@@ -147,7 +153,8 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
-        if (query != _query) (_query, _searchCount) = (query, _searchCount + 1);
+        // Matching ignores case, so a change of case alone is the same search.
+        if (!query.Equals(_query, StringComparison.OrdinalIgnoreCase)) (_query, _searchCount) = (query, _searchCount + 1);
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
         int expanders = 0;
@@ -200,6 +207,8 @@ sealed class SettingsEditor : StackPanel
         Show(_expandAll, expanders >= 2);
         Show(_collapseAll, expanders >= 2);
         Show(_tools, expanders >= 2 || _tools.Children.Contains(_advanced));
+        // The buttons' own margin is part of the gap below the row: without them the row keeps it.
+        _tools.Margin = new Thickness(0, 0, 0, expanders >= 2 ? 12 : 16);
 
         Show(_clear, searching);
         _matchCount.Text = searching ? L.Text("{0} matching", totalMatched) : "";

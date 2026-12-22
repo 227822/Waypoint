@@ -347,7 +347,11 @@ public class SettingsFormTests : IDisposable
         Assert.Equal(2, matched.Length);
 
         search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
         collapse.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        // Matching ignores case: this is the same search.
+        search.Text = "Active";
+        Assert.All(matched, e => Assert.False(e.IsExpanded));
         var edited = Walk(matched[^1]).OfType<CheckBox>().Single();
         edited.IsChecked = edited.IsChecked != true;
         Assert.True(editor.Dirty);
@@ -394,6 +398,81 @@ public class SettingsFormTests : IDisposable
         Assert.All(Walk(editor).OfType<Expander>(), e => Assert.True(e.IsExpanded));
         Click("Remove");
         Assert.Equal(Visibility.Collapsed, tools.Visibility);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_come_and_go_beside_the_advanced_switch() => OnSta(() =>
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+            {"version":1,"settings":{"extra":{"type":"number","default":1,"advanced":true},
+             "profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
+            """);
+        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        void Click(string name) => Walk(editor).OfType<Button>().Single(b => Equals(b.Content, L.Text(name)))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        void Shown(bool shown)
+        {
+            Assert.Equal(Visibility.Visible, tools.Visibility);
+            Assert.All(tools.Children.OfType<Button>(), b => Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, b.Visibility));
+            // The gap below the row is the same with and without them.
+            Assert.Equal(16, tools.Margin.Bottom + (shown ? tools.Children.OfType<Button>().First().Margin.Bottom : 0));
+        }
+
+        Shown(false);
+        Click("Add entry");
+        Shown(true);
+        Click("Remove");
+        Shown(false);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_count_source_choices_and_reach_what_a_condition_hides() => OnSta(() =>
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+            {"version":1,"settings":{"on":{"type":"bool","default":false},
+             "a":{"type":"group","settings":{"x":{"type":"number","default":2}}},
+             "areas":{"type":"choices","default":[],"source":"area"},
+             "hidden":{"type":"group","when":{"on":true},"settings":{"y":{"type":"number","default":2}}}}}
+            """);
+        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        var buttons = editor.Children.OfType<WrapPanel>().Single().Children.OfType<Button>().ToArray();
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        Assert.Equal(3, expanders.Length);
+        Assert.Equal(Visibility.Collapsed, ((StackPanel)((FrameworkElement)expanders[2].Parent).Parent).Visibility);
+        // One group and the source-based choices are the two that can be opened.
+        Assert.All(buttons, b => Assert.Equal(Visibility.Visible, b.Visibility));
+        foreach (bool expanded in new[] { true, false })
+        {
+            buttons.Single(b => Equals(b.Content, L.Text(expanded ? "Expand all" : "Collapse all")))
+                .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+            Assert.All(expanders, e => Assert.Equal(expanded, e.IsExpanded));
+        }
+    });
+
+    [Fact]
+    public void Collapse_all_inside_league_settings_leaves_them_open() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var settings = new StackPanel();
+        settings.Children.Add(editor);
+        var league = new Expander { Content = settings };
+        bool open = false;
+        GameSystemsTab.ExpandedChanged(league, expanded => open = expanded);
+        void Click(string name) => editor.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
+            .Single(b => Equals(b.Content, L.Text(name)))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+
+        Click("Expand all");
+        Assert.False(open);
+        league.IsExpanded = true;
+        Assert.True(open);
+        Click("Collapse all");
+        Assert.True(open);
+        league.IsExpanded = false;
+        Assert.False(open);
     });
 
     [Fact]

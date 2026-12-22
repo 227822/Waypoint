@@ -175,6 +175,17 @@ public sealed partial class GameSystemsTab : UserControl
     static T Named<T>(T control, string name) where T : AccessibleElement { A11y.SetName(control, name); return control; }
     static TextBlock LabelFor(AccessibleElement control, string text)
     { var label = Type(text, 12, true, "Shell.TextSecondary"); label.Margin = new Thickness(0, 0, 0, 6); A11y.SetName(control, text); A11y.SetLabeledBy(control, label); return label; }
+    /// <summary>Reports the expander's own state whenever it changes, whatever the ones inside it do.</summary>
+    internal static void ExpandedChanged(Expander expander, Action<bool> changed)
+    {
+#if WINDOWS
+        // The expanders inside bubble these too: read this one's own state.
+        expander.Expanded += (_, _) => changed(expander.IsExpanded);
+        expander.Collapsed += (_, _) => changed(expander.IsExpanded);
+#else
+        expander.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) changed(expander.IsExpanded); };
+#endif
+    }
     static void Dispatch(Action action)
     {
 #if WINDOWS
@@ -400,13 +411,7 @@ public sealed partial class GameSystemsTab : UserControl
         if (league.Mod.Length == 0 && File.Exists(league.SettingsFile)) OpenSettings(settings, Path.GetFileName(league.Folder), league.SettingsFile, "leagues");
         var modeDisclosure = new Expander { Header = Type(L.Text("League settings"), 14, true), Content = settings, IsExpanded = _settingsExpanded };
         _leagueSettings = modeDisclosure;
-#if WINDOWS
-        // The groups of the settings inside bubble these too: read this one's own state.
-        modeDisclosure.Expanded += (_, _) => _settingsExpanded = modeDisclosure.IsExpanded;
-        modeDisclosure.Collapsed += (_, _) => _settingsExpanded = modeDisclosure.IsExpanded;
-#else
-        modeDisclosure.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _settingsExpanded = modeDisclosure.IsExpanded; };
-#endif
+        ExpandedChanged(modeDisclosure, expanded => _settingsExpanded = expanded);
         var modeCard = Card(modeDisclosure, 0); modeCard.Margin = new Thickness(0, 0, 0, 12); _detail.Children.Add(modeCard);
         AddModuleChoices(_detail, league, _catalog!.Environment.CanChoose && _catalog.Configurable(league));
         _primary = FooterButton(L.Text("Save module choices"), () => _ = SaveChoicesAsync(league), primary: true);
