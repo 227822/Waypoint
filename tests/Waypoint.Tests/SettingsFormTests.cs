@@ -334,6 +334,27 @@ public class SettingsFormTests : IDisposable
         Assert.False(editor.Dirty);
     });
 
+    [Theory]
+    [InlineData("active")] // opened by the search
+    [InlineData("")] // opened by Expand all
+    public void An_edit_keeps_a_group_closed_by_its_header_closed(string query) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = editor.Children.OfType<WrapPanel>().Single();
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        var nested = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
+        if (query.Length > 0) editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single().Text = query;
+        else tools.Children.OfType<Button>().Single(b => Equals(b.Content, L.Text("Expand all")))
+            .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+        Assert.True(nested.IsExpanded);
+
+        nested.IsExpanded = false;
+        var edited = Walk(nested).OfType<CheckBox>().Single();
+        edited.IsChecked = edited.IsChecked != true;
+        Assert.True(editor.Dirty);
+        Assert.False(nested.IsExpanded);
+    });
+
     [Fact]
     public void An_edit_during_a_search_keeps_what_was_closed_closed() => OnSta(() =>
     {
