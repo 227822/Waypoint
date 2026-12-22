@@ -32,8 +32,9 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
-        /// <summary>The search (<see cref="_searchCount"/>) that last opened it.</summary>
-        public int OpenedIn { get; set; }
+        /// <summary>The search (<see cref="_searchCount"/>) that last opened it, or during which Expand all or Collapse all
+        /// last set it.</summary>
+        public int SetIn { get; set; }
     }
 
     const double ControlWidth = 280;
@@ -136,7 +137,7 @@ sealed class SettingsEditor : StackPanel
                 {
                     expander.IsExpanded = expanded;
                     if (node.PreSearchExpanded is not null) node.PreSearchExpanded = expanded;
-                    node.OpenedIn = _searchCount;
+                    node.SetIn = _searchCount;
                 }
                 Visit(node.Children);
             }
@@ -182,10 +183,10 @@ sealed class SettingsEditor : StackPanel
                 if (searching && visible)
                 {
                     // Once per search: an edit during it leaves what the player closed since closed.
-                    if (node.OpenedIn != _searchCount)
+                    if (node.SetIn != _searchCount)
                     {
                         node.PreSearchExpanded ??= expander.IsExpanded;
-                        node.OpenedIn = _searchCount;
+                        node.SetIn = _searchCount;
                         expander.IsExpanded = true;
                     }
                 }

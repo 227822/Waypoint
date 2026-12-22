@@ -458,21 +458,22 @@ public class SettingsFormTests : IDisposable
         var editor = new SettingsEditor(Load());
         var settings = new StackPanel();
         settings.Children.Add(editor);
-        var league = new Expander { Content = settings };
-        bool open = false;
-        GameSystemsTab.ExpandedChanged(league, expanded => open = expanded);
+        var tab = new GameSystemsTab();
+        var league = tab.LeagueSettings(settings);
+        // What the tab shows after a refresh or for another league: a new expander, as this one was left.
+        bool Reopens() => tab.LeagueSettings(new StackPanel()).IsExpanded;
         void Click(string name) => editor.Children.OfType<WrapPanel>().Single().Children.OfType<Button>()
             .Single(b => Equals(b.Content, L.Text(name)))
             .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
 
         Click("Expand all");
-        Assert.False(open);
+        Assert.False(Reopens());
         league.IsExpanded = true;
-        Assert.True(open);
+        Assert.True(Reopens());
         Click("Collapse all");
-        Assert.True(open);
+        Assert.True(Reopens());
         league.IsExpanded = false;
-        Assert.False(open);
+        Assert.False(Reopens());
     });
 
     [Fact]
