@@ -243,8 +243,11 @@ public class SettingsFormTests : IDisposable
     static TextBox SearchBox(SettingsEditor editor) => editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
     /// <summary>The row of the advanced switch, Expand all and Collapse all.</summary>
     static WrapPanel Tools(SettingsEditor editor) => editor.Children.OfType<WrapPanel>().Single();
-    static void Click(DependencyObject root, string name) => Walk(root).OfType<Button>().Single(b => Equals(b.Content, L.Text(name)))
-        .RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    static void Click(DependencyObject root, string name, bool last = false)
+    {
+        var buttons = Walk(root).OfType<Button>().Where(b => Equals(b.Content, L.Text(name)));
+        (last ? buttons.Last() : buttons.Single()).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    }
     static void OnSta(Action test)
     {
         Exception? failure = null;
@@ -311,7 +314,6 @@ public class SettingsFormTests : IDisposable
     {
         var editor = new SettingsEditor(Load());
         var tools = Tools(editor);
-        var buttons = tools.Children.OfType<Button>().ToArray();
         var search = SearchBox(editor);
         var expanders = Walk(editor).OfType<Expander>().ToArray();
 
@@ -449,6 +451,31 @@ public class SettingsFormTests : IDisposable
         SearchBox(editor).Text = "";
         Assert.Equal(expanded, added.IsExpanded);
         Assert.Equal(expanded, outer.IsExpanded);
+    });
+
+    [Theory]
+    [InlineData("Collapse all", false)]
+    [InlineData("Expand all", true)]
+    public void Parts_of_an_added_entry_that_a_search_leaves_out_follow_the_last_button_too(string button, bool expanded) => OnSta(() =>
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+            {"version":1,"settings":{"other":{"type":"bool","default":false},"outer":{"type":"list","default":[{"on":true}],"item":{"type":"group","settings":{
+             "on":{"type":"bool","default":false},
+             "speed":{"type":"number","default":1,"when":{"on":true}},
+             "ingroup":{"type":"group","settings":{"x":{"type":"number","default":1}}},
+             "inlist":{"type":"list","default":[],"item":{"type":"number","default":1}}}}}}}
+            """);
+        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        int before = Walk(editor).OfType<Expander>().Count();
+        // The condition keeps all of the new entry out of the search.
+        SearchBox(editor).Text = "speed";
+        Click(editor, button);
+        Click(editor, "Add entry", last: true);
+        SearchBox(editor).Text = "";
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        Assert.Equal(before + 3, expanders.Length);
+        Assert.All(expanders, e => Assert.Equal(expanded, e.IsExpanded));
     });
 
     [Theory]

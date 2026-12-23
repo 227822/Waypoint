@@ -32,8 +32,8 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
-        /// <summary>The last search (<see cref="_searchCount"/>) that showed it.</summary>
-        public int ShownIn { get; set; }
+        /// <summary>The last search (<see cref="_searchCount"/>) that set it, once.</summary>
+        public int SetIn { get; set; }
     }
 
     const double ControlWidth = 280;
@@ -47,7 +47,8 @@ sealed class SettingsEditor : StackPanel
     readonly Button _clear, _expandAll, _collapseAll;
     string _query = "";
     int _searchCount;
-    /// <summary>What Expand all or Collapse all last chose in this search: an entry added since follows it.</summary>
+    /// <summary>What Expand all or Collapse all last chose in this search: what it shows later and entries added since
+    /// follow it.</summary>
     bool? _choice;
     readonly bool _hasAdvanced;
     // With the margins of what is in it: 8 between wrapped rows, 16 below the last.
@@ -184,13 +185,13 @@ sealed class SettingsEditor : StackPanel
             {
                 // What the search leaves out still counts: the buttons do not come and go while typing.
                 if (allowed && !advanced) expanders++;
-                if (searching && visible)
+                if (searching && (visible || _choice is not null))
                 {
                     // Once per search: an edit during it leaves what the player closed since closed.
-                    if (node.ShownIn != _searchCount)
+                    if (node.SetIn != _searchCount)
                     {
                         node.PreSearchExpanded ??= _choice ?? expander.IsExpanded;
-                        node.ShownIn = _searchCount;
+                        node.SetIn = _searchCount;
                         expander.IsExpanded = _choice ?? true;
                     }
                 }
