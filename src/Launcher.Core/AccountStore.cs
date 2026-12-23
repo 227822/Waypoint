@@ -341,11 +341,11 @@ public static class AccountStore
         return false;
     }
 
-    static List<ColumnInfo> TableColumns(SqliteConnection db, string schema, string table, bool generated = false)
+    static List<ColumnInfo> TableColumns(SqliteConnection db, string schema, string table)
     {
         var list = new List<ColumnInfo>();
         using var cmd = db.CreateCommand();
-        cmd.CommandText = $"PRAGMA {Ident(schema)}.{(generated ? "table_xinfo" : "table_info")}({Ident(table)})";
+        cmd.CommandText = $"PRAGMA {Ident(schema)}.table_info({Ident(table)})";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetValue(4), r.GetInt32(5)));
@@ -514,16 +514,21 @@ public static class AccountStore
         return new(charChildren, stashChildren, itemChildren, accountLeague, unknown);
     }
 
-    /// <summary>The table has exactly these columns, generated ones included, in this order, with the types and key the servers
-    /// give them, and refers to no other table.</summary>
+    /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
     static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns)
     {
-        var info = TableColumns(db, schema, table, generated: true);
+        var info = TableColumns(db, schema, table);
         return info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
             && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0))
-            && Scalar(db, $"PRAGMA {Ident(schema)}.foreign_key_list({Ident(table)})") is null;
+                && c.Pk == (Keys.GetValueOrDefault(table)?.GetValueOrDefault(c.Name, 0) ?? 0));
     }
+
+    /// <summary>The database has no updates_verified, or the servers' own: nothing generated in it, no foreign key.</summary>
+    static bool KnownUpdatesVerified(SqliteConnection db, string schema, HashSet<string> tables) =>
+        !tables.Contains("updates_verified")
+        || KnownShape(db, schema, "updates_verified", UpdatesVerifiedCols)
+            && Scalar(db, $"SELECT count(*) FROM pragma_table_xinfo('updates_verified','{schema}')") is long columns && columns == UpdatesVerifiedCols.Length
+            && Scalar(db, $"PRAGMA {Ident(schema)}.foreign_key_list(updates_verified)") is null;
 
     static bool InspectAuthSchema(SqliteConnection db)
     {
@@ -544,7 +549,7 @@ public static class AccountStore
         {
             compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
                 && authTables.Contains("updates") && KnownShape(db, "auth", "updates", UpdatesCols)
-                && (!authTables.Contains("updates_verified") || KnownShape(db, "auth", "updates_verified", UpdatesVerifiedCols));
+                && KnownUpdatesVerified(db, "auth", authTables);
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
         return compatible;
@@ -573,7 +578,7 @@ public static class AccountStore
             bool compatible = InspectAuthSchema(db);
             var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit);
             compatible &= relLayout.Unknown.Count == 0;
-            compatible &= !tables["main"].Contains("updates_verified") || KnownShape(db, "main", "updates_verified", UpdatesVerifiedCols);
+            compatible &= KnownUpdatesVerified(db, "main", tables["main"]);
             foreach (var (table, (requiredCols, pkMap)) in RelationalRequired)
             {
                 if (!tables["main"].Contains(table))
@@ -633,22 +638,21 @@ public static class AccountStore
         Require(!expectedLayout.ContainsKey("auth") || (tables["auth"].Contains("accounts") && !tables["main"].Contains("accounts")),
             "The account storage layout is not supported.");
 
-        // Checked on its own: where a server has made it, only from the database split on.
-        bool ok = schemas.All(s => !(isSplit && tables[s].Remove("updates_verified")) || KnownShape(db, s, "updates_verified", UpdatesVerifiedCols));
+        bool ok = schemas.All(s => KnownUpdatesVerified(db, s, tables[s]));
+        // Only from the database split on: a single saves.db never had it.
+        if (isSplit) foreach (string s in schemas) tables[s].Remove("updates_verified");
         ok &= expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
         foreach (var (schemaName, expectedTables) in expectedLayout)
         {
             foreach (var (table, expectedCols) in expectedTables)
             {
                 if (!tables[schemaName].Contains(table)) { ok = false; continue; }
-                var info = TableColumns(db, schemaName, table);
-                var cols = info.Select(c => c.Name).ToArray();
                 if (table is "accounts" or "account_characters" or "characters")
+                {
+                    var cols = TableColumns(db, schemaName, table).Select(c => c.Name).ToArray();
                     Require(expectedCols.All(c => cols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-                ok &= cols.SequenceEqual(expectedCols, StringComparer.Ordinal);
-                var tableKeys = Keys.GetValueOrDefault(table);
-                ok &= info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                    && c.Pk == (tableKeys?.GetValueOrDefault(c.Name, 0) ?? 0));
+                }
+                ok &= KnownShape(db, schemaName, table, expectedCols);
             }
             ok &= !HasTriggersOrViews(db, schemaName);
         }

@@ -42,7 +42,8 @@ public class AccountStoreTests : IDisposable
 
     const string UpdatesDdl = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;";
     const string UpdatesVerifiedDdl = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;";
-    /// <summary>The table with a column more, another type, another key, a generated column and a foreign key: none is the one Waypoint knows.</summary>
+    /// <summary>The table with one thing changed: a column more, a type, the key, a generated column more, a foreign key, a
+    /// column generated, the order. None is the one Waypoint knows.</summary>
     static readonly string[] ChangedUpdatesVerified =
     [
         UpdatesVerifiedDdl.Replace(") STRICT", ",future TEXT) STRICT"),
@@ -50,8 +51,19 @@ public class AccountStoreTests : IDisposable
         UpdatesVerifiedDdl.Replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
         UpdatesVerifiedDdl.Replace(") STRICT", ",g TEXT GENERATED ALWAYS AS (hash) VIRTUAL) STRICT"),
         UpdatesVerifiedDdl.Replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"),
+        UpdatesVerifiedDdl.Replace("hash TEXT NOT NULL", "hash TEXT NOT NULL AS (path) STORED"),
+        UpdatesVerifiedDdl.Replace("path TEXT NOT NULL,size INTEGER NOT NULL", "size INTEGER NOT NULL,path TEXT NOT NULL"),
     ];
     const string AuthDdl = UpdatesDdl + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;";
+    const string SplitJsonCharactersDdl = UpdatesDdl + """
+        CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+        CREATE TABLE account_friends(owner TEXT NOT NULL,friend TEXT NOT NULL,PRIMARY KEY(owner,friend)) STRICT;
+        CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+        CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+        CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+        CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+        CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+        """;
     const string RelationalCharactersDdl = UpdatesDdl + """
         CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;
         CREATE TABLE account_characters_json(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
@@ -398,8 +410,34 @@ public class AccountStoreTests : IDisposable
         Assert.False(noUpdates.CanRegister);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Another_column_type_in_accounts_or_updates_of_auth_db_is_read_only(bool relational)
+    {
+        string root = Path.Combine(_temp, "auth-types");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        using (var db = OpenRaw(chars))
+            Exec(db, (relational ? RelationalCharactersDdl : SplitJsonCharactersDdl) + "INSERT INTO meta VALUES('accounts_imported','fixture');");
+        AccountInventory List(string ddl)
+        {
+            using (var db = OpenRaw(auth)) Exec(db, "DROP TABLE IF EXISTS accounts;DROP TABLE IF EXISTS updates;" + ddl);
+            return AccountStore.Run(chars, root, new("List", "", ""), auth);
+        }
+        Assert.True(List(AuthDdl).Writable);
+        foreach (string ddl in new[] { AuthDdl.Replace("account TEXT", "account ANY"), AuthDdl.Replace("speed_ms INTEGER", "speed_ms ANY") })
+        {
+            Assert.NotEqual(AuthDdl, ddl);
+            var changed = List(ddl);
+            Assert.False(changed.Writable, ddl);
+            Assert.False(changed.CanRegister, ddl);
+        }
+    }
+
     [Fact]
-    public void Split_json_layout_accepts_the_updates_verified_table()
+    public void Split_json_layout_accepts_only_the_known_updates_verified_table()
     {
         string root = Path.Combine(_temp, "split-json");
         Directory.CreateDirectory(Path.Combine(root, "data"));
@@ -407,16 +445,7 @@ public class AccountStoreTests : IDisposable
         string auth = Path.Combine(root, "data", "auth.db");
         using (var db = OpenRaw(auth)) Exec(db, AuthDdl);
         using (var db = OpenRaw(chars))
-            Exec(db, UpdatesDdl + """
-                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
-                CREATE TABLE account_friends(owner TEXT NOT NULL,friend TEXT NOT NULL,PRIMARY KEY(owner,friend)) STRICT;
-                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
-                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
-                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
-                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
-                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
-                INSERT INTO meta VALUES('accounts_imported','fixture');
-                """);
+            Exec(db, SplitJsonCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
         Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
 
         foreach (string path in new[] { auth, chars })
@@ -486,6 +515,11 @@ public class AccountStoreTests : IDisposable
             Exec(db, "INSERT INTO stashes VALUES('Alpha','{\"Gold\":1}')");
             Exec(db, "INSERT INTO stash_tabs VALUES('Alpha',0,'[]')");
         }
+
+        // Such a database never had updates_verified: there it is an unknown table.
+        using (var db = OpenRaw(dbPath)) Exec(db, UpdatesVerifiedDdl);
+        Assert.False(AccountStore.Run(dbPath, root, new("List", "", "")).Writable);
+        using (var db = OpenRaw(dbPath)) Exec(db, "DROP TABLE updates_verified");
 
         var list = AccountStore.Run(dbPath, root, new("List", "", ""));
         Assert.True(list.Writable);

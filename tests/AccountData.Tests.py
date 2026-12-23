@@ -187,6 +187,12 @@ class AccountDataTests(unittest.TestCase):
         with self.assertRaises(data.AccountError):
             self.change("Delete", Name="Alpha")
 
+    def test_single_file_saves_never_had_updates_verified(self):
+        self.assertTrue(data.run(self.path, self.root, {"Action": "List"})["Writable"])
+        with connect(self.path) as db:
+            db.executescript(UPDATES_VERIFIED)
+        self.assertFalse(data.run(self.path, self.root, {"Action": "List"})["Writable"])
+
     def test_unfamiliar_password_contract_does_not_write(self):
         (self.root / "src/GameServer.Core/Accounts/AccountService.cs").write_text("new credential format", encoding="utf-8")
         before = self.logical()
@@ -264,11 +270,31 @@ UPDATES_VERIFIED = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEX
 
 
 def changed_updates_verified():
-    """The table with a column more, another type, another key, a generated column and a foreign key: none is the one Waypoint knows."""
+    """The table with one thing changed: a column more, a type, the key, a generated column more, a foreign key, a column
+    generated, the order. None is the one Waypoint knows."""
     return (UPDATES_VERIFIED.replace(") STRICT", ",future TEXT) STRICT"), UPDATES_VERIFIED.replace("size INTEGER", "size TEXT"),
             UPDATES_VERIFIED.replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
             UPDATES_VERIFIED.replace(") STRICT", ",g TEXT GENERATED ALWAYS AS (hash) VIRTUAL) STRICT"),
-            UPDATES_VERIFIED.replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"))
+            UPDATES_VERIFIED.replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"),
+            UPDATES_VERIFIED.replace("hash TEXT NOT NULL", "hash TEXT NOT NULL AS (path) STORED"),
+            UPDATES_VERIFIED.replace("path TEXT NOT NULL,size INTEGER NOT NULL", "size INTEGER NOT NULL,path TEXT NOT NULL"))
+
+
+def check_changed_auth_tables(test):
+    """Another column type in accounts or updates of auth.db stops changes and registration."""
+    def remake(table, ddl):
+        with connect(test.auth) as db:
+            db.executescript(f"ALTER TABLE {table} RENAME TO kept;{ddl};INSERT INTO {table} SELECT * FROM kept;DROP TABLE kept;")
+    for table, column in (("accounts", "account TEXT"), ("updates", "speed_ms INTEGER")):
+        with connect(test.auth) as db:
+            ddl = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (table,)).fetchone()[0]
+        with test.subTest(table=table):
+            remake(table, ddl.replace(column, column.split()[0] + " ANY"))
+            view = test.run_request({"Action": "List"})
+            test.assertFalse(view["Writable"])
+            test.assertFalse(view["CanRegister"])
+            remake(table, ddl)
+            test.assertTrue(test.run_request({"Action": "List"})["Writable"])
 
 
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
@@ -338,21 +364,24 @@ class SplitLayoutTests(unittest.TestCase):
                 self.assertEqual(db.execute('SELECT count(*) FROM "' + table + '"').fetchone()[0], 0, table)
             self.assertEqual(db.execute("SELECT name FROM deleted_characters").fetchone()[0], "Hero")
 
-    def test_updates_verified_table_stays_writable(self):
+    def test_only_the_known_updates_verified_table_stays_writable(self):
         for path in (self.auth, self.characters):
             with connect(path) as db:
                 db.executescript(UPDATES_VERIFIED)
-            view = data.run(self.characters, self.root, {"Action": "List"}, self.auth)
+            view = self.run_request({"Action": "List"})
             self.assertTrue(view["Writable"], view["Notice"])
         for path in (self.auth, self.characters):
             for changed in changed_updates_verified():
                 with self.subTest(database=path.name, ddl=changed):
                     with connect(path) as db:
                         db.executescript("DROP TABLE updates_verified;" + changed)
-                    self.assertFalse(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
+                    self.assertFalse(self.run_request({"Action": "List"})["Writable"])
             with connect(path) as db:
                 db.executescript("DROP TABLE updates_verified;" + UPDATES_VERIFIED)
-        self.assertTrue(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
+        self.assertTrue(self.run_request({"Action": "List"})["Writable"])
+
+    def test_changed_auth_tables_are_read_only(self):
+        check_changed_auth_tables(self)
 
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
@@ -521,6 +550,9 @@ class RelationalLayoutTests(unittest.TestCase):
                     with connect(path) as db:
                         db.execute("DROP TABLE updates_verified")
         self.assertTrue(self.run_request({"Action": "List"})["Writable"])
+
+    def test_relational_changed_auth_tables_are_read_only(self):
+        check_changed_auth_tables(self)
 
     def test_updates_verified_does_not_stand_in_for_updates_in_auth(self):
         with connect(self.auth) as db:
