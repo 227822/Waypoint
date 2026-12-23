@@ -43,12 +43,16 @@ sealed class SettingsEditor : StackPanel
     readonly ModSettingsForm _form;
     readonly Dictionary<string, Func<JsonNode?>> _read = new(StringComparer.Ordinal);
     readonly List<SettingNode> _roots = [];
-    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 4, 16, 4), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBox _search = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly Button _clear, _expandAll, _collapseAll;
     string _query = "";
     int _searchCount;
-    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal };
+    /// <summary>Collapse all came last in this search: an entry added since is not opened by it.</summary>
+    bool _collapsed;
+    readonly bool _hasAdvanced;
+    // With the margins of what is in it: 8 between wrapped rows, 16 below the last.
+    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
     bool _building = true;
@@ -108,7 +112,8 @@ sealed class SettingsEditor : StackPanel
         bool HasAdvanced(IEnumerable<ModSetting> settings) => settings.Any(s => s.Advanced || HasAdvanced(s.Children ?? [])
             || s.Item is { } item && HasAdvanced([item]) || s.Value is { } value && HasAdvanced([value]));
         // Show advanced settings and the expand/collapse buttons share one row, which wraps in narrow panels.
-        if (HasAdvanced(form.Settings)) _tools.Children.Add(_advanced);
+        _hasAdvanced = HasAdvanced(form.Settings);
+        if (_hasAdvanced) _tools.Children.Add(_advanced);
         CheckChanged(_advanced, UpdateConditions);
         _tools.Children.Add(_expandAll = Button(L.Text("Expand all"), () => ExpandAll(true)));
         _tools.Children.Add(_collapseAll = Button(L.Text("Collapse all"), () => ExpandAll(false)));
@@ -128,6 +133,7 @@ sealed class SettingsEditor : StackPanel
     /// the choice also replaces the state the search would restore, so clearing it keeps what the player asked for.</summary>
     void ExpandAll(bool expanded)
     {
+        _collapsed = !expanded;
         Visit(_roots);
         void Visit(List<SettingNode> nodes)
         {
@@ -154,8 +160,8 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
-        // Matching ignores case, so a change of case alone is the same search.
-        if (!query.Equals(_query, StringComparison.OrdinalIgnoreCase)) (_query, _searchCount) = (query, _searchCount + 1);
+        if (!ModSettingsForm.SameSearch(query, _query)) (_searchCount, _collapsed) = (_searchCount + 1, false);
+        _query = query;
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
         int expanders = 0;
@@ -187,7 +193,7 @@ sealed class SettingsEditor : StackPanel
                     {
                         node.PreSearchExpanded ??= expander.IsExpanded;
                         node.SetIn = _searchCount;
-                        expander.IsExpanded = true;
+                        if (!_collapsed) expander.IsExpanded = true;
                     }
                 }
                 else if (!searching && node.PreSearchExpanded is bool previous)
@@ -207,9 +213,7 @@ sealed class SettingsEditor : StackPanel
         // Entries, conditions and the advanced ones change how many there are to open.
         Show(_expandAll, expanders >= 2);
         Show(_collapseAll, expanders >= 2);
-        Show(_tools, expanders >= 2 || _tools.Children.Contains(_advanced));
-        // The buttons' own margin is part of the gap below the row: without them the row keeps it.
-        _tools.Margin = new Thickness(0, 0, 0, expanders >= 2 ? 12 : 16);
+        Show(_tools, expanders >= 2 || _hasAdvanced);
 
         Show(_clear, searching);
         _matchCount.Text = searching ? L.Text("{0} matching", totalMatched) : "";

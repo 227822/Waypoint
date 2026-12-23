@@ -180,9 +180,9 @@ public sealed partial class GameSystemsTab : UserControl
     {
         var expander = new Expander { Header = Type(L.Text("League settings"), 14, true), Content = settings, IsExpanded = _settingsExpanded };
 #if WINDOWS
-        // The groups of the settings inside bubble these too: read this one's own state.
-        expander.Expanded += (_, _) => _settingsExpanded = expander.IsExpanded;
-        expander.Collapsed += (_, _) => _settingsExpanded = expander.IsExpanded;
+        // The groups of the settings inside bubble these too: only this one's own count.
+        expander.Expanded += (_, e) => { if (ReferenceEquals(e.Source, expander)) _settingsExpanded = true; };
+        expander.Collapsed += (_, e) => { if (ReferenceEquals(e.Source, expander)) _settingsExpanded = false; };
 #else
         expander.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) _settingsExpanded = expander.IsExpanded; };
 #endif

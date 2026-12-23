@@ -305,6 +305,12 @@ public sealed class ModSettingsForm
         return total;
     }
 
+    static string[] Words(string query) => query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+
+    /// <summary>Whether two queries match the same settings: the same words, whatever their case, order and spacing.</summary>
+    public static bool SameSearch(string a, string b) =>
+        Words(a).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Words(b));
+
     /// <summary>Whether <paramref name="setting"/> matches every whitespace-separated search token across its key,
     /// title, description, unit, option labels/values, and localized forms.</summary>
     public static bool MatchesSearch(ModSetting setting, string? query, Func<string, string>? localize = null)
@@ -329,7 +335,7 @@ public sealed class ModSettingsForm
             fragments.Add(Show(value));
         }
 
-        return query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+        return Words(query)
             .All(token => fragments.Any(text => text.Contains(token, StringComparison.OrdinalIgnoreCase)));
     }
 }

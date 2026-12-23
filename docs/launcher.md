@@ -1556,7 +1556,7 @@ settings**. **Clear** or Escape in the search box restores the previous expansio
 Save and Reset to defaults apply to the whole form, including hidden settings.
 
 **Expand all** and **Collapse all** appear above the settings, on the row of **Show advanced settings**, while the form
-shows two or more parts that open and close (those a search leaves out count too): groups, lists, maps and choices
+has two or more parts that open and close (those a search leaves out count too): groups, lists, maps and choices
 picked from a game-value source. They open or close every one of them, nested and hidden ones included; during a search
 the choice also becomes the state that clearing the search restores.
 
