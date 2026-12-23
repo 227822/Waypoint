@@ -67,7 +67,8 @@ Listings use one read-only SQLite snapshot and expose no credential verifiers. M
 one immediate transaction, verify identities, recheck the selected account revision and check database integrity.
 From the database split on, the accounts are in `auth.db` and the rest in `characters.db`; the helper opens
 characters.db with auth.db attached, as the servers do, and a change commits in each file on its own after the backup of
-both. Known tables, columns, types, keys and JSON metadata are required for direct writes. Unknown layouts, extra
+both. Each may also hold the servers' `updates_verified` table, their record of checked SQL files, which Waypoint leaves
+alone. Known tables, columns, types, keys and JSON metadata are required for direct writes. Unknown layouts, extra
 unrecognized tables/triggers/views or pending legacy imports remain read-only for direct edits or are rejected when
 unreadable; **Create account** (which runs LocalExile's own account service or `LocalExile.exe`) stays available as long
 as the `auth.db` account schema is valid and no legacy account import is pending. This conservative

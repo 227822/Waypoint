@@ -36,12 +36,15 @@ SCHEMA = {
     "deleted_characters": ("name", "deleted_utc", "save"), "meta": ("key", "value"),
 }
 UPDATES = ("name", "hash", "state", "applied_utc", "speed_ms")
+# The servers' cache of the SQL files they have already hashed; a database has it only once a server that keeps one has started.
+UPDATES_VERIFIED = ("name", "path", "size", "mtime_ticks", "hash", "verified_utc")
 # The split layout by database: the servers' sql/base/, plus the updates table each database records its SQL files in.
 SPLIT = {"main": {**{t: c for t, c in SCHEMA.items() if t != "accounts"}, "account_friends": ("owner", "friend"), "updates": UPDATES},
          "auth": {"accounts": SCHEMA["accounts"], "updates": UPDATES}}
 KEYS = {"accounts": {"id": 1}, "account_characters": {"id": 1}, "characters": {"name": 1}, "stashes": {"account": 1},
-        "stash_tabs": {"account": 1, "tab": 2}, "meta": {"key": 1}, "account_friends": {"owner": 1, "friend": 2}, "updates": {"name": 1}}
-INTEGERS = {"tab", "speed_ms"}
+        "stash_tabs": {"account": 1, "tab": 2}, "meta": {"key": 1}, "account_friends": {"owner": 1, "friend": 2}, "updates": {"name": 1},
+        "updates_verified": {"name": 1}}
+INTEGERS = {"tab", "speed_ms", "size", "mtime_ticks", "verified_utc"}
 # Relational saves layout (2026_11_11_181109_relational_saves.sql and later column updates).
 RELATIONAL_ACCOUNT_CHARACTERS = (
     "id", "account_id", "name", "class", "level", "league", "area_id", "created_utc", "last_played_utc",
@@ -76,7 +79,7 @@ RELATIONAL_KNOWN_MAIN = (
     | set(RELATIONAL_STASH_CHILDREN)
     | {t for t, _ in RELATIONAL_ITEM_CHILDREN}
     | set(RELATIONAL_ACCOUNT_LEAGUE_TABLES)
-    | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"}
+    | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates", "updates_verified"}
 )
 ACCOUNT_FIELDS = {"Id", "Name", "PasswordHash", "PasswordSalt", "CreatedUtc", "ClientDigestHash", "ScionUnlocked"}
 CHARACTER_FIELDS = {"Id", "AccountId", "Name", "Class", "Level", "League", "AreaId", "CreatedUtc",
@@ -299,12 +302,14 @@ def inspect_auth_schema(db):
         r[2].upper() == "TEXT" and r[5] == KEYS["accounts"].get(r[1], 0) for r in acct_info
     )
     if is_split:
-        compatible &= auth_tables == {"accounts", "updates"}
-        if "updates" in auth_tables:
-            upd_info = table_columns(db, "auth", "updates")
-            compatible &= tuple(r[1] for r in upd_info) == UPDATES and all(
-                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS["updates"].get(r[1], 0)
-                for r in upd_info
+        compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
+        for table, columns in (("updates", UPDATES), ("updates_verified", UPDATES_VERIFIED)):
+            if table not in auth_tables:
+                continue
+            info = table_columns(db, "auth", table)
+            compatible &= tuple(r[1] for r in info) == columns and all(
+                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS[table].get(r[1], 0)
+                for r in info
             )
     compatible &= not bool(db.execute('SELECT 1 FROM ' + ident(auth_schema) + '.sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     return bool(compatible)
@@ -358,6 +363,9 @@ def inspect_schema(db, check_import=True):
         return bool(compatible)
 
     layout = SPLIT if is_split else {"main": SCHEMA}
+    if is_split:
+        layout = {schema: {**expected, "updates_verified": UPDATES_VERIFIED} if "updates_verified" in tables[schema] else expected
+                  for schema, expected in layout.items()}
     require({"accounts", "account_characters", "characters"} <= all_tables,
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
     # Unqualified names must find the accounts in auth.db: the characters database has none of its own.

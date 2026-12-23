@@ -36,6 +36,9 @@ public static class AccountStore
 
     static readonly string[] UpdatesCols = ["name", "hash", "state", "applied_utc", "speed_ms"];
 
+    // The servers' cache of the SQL files they have already hashed; a database has it only once a server that keeps one has started.
+    static readonly string[] UpdatesVerifiedCols = ["name", "path", "size", "mtime_ticks", "hash", "verified_utc"];
+
     static readonly Dictionary<string, Dictionary<string, int>> Keys = new(StringComparer.Ordinal)
     {
         ["accounts"] = new(StringComparer.Ordinal) { ["id"] = 1 },
@@ -46,9 +49,10 @@ public static class AccountStore
         ["meta"] = new(StringComparer.Ordinal) { ["key"] = 1 },
         ["account_friends"] = new(StringComparer.Ordinal) { ["owner"] = 1, ["friend"] = 2 },
         ["updates"] = new(StringComparer.Ordinal) { ["name"] = 1 },
+        ["updates_verified"] = new(StringComparer.Ordinal) { ["name"] = 1 },
     };
 
-    static readonly HashSet<string> IntegerCols = new(StringComparer.Ordinal) { "tab", "speed_ms" };
+    static readonly HashSet<string> IntegerCols = new(StringComparer.Ordinal) { "tab", "speed_ms", "size", "mtime_ticks", "verified_utc" };
 
     static readonly string[] RelationalAccountCharacters =
     [
@@ -129,7 +133,7 @@ public static class AccountStore
         set.UnionWith(RelationalStashChildren);
         foreach (var (t, _) in RelationalItemChildren) set.Add(t);
         set.UnionWith(RelationalAccountLeagueTables);
-        set.UnionWith(["account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"]);
+        set.UnionWith(["account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates", "updates_verified"]);
         return set;
     }
 
@@ -530,13 +534,14 @@ public static class AccountStore
                 && c.Pk == Keys["accounts"].GetValueOrDefault(c.Name, 0));
         if (isSplit)
         {
-            compatible &= authTables.SetEquals(["accounts", "updates"]);
-            if (authTables.Contains("updates"))
+            compatible &= authTables.Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"]);
+            foreach (var (table, columns) in new[] { ("updates", UpdatesCols), ("updates_verified", UpdatesVerifiedCols) })
             {
-                var updInfo = TableColumns(db, "auth", "updates");
-                compatible &= updInfo.Select(c => c.Name).SequenceEqual(UpdatesCols, StringComparer.Ordinal)
-                    && updInfo.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                        && c.Pk == Keys["updates"].GetValueOrDefault(c.Name, 0));
+                if (!authTables.Contains(table)) continue;
+                var info = TableColumns(db, "auth", table);
+                compatible &= info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
+                    && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
+                        && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0));
             }
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
@@ -619,6 +624,9 @@ public static class AccountStore
             {
                 ["main"] = Schema,
             };
+        if (isSplit)
+            foreach (var (schemaName, expectedTables) in expectedLayout)
+                if (tables[schemaName].Contains("updates_verified")) expectedTables["updates_verified"] = UpdatesVerifiedCols;
 
         Require(allTables.IsSupersetOf(["accounts", "account_characters", "characters"]),
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");

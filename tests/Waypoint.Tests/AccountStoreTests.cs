@@ -41,6 +41,7 @@ public class AccountStoreTests : IDisposable
     }
 
     const string UpdatesDdl = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;";
+    const string UpdatesVerifiedDdl = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;";
     const string AuthDdl = UpdatesDdl + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;";
     const string RelationalCharactersDdl = UpdatesDdl + """
         CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;
@@ -321,6 +322,27 @@ public class AccountStoreTests : IDisposable
         Assert.Throws<AccountStoreException>(() =>
             AccountStore.Run(chars, root, new("Password", acctId, list.Accounts[0].Revision, Password: "password"), auth));
 
+        // The servers' updates_verified cache in both databases keeps direct writes available.
+        foreach (string path in new[] { chars, auth })
+        {
+            using var db = OpenRaw(path);
+            Exec(db, UpdatesVerifiedDdl + "INSERT INTO updates_verified VALUES('a.sql','sql/a.sql',1,2,'h',3);");
+        }
+        WriteSourcePasswordContract(root);
+        list = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(list.Writable, list.Notice);
+        list = AccountStore.Run(chars, root, new("Rename", acctId, list.Accounts[0].Revision, Name: "Gamma"), auth);
+        Assert.Equal("Gamma", Assert.Single(list.Accounts).Name);
+
+        // A changed shape of it in auth.db is as unfamiliar as an unknown table.
+        using (var db = OpenRaw(auth))
+            Exec(db, "ALTER TABLE updates_verified ADD COLUMN future TEXT");
+        var changed = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(changed.Writable);
+        Assert.False(changed.CanRegister);
+        using (var db = OpenRaw(auth))
+            Exec(db, "ALTER TABLE updates_verified DROP COLUMN future");
+
         // Unknown table in characters.db disables direct writes but preserves CanRegister.
         using (var db = OpenRaw(chars))
             Exec(db, "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY)");
@@ -334,6 +356,36 @@ public class AccountStoreTests : IDisposable
         var badAuth = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(badAuth.Writable);
         Assert.False(badAuth.CanRegister);
+    }
+
+    [Fact]
+    public void Split_json_layout_accepts_the_updates_verified_table()
+    {
+        string root = Path.Combine(_temp, "split-json");
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        string chars = Path.Combine(root, "data", "characters.db");
+        string auth = Path.Combine(root, "data", "auth.db");
+        using (var db = OpenRaw(auth)) Exec(db, AuthDdl);
+        using (var db = OpenRaw(chars))
+            Exec(db, UpdatesDdl + """
+                CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
+                CREATE TABLE account_friends(owner TEXT NOT NULL,friend TEXT NOT NULL,PRIMARY KEY(owner,friend)) STRICT;
+                CREATE TABLE characters(name TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                CREATE TABLE deleted_characters(name TEXT NOT NULL,deleted_utc TEXT NOT NULL,save TEXT NOT NULL) STRICT;
+                CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
+                CREATE TABLE stash_tabs(account TEXT NOT NULL COLLATE NOCASE,tab INTEGER NOT NULL,items TEXT NOT NULL,PRIMARY KEY(account,tab)) STRICT;
+                CREATE TABLE stashes(account TEXT PRIMARY KEY COLLATE NOCASE,save TEXT NOT NULL) STRICT;
+                INSERT INTO meta VALUES('accounts_imported','fixture');
+                """);
+        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+
+        foreach (string path in new[] { auth, chars })
+        {
+            using (var db = OpenRaw(path)) Exec(db, UpdatesVerifiedDdl);
+            Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        }
+        using (var db = OpenRaw(chars)) Exec(db, "ALTER TABLE updates_verified ADD COLUMN future TEXT");
+        Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
     }
 
     [Fact]

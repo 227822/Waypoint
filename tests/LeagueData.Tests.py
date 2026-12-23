@@ -341,6 +341,7 @@ class LeagueDataTests(unittest.TestCase):
         with closing(sqlite3.connect(auth)) as db:
             db.executescript(
                 "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+                "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;"
                 "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
             )
             db.commit()
@@ -353,6 +354,7 @@ class LeagueDataTests(unittest.TestCase):
                 CREATE TABLE stash_tab_headers(stash INTEGER NOT NULL,tab INTEGER NOT NULL,PRIMARY KEY(stash,tab)) STRICT;
                 CREATE TABLE items(id INTEGER PRIMARY KEY,character INTEGER,stash INTEGER,parent INTEGER) STRICT;
                 CREATE TABLE item_mods(item INTEGER NOT NULL,ord INTEGER NOT NULL,PRIMARY KEY(item,ord)) STRICT;
+                CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;
                 CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
                 INSERT INTO meta VALUES ('accounts_imported','1'),('relational_saves','1');''')
             db.execute("INSERT INTO account_characters VALUES('c1','a1','Hero',3,1,'My League','1_1_1','t','t',NULL,0,0,NULL,NULL,NULL)")

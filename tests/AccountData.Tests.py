@@ -259,6 +259,8 @@ class AccountDataTests(unittest.TestCase):
 
 # LocalExile's sql/base/ from the database split on (LocalExile/LocalExile#758), with the updates table its SqlUpdater keeps.
 UPDATES = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+# Its cache of the SQL files already hashed, in each database once a server that keeps one has started (LocalExile d22ffecab).
+UPDATES_VERIFIED = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;"
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
 CHARACTERS_SCHEMA = UPDATES + '''
     CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
@@ -325,6 +327,16 @@ class SplitLayoutTests(unittest.TestCase):
             for table in ("account_characters", "characters", "stashes", "stash_tabs", "account_friends"):
                 self.assertEqual(db.execute('SELECT count(*) FROM "' + table + '"').fetchone()[0], 0, table)
             self.assertEqual(db.execute("SELECT name FROM deleted_characters").fetchone()[0], "Hero")
+
+    def test_updates_verified_table_stays_writable(self):
+        for path in (self.auth, self.characters):
+            with connect(path) as db:
+                db.executescript(UPDATES_VERIFIED)
+            view = data.run(self.characters, self.root, {"Action": "List"}, self.auth)
+            self.assertTrue(view["Writable"], view["Notice"])
+        with connect(self.characters) as db:
+            db.execute("ALTER TABLE updates_verified ADD COLUMN future TEXT")
+        self.assertFalse(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
 
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
@@ -467,6 +479,25 @@ class RelationalLayoutTests(unittest.TestCase):
             self.assertIsNotNone(db.execute("SELECT deleted_utc FROM character_saves WHERE name='Hero'").fetchone()[0])
             self.assertEqual(db.execute("SELECT count(*) FROM stash_saves WHERE account LIKE 'Gamma%' OR account LIKE 'guild:Gamma%'").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT count(*) FROM account_friends").fetchone()[0], 0)
+
+    def test_relational_updates_verified_table_stays_writable(self):
+        for path in (self.characters, self.auth):
+            with connect(path) as db:
+                db.executescript(UPDATES_VERIFIED + "INSERT INTO updates_verified VALUES('a.sql','sql/a.sql',1,2,'h',3);")
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+        for path in (self.characters, self.auth):
+            with connect(path) as db:
+                self.assertEqual(db.execute("SELECT * FROM updates_verified").fetchall(), [("a.sql", "sql/a.sql", 1, 2, "h", 3)])
+
+        # A changed shape in auth.db is as unfamiliar as an unknown table.
+        with connect(self.auth) as db:
+            db.execute("ALTER TABLE updates_verified ADD COLUMN future TEXT")
+        changed = self.run_request({"Action": "List"})
+        self.assertFalse(changed["Writable"])
+        self.assertFalse(changed["CanRegister"])
 
     def test_relational_missing_migration_or_unknown_table_is_read_only(self):
         # Fresh relational DB created by GameServer.Host (accounts_imported set, no legacy JSON rows) stays writable
