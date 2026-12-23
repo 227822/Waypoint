@@ -32,7 +32,7 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
-        /// <summary>The last search (<see cref="_searchCount"/>) that set it, once.</summary>
+        /// <summary>The search (<see cref="_searchCount"/>) that last opened or closed the expander: each does so only once.</summary>
         public int SetIn { get; set; }
     }
 

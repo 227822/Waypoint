@@ -28,10 +28,10 @@ public class SettingsFormTests : IDisposable
           }}
         }}
         """;
-    ModSettingsForm Load(string? user = null)
+    ModSettingsForm Load(string? user = null, string schema = Schema)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), Schema);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), schema);
         if (user is not null)
         {
             Directory.CreateDirectory(Path.Combine(_root, "data", "modules"));
@@ -436,11 +436,8 @@ public class SettingsFormTests : IDisposable
             "group" => """{"type":"group","label":"inner","settings":{"y":{"type":"number","default":1}}}""",
             _ => """{"type":"choices","label":"inner","default":[],"source":"area"}""",
         };
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"),
-            """{"version":1,"settings":{"g":{"type":"group","settings":{"x":{"type":"number","default":1}}},"outer":{"type":"list","default":[],"item":ITEM}}}"""
-                .Replace("ITEM", item));
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+        var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"g":{"type":"group","settings":{"x":{"type":"number","default":1}}},"outer":{"type":"list","default":[],"item":ITEM}}}"""
+                .Replace("ITEM", item)));
         SearchBox(editor).Text = "outer";
         Click(editor, button);
         var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
@@ -458,15 +455,13 @@ public class SettingsFormTests : IDisposable
     [InlineData("Expand all", true)]
     public void Parts_of_an_added_entry_that_a_search_leaves_out_follow_the_last_button_too(string button, bool expanded) => OnSta(() =>
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+        var editor = new SettingsEditor(Load(schema: """
             {"version":1,"settings":{"other":{"type":"bool","default":false},"outer":{"type":"list","default":[{"on":true}],"item":{"type":"group","settings":{
              "on":{"type":"bool","default":false},
              "speed":{"type":"number","default":1,"when":{"on":true}},
              "ingroup":{"type":"group","settings":{"x":{"type":"number","default":1}}},
              "inlist":{"type":"list","default":[],"item":{"type":"number","default":1}}}}}}}
-            """);
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+            """));
         int before = Walk(editor).OfType<Expander>().Count();
         // The condition keeps all of the new entry out of the search.
         SearchBox(editor).Text = "speed";
@@ -476,6 +471,20 @@ public class SettingsFormTests : IDisposable
         var expanders = Walk(editor).OfType<Expander>().ToArray();
         Assert.Equal(before + 3, expanders.Length);
         Assert.All(expanders, e => Assert.Equal(expanded, e.IsExpanded));
+    });
+
+    [Theory]
+    [InlineData("group", "Collapse all", true)]
+    [InlineData("list", "Expand all", false)]
+    public void An_entry_added_outside_a_search_starts_as_usual(string type, string button, bool open) => OnSta(() =>
+    {
+        string rest = type == "group" ? """ "settings":{"x":{"type":"number","default":1}} """ : """ "default":[],"item":{"type":"number","default":1} """;
+        var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"outer":{"type":"list","default":[],"item":{"type":"TYPE",REST}},"other":{"type":"list","default":[],"item":{"type":"number","default":1}}}}"""
+            .Replace("TYPE", type).Replace("REST", rest)));
+        Click(editor, button);
+        var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
+        Click(outer, "Add entry");
+        Assert.Equal(open, Assert.Single(Walk(outer).OfType<Expander>(), e => !ReferenceEquals(e, outer)).IsExpanded);
     });
 
     [Theory]
@@ -507,10 +516,12 @@ public class SettingsFormTests : IDisposable
         var tools = Tools(editor);
         var search = SearchBox(editor);
         var later = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
+        var nested = Walk(later).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
         search.Text = "active";
         Click(editor, button);
         tools.Children.OfType<CheckBox>().Single().IsChecked = true;
         Assert.Equal(expanded, later.IsExpanded);
+        Assert.Equal(expanded, nested.IsExpanded);
 
         later.IsExpanded = !expanded;
         search.Text = "";
@@ -551,23 +562,14 @@ public class SettingsFormTests : IDisposable
         search.Text = "activx";
         search.Text = "activ";
         Assert.All(matched, e => Assert.True(e.IsExpanded));
-
-        // Collapse all closes what the search shows only later too.
-        advanced.IsChecked = false;
-        search.Text = "active";
-        Click(editor, "Collapse all");
-        advanced.IsChecked = true;
-        Assert.All(matched, e => Assert.False(e.IsExpanded));
     });
 
     [Fact]
     public void Expand_all_and_collapse_all_follow_added_and_removed_entries() => OnSta(() =>
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+        var editor = new SettingsEditor(Load(schema: """
             {"version":1,"settings":{"profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
-            """);
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+            """));
         var tools = Tools(editor);
 
         Assert.Equal(Visibility.Collapsed, tools.Visibility);
@@ -583,12 +585,10 @@ public class SettingsFormTests : IDisposable
     [Fact]
     public void Expand_all_and_collapse_all_come_and_go_beside_the_advanced_switch() => OnSta(() =>
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+        var editor = new SettingsEditor(Load(schema: """
             {"version":1,"settings":{"extra":{"type":"number","default":1,"advanced":true},
              "profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
-            """);
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+            """));
         var tools = Tools(editor);
         void Shown(bool shown)
         {
@@ -608,14 +608,12 @@ public class SettingsFormTests : IDisposable
     [Fact]
     public void Expand_all_and_collapse_all_count_source_choices_and_reach_what_a_condition_hides() => OnSta(() =>
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+        var editor = new SettingsEditor(Load(schema: """
             {"version":1,"settings":{"on":{"type":"bool","default":false},
              "a":{"type":"group","settings":{"x":{"type":"number","default":2}}},
              "areas":{"type":"choices","default":[],"source":"area"},
              "hidden":{"type":"group","when":{"on":true},"settings":{"y":{"type":"number","default":2}}}}}
-            """);
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+            """));
         var buttons = Tools(editor).Children.OfType<Button>().ToArray();
         var expanders = Walk(editor).OfType<Expander>().ToArray();
         Assert.Equal(3, expanders.Length);
@@ -659,13 +657,11 @@ public class SettingsFormTests : IDisposable
     [Fact]
     public void Expand_all_and_collapse_all_show_only_with_something_to_open() => OnSta(() =>
     {
-        Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), """
+        var editor = new SettingsEditor(Load(schema: """
             {"version":1,"settings":{"on":{"type":"bool","default":true},
              "a":{"type":"group","advanced":true,"when":{"on":true},"settings":{"x":{"type":"number","default":2}}},
              "b":{"type":"group","advanced":true,"settings":{"y":{"type":"number","default":2}}}}}
-            """);
-        var editor = new SettingsEditor(ModSettingsForm.Load("example", Path.Combine(_root, "settings.json"), _root, "modules"));
+            """));
         var tools = Tools(editor);
         var advanced = tools.Children.OfType<CheckBox>().Single();
         void Shown(bool shown) => Assert.All(tools.Children.OfType<Button>(),
