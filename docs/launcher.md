@@ -1560,8 +1560,8 @@ form has two or more parts that open and close: groups, lists, maps and choices 
 a search leaves out count towards the two; those hidden by a condition or by **Show advanced settings** do not. The
 buttons open or close every part, nested and hidden ones included; during a search the choice also becomes the state
 that clearing the search restores. Entries added during that search follow it too; outside a search a new entry starts
-as usual, groups open and lists closed. What is closed during a search stays closed until its words change. A league's
-own **League settings** section stays as it is.
+as usual: groups open, except advanced ones, and everything else closed. What is closed during a search stays closed
+until its words change. A league's own **League settings** section stays as it is.
 
 - On/off switches; text with length and pattern checks; single and multiple choices, including typed game-value sources.
 - Numbers with exact-value boxes and sliders when bounded; percentages and multipliers are displayed in their declared units,

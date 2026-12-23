@@ -171,16 +171,10 @@ public class SettingsFormTests : IDisposable
                 var editor = new SettingsEditor(Load());
                 var row = Walk(editor).OfType<System.Windows.Controls.Grid>().First();
                 var control = row.Children.OfType<System.Windows.Controls.StackPanel>().Last();
-                void Lay(double width)
-                {
-                    editor.Measure(new System.Windows.Size(width, 5000));
-                    editor.Arrange(new System.Windows.Rect(0, 0, width, 5000));
-                    editor.UpdateLayout();
-                }
-                Lay(400);
+                Lay(editor, 400);
                 Assert.Equal((1, 0), (System.Windows.Controls.Grid.GetRow(control), System.Windows.Controls.Grid.GetColumn(control)));
                 Assert.True(double.IsNaN(control.Width));
-                Lay(900);
+                Lay(editor, 900);
                 Assert.Equal((0, 1), (System.Windows.Controls.Grid.GetRow(control), System.Windows.Controls.Grid.GetColumn(control)));
                 Assert.False(double.IsNaN(control.Width));
             }
@@ -243,6 +237,12 @@ public class SettingsFormTests : IDisposable
     static TextBox SearchBox(SettingsEditor editor) => editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
     /// <summary>The row of the advanced switch, Expand all and Collapse all.</summary>
     static WrapPanel Tools(SettingsEditor editor) => editor.Children.OfType<WrapPanel>().Single();
+    static void Lay(SettingsEditor editor, double width)
+    {
+        editor.Measure(new Size(width, 5000));
+        editor.Arrange(new Rect(0, 0, width, 5000));
+        editor.UpdateLayout();
+    }
     static void Click(DependencyObject root, string name, bool last = false)
     {
         var buttons = Walk(root).OfType<Button>().Where(b => Equals(b.Content, L.Text(name)));
@@ -395,27 +395,21 @@ public class SettingsFormTests : IDisposable
         var tools = Tools(editor);
         var advanced = tools.Children.OfType<CheckBox>().Single();
         var buttons = tools.Children.OfType<Button>().ToArray();
-        void Lay(double width)
-        {
-            editor.Measure(new Size(width, 5000));
-            editor.Arrange(new Rect(0, 0, width, 5000));
-            editor.UpdateLayout();
-        }
         double Top(FrameworkElement e) => e.TranslatePoint(new Point(), tools).Y;
         void Gap(FrameworkElement above, FrameworkElement below) => Assert.Equal(8, Top(below) - Top(above) - above.ActualHeight, 3);
 
-        Lay(2000);
+        Lay(editor, 2000);
         double a = advanced.DesiredSize.Width, b = buttons[0].DesiredSize.Width, c = buttons[1].DesiredSize.Width;
         Assert.Equal(Top(buttons[0]), Top(buttons[1]), 3);
         // The switch and Expand all, then Collapse all.
-        Lay(a + b + 1);
+        Lay(editor, a + b + 1);
         Gap(buttons[0], buttons[1]);
         // The switch, then both buttons.
-        Lay(Math.Max(a, b + c) + 1);
+        Lay(editor, Math.Max(a, b + c) + 1);
         Assert.Equal(Top(buttons[0]), Top(buttons[1]), 3);
         Gap(advanced, buttons[0]);
         // One to a row.
-        Lay(Math.Max(a, Math.Max(b, c)) + 1);
+        Lay(editor, Math.Max(a, Math.Max(b, c)) + 1);
         Gap(advanced, buttons[0]);
         Gap(buttons[0], buttons[1]);
     });
