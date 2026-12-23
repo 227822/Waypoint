@@ -264,9 +264,11 @@ UPDATES_VERIFIED = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEX
 
 
 def changed_updates_verified():
-    """The table with a column more, another column type and another key: none is the one Waypoint knows."""
+    """The table with a column more, another type, another key, a generated column and a foreign key: none is the one Waypoint knows."""
     return (UPDATES_VERIFIED.replace(") STRICT", ",future TEXT) STRICT"), UPDATES_VERIFIED.replace("size INTEGER", "size TEXT"),
-            UPDATES_VERIFIED.replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"))
+            UPDATES_VERIFIED.replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
+            UPDATES_VERIFIED.replace(") STRICT", ",g TEXT GENERATED ALWAYS AS (hash) VIRTUAL) STRICT"),
+            UPDATES_VERIFIED.replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"))
 
 
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"

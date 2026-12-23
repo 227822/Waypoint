@@ -42,12 +42,14 @@ public class AccountStoreTests : IDisposable
 
     const string UpdatesDdl = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;";
     const string UpdatesVerifiedDdl = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;";
-    /// <summary>The table with a column more, another column type and another key: none is the one Waypoint knows.</summary>
+    /// <summary>The table with a column more, another type, another key, a generated column and a foreign key: none is the one Waypoint knows.</summary>
     static readonly string[] ChangedUpdatesVerified =
     [
         UpdatesVerifiedDdl.Replace(") STRICT", ",future TEXT) STRICT"),
         UpdatesVerifiedDdl.Replace("size INTEGER", "size TEXT"),
         UpdatesVerifiedDdl.Replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
+        UpdatesVerifiedDdl.Replace(") STRICT", ",g TEXT GENERATED ALWAYS AS (hash) VIRTUAL) STRICT"),
+        UpdatesVerifiedDdl.Replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"),
     ];
     const string AuthDdl = UpdatesDdl + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;";
     const string RelationalCharactersDdl = UpdatesDdl + """
@@ -329,41 +331,6 @@ public class AccountStoreTests : IDisposable
         Assert.Throws<AccountStoreException>(() =>
             AccountStore.Run(chars, root, new("Password", acctId, list.Accounts[0].Revision, Password: "password"), auth));
 
-        // The servers' updates_verified cache in both databases keeps direct writes available.
-        foreach (string path in new[] { chars, auth })
-        {
-            using var db = OpenRaw(path);
-            Exec(db, UpdatesVerifiedDdl + "INSERT INTO updates_verified VALUES('a.sql','sql/a.sql',1,2,'h',3);");
-        }
-        WriteSourcePasswordContract(root);
-        list = AccountStore.Run(chars, root, new("List", "", ""), auth);
-        Assert.True(list.Writable, list.Notice);
-        list = AccountStore.Run(chars, root, new("Rename", acctId, list.Accounts[0].Revision, Name: "Gamma"), auth);
-        Assert.Equal("Gamma", Assert.Single(list.Accounts).Name);
-
-        // Another shape of it is as unfamiliar as an unknown table; in auth.db it also stops registration, which writes there.
-        foreach (string path in new[] { chars, auth })
-        {
-            using (var db = OpenRaw(path))
-                Assert.Equal("a.sql|sql/a.sql|1|2|h|3", Scalar(db, "SELECT concat_ws('|',name,path,size,mtime_ticks,hash,verified_utc) FROM updates_verified"));
-            foreach (string ddl in ChangedUpdatesVerified)
-            {
-                using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + ddl);
-                var changed = AccountStore.Run(chars, root, new("List", "", ""), auth);
-                Assert.False(changed.Writable, ddl);
-                Assert.Equal(path == chars, changed.CanRegister);
-            }
-            using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + UpdatesVerifiedDdl);
-        }
-        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
-
-        // It does not stand in for a missing updates table.
-        using (var db = OpenRaw(auth)) Exec(db, "DROP TABLE updates");
-        var noUpdates = AccountStore.Run(chars, root, new("List", "", ""), auth);
-        Assert.False(noUpdates.Writable);
-        Assert.False(noUpdates.CanRegister);
-        using (var db = OpenRaw(auth)) Exec(db, UpdatesDdl);
-
         // Unknown table in characters.db disables direct writes but preserves CanRegister.
         using (var db = OpenRaw(chars))
             Exec(db, "CREATE TABLE future_unknown(id INTEGER PRIMARY KEY)");
@@ -377,6 +344,58 @@ public class AccountStoreTests : IDisposable
         var badAuth = AccountStore.Run(chars, root, new("List", "", ""), auth);
         Assert.False(badAuth.Writable);
         Assert.False(badAuth.CanRegister);
+    }
+
+    [Fact]
+    public void Relational_layout_accepts_only_the_known_updates_verified_table()
+    {
+        string root = Path.Combine(_temp, "verified");
+        Directory.CreateDirectory(Path.Combine(root, "data"));
+        string chars = Path.Combine(root, "data", "characters.db");
+        string auth = Path.Combine(root, "data", "auth.db");
+        string acctId = Guid.NewGuid().ToString("D");
+        AccountInventory List() => AccountStore.Run(chars, root, new("List", "", ""), auth);
+        using (var db = OpenRaw(chars))
+            Exec(db, RelationalCharactersDdl + UpdatesVerifiedDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
+        using (var db = OpenRaw(auth))
+        {
+            Exec(db, AuthDdl + UpdatesVerifiedDdl);
+            Exec(db, "INSERT INTO accounts VALUES($id,'Alpha',$a)", ("$id", acctId), ("$a", JsonSerializer.Serialize(new
+            {
+                Id = acctId, Name = "Alpha", PasswordHash = "h", PasswordSalt = "s", CreatedUtc = "2026-01-01T00:00:00Z", ScionUnlocked = false,
+            })));
+        }
+
+        // A change is allowed and leaves its rows alone.
+        foreach (string path in new[] { chars, auth })
+            using (var db = OpenRaw(path)) Exec(db, "INSERT INTO updates_verified VALUES('a.sql','sql/a.sql',1,2,'h',3)");
+        var list = List();
+        Assert.True(list.Writable, list.Notice);
+        list = AccountStore.Run(chars, root, new("Rename", acctId, list.Accounts[0].Revision, Name: "Gamma"), auth);
+        Assert.Equal("Gamma", Assert.Single(list.Accounts).Name);
+        foreach (string path in new[] { chars, auth })
+            using (var db = OpenRaw(path))
+                Assert.Equal("a.sql|sql/a.sql|1|2|h|3", Scalar(db, "SELECT concat_ws('|',name,path,size,mtime_ticks,hash,verified_utc) FROM updates_verified"));
+
+        // Another shape is as unfamiliar as an unknown table; in auth.db it also stops registration, which writes there.
+        foreach (string path in new[] { chars, auth })
+        {
+            foreach (string ddl in ChangedUpdatesVerified)
+            {
+                using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + ddl);
+                var changed = List();
+                Assert.False(changed.Writable, ddl);
+                Assert.Equal(path == chars, changed.CanRegister);
+            }
+            using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + UpdatesVerifiedDdl);
+        }
+        Assert.True(List().Writable);
+
+        // It does not stand in for a missing updates table.
+        using (var db = OpenRaw(auth)) Exec(db, "DROP TABLE updates");
+        var noUpdates = List();
+        Assert.False(noUpdates.Writable);
+        Assert.False(noUpdates.CanRegister);
     }
 
     [Fact]

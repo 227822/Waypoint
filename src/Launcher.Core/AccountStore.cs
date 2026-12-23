@@ -341,11 +341,11 @@ public static class AccountStore
         return false;
     }
 
-    static List<ColumnInfo> TableColumns(SqliteConnection db, string schema, string table)
+    static List<ColumnInfo> TableColumns(SqliteConnection db, string schema, string table, bool generated = false)
     {
         var list = new List<ColumnInfo>();
         using var cmd = db.CreateCommand();
-        cmd.CommandText = $"PRAGMA {Ident(schema)}.table_info({Ident(table)})";
+        cmd.CommandText = $"PRAGMA {Ident(schema)}.{(generated ? "table_xinfo" : "table_info")}({Ident(table)})";
         using var r = cmd.ExecuteReader();
         while (r.Read())
             list.Add(new(r.GetInt32(0), r.GetString(1), r.GetString(2), r.GetInt32(3), r.IsDBNull(4) ? null : r.GetValue(4), r.GetInt32(5)));
@@ -514,13 +514,15 @@ public static class AccountStore
         return new(charChildren, stashChildren, itemChildren, accountLeague, unknown);
     }
 
-    /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
+    /// <summary>The table has exactly these columns, generated ones included, in this order, with the types and key the servers
+    /// give them, and refers to no other table.</summary>
     static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns)
     {
-        var info = TableColumns(db, schema, table);
+        var info = TableColumns(db, schema, table, generated: true);
         return info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
             && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0));
+                && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0))
+            && Scalar(db, $"PRAGMA {Ident(schema)}.foreign_key_list({Ident(table)})") is null;
     }
 
     static bool InspectAuthSchema(SqliteConnection db)
@@ -535,12 +537,9 @@ public static class AccountStore
             var mainTables = TableNames(db, "main");
             Require(!mainTables.Contains("accounts"), "The account storage layout is not supported.");
         }
-        var acctInfo = TableColumns(db, authSchema, "accounts");
-        var acctCols = acctInfo.Select(c => c.Name).ToArray();
+        var acctCols = TableColumns(db, authSchema, "accounts").Select(c => c.Name).ToArray();
         Require(Schema["accounts"].All(c => acctCols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-        bool compatible = acctCols.SequenceEqual(Schema["accounts"], StringComparer.Ordinal)
-            && acctInfo.All(c => c.Type.Equals("TEXT", StringComparison.OrdinalIgnoreCase)
-                && c.Pk == Keys["accounts"].GetValueOrDefault(c.Name, 0));
+        bool compatible = KnownShape(db, authSchema, "accounts", Schema["accounts"]);
         if (isSplit)
         {
             compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
@@ -628,16 +627,15 @@ public static class AccountStore
             {
                 ["main"] = Schema,
             };
-        if (isSplit)
-            foreach (var (schemaName, expectedTables) in expectedLayout)
-                if (tables[schemaName].Contains("updates_verified")) expectedTables["updates_verified"] = UpdatesVerifiedCols;
 
         Require(allTables.IsSupersetOf(["accounts", "account_characters", "characters"]),
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.");
         Require(!expectedLayout.ContainsKey("auth") || (tables["auth"].Contains("accounts") && !tables["main"].Contains("accounts")),
             "The account storage layout is not supported.");
 
-        bool ok = expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
+        // Checked on its own: where a server has made it, only from the database split on.
+        bool ok = schemas.All(s => !(isSplit && tables[s].Remove("updates_verified")) || KnownShape(db, s, "updates_verified", UpdatesVerifiedCols));
+        ok &= expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
         foreach (var (schemaName, expectedTables) in expectedLayout)
         {
             foreach (var (table, expectedCols) in expectedTables)

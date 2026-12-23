@@ -7,6 +7,7 @@ character/item/stash/village tables in characters.db with accounts in auth.db, w
 way the servers do. Additional single-FK child tables of character_saves(id), stash_saves(id) or items(id) are discovered
 from SQLite foreign-key metadata when they are unreferenced and collision-free on clone. A change across both files commits
 in each file on its own: RuntimeBridge backs both up first.
+The layouts from the database split on were last verified at dea1ac23dd3d491a23083b205c54808951382011.
 This helper never initializes schemas, runs emulator code, or manages processes/backups.
 RuntimeBridge supplies ownership checks, writer serialization and the backup policy.
 """
@@ -287,10 +288,12 @@ def discover_relational_tables(db, main_tables, is_split):
 
 
 def known_shape(db, schema, table, columns):
-    """The table has exactly these columns, in this order, with the types and key the servers give them."""
-    info = table_columns(db, schema, table)
-    return tuple(r[1] for r in info) == columns and all(
-        r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS[table].get(r[1], 0) for r in info)
+    """The table has exactly these columns, generated ones included, in this order, with the types and key the servers give
+    them, and refers to no other table."""
+    info = list(db.execute("PRAGMA " + ident(schema) + ".table_xinfo(" + ident(table) + ")"))
+    return (tuple(r[1] for r in info) == columns
+            and all(r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS[table].get(r[1], 0) for r in info)
+            and db.execute("PRAGMA " + ident(schema) + ".foreign_key_list(" + ident(table) + ")").fetchone() is None)
 
 
 def inspect_auth_schema(db):
@@ -302,12 +305,8 @@ def inspect_auth_schema(db):
     if is_split:
         main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         require("accounts" not in main_tables, "The account storage layout is not supported.")
-    acct_info = table_columns(db, auth_schema, "accounts")
-    acct_cols = tuple(r[1] for r in acct_info)
-    require(set(SCHEMA["accounts"]) <= set(acct_cols), "The account storage layout is not supported.")
-    compatible = acct_cols == SCHEMA["accounts"] and all(
-        r[2].upper() == "TEXT" and r[5] == KEYS["accounts"].get(r[1], 0) for r in acct_info
-    )
+    require(set(SCHEMA["accounts"]) <= {r[1] for r in table_columns(db, auth_schema, "accounts")}, "The account storage layout is not supported.")
+    compatible = known_shape(db, auth_schema, "accounts", SCHEMA["accounts"])
     if is_split:
         compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
         for table, columns in (("updates", UPDATES), ("updates_verified", UPDATES_VERIFIED)):
@@ -365,14 +364,13 @@ def inspect_schema(db, check_import=True):
         return bool(compatible)
 
     layout = SPLIT if is_split else {"main": SCHEMA}
-    if is_split:
-        layout = {schema: {**expected, "updates_verified": UPDATES_VERIFIED} if "updates_verified" in tables[schema] else expected
-                  for schema, expected in layout.items()}
     require({"accounts", "account_characters", "characters"} <= all_tables,
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
     # Unqualified names must find the accounts in auth.db: the characters database has none of its own.
     require("auth" not in layout or ("accounts" in tables["auth"] and "accounts" not in tables["main"]), "The account storage layout is not supported.")
-    compatible = all(tables[schema] == set(expected) for schema, expected in layout.items())
+    optional = {"updates_verified"} if is_split else set()
+    compatible = all(tables[schema] - optional == set(expected) for schema, expected in layout.items())
+    compatible &= all(known_shape(db, schema, "updates_verified", UPDATES_VERIFIED) for schema in schemas if "updates_verified" in tables[schema])
     for schema, expected_tables in layout.items():
         for table, expected in expected_tables.items():
             info = table_columns(db, schema, table)
