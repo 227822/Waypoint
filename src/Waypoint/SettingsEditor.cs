@@ -32,9 +32,8 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
-        /// <summary>The search (<see cref="_searchCount"/>) that last opened it, or during which Expand all or Collapse all
-        /// last set it.</summary>
-        public int SetIn { get; set; }
+        /// <summary>The last search (<see cref="_searchCount"/>) that showed it.</summary>
+        public int ShownIn { get; set; }
     }
 
     const double ControlWidth = 280;
@@ -48,8 +47,8 @@ sealed class SettingsEditor : StackPanel
     readonly Button _clear, _expandAll, _collapseAll;
     string _query = "";
     int _searchCount;
-    /// <summary>Collapse all came last in this search: an entry added since is not opened by it.</summary>
-    bool _collapsed;
+    /// <summary>What Expand all or Collapse all last chose in this search: an entry added since follows it.</summary>
+    bool? _choice;
     readonly bool _hasAdvanced;
     // With the margins of what is in it: 8 between wrapped rows, 16 below the last.
     readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
@@ -133,7 +132,7 @@ sealed class SettingsEditor : StackPanel
     /// the choice also replaces the state the search would restore, so clearing it keeps what the player asked for.</summary>
     void ExpandAll(bool expanded)
     {
-        _collapsed = !expanded;
+        _choice = expanded;
         Visit(_roots);
         void Visit(List<SettingNode> nodes)
         {
@@ -143,7 +142,6 @@ sealed class SettingsEditor : StackPanel
                 {
                     expander.IsExpanded = expanded;
                     if (_query.Length > 0) node.PreSearchExpanded = expanded;
-                    node.SetIn = _searchCount;
                 }
                 Visit(node.Children);
             }
@@ -160,7 +158,7 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
-        if (!ModSettingsForm.SameSearch(query, _query)) (_searchCount, _collapsed) = (_searchCount + 1, false);
+        if (!ModSettingsForm.SameSearch(query, _query)) (_searchCount, _choice) = (_searchCount + 1, null);
         _query = query;
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
@@ -189,11 +187,11 @@ sealed class SettingsEditor : StackPanel
                 if (searching && visible)
                 {
                     // Once per search: an edit during it leaves what the player closed since closed.
-                    if (node.SetIn != _searchCount)
+                    if (node.ShownIn != _searchCount)
                     {
-                        node.PreSearchExpanded ??= expander.IsExpanded;
-                        node.SetIn = _searchCount;
-                        if (!_collapsed) expander.IsExpanded = true;
+                        node.PreSearchExpanded ??= _choice ?? expander.IsExpanded;
+                        node.ShownIn = _searchCount;
+                        expander.IsExpanded = _choice ?? true;
                     }
                 }
                 else if (!searching && node.PreSearchExpanded is bool previous)
