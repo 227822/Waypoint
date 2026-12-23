@@ -514,6 +514,15 @@ public static class AccountStore
         return new(charChildren, stashChildren, itemChildren, accountLeague, unknown);
     }
 
+    /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
+    static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns)
+    {
+        var info = TableColumns(db, schema, table);
+        return info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
+            && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
+                && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0));
+    }
+
     static bool InspectAuthSchema(SqliteConnection db)
     {
         bool isSplit = IsSplit(db);
@@ -534,15 +543,9 @@ public static class AccountStore
                 && c.Pk == Keys["accounts"].GetValueOrDefault(c.Name, 0));
         if (isSplit)
         {
-            compatible &= authTables.Where(t => t != "updates_verified").ToHashSet(StringComparer.Ordinal).SetEquals(["accounts", "updates"]);
-            foreach (var (table, columns) in new[] { ("updates", UpdatesCols), ("updates_verified", UpdatesVerifiedCols) })
-            {
-                if (!authTables.Contains(table)) continue;
-                var info = TableColumns(db, "auth", table);
-                compatible &= info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
-                    && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                        && c.Pk == Keys[table].GetValueOrDefault(c.Name, 0));
-            }
+            compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
+                && authTables.Contains("updates") && KnownShape(db, "auth", "updates", UpdatesCols)
+                && (!authTables.Contains("updates_verified") || KnownShape(db, "auth", "updates_verified", UpdatesVerifiedCols));
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
         return compatible;
@@ -571,6 +574,7 @@ public static class AccountStore
             bool compatible = InspectAuthSchema(db);
             var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit);
             compatible &= relLayout.Unknown.Count == 0;
+            compatible &= !tables["main"].Contains("updates_verified") || KnownShape(db, "main", "updates_verified", UpdatesVerifiedCols);
             foreach (var (table, (requiredCols, pkMap)) in RelationalRequired)
             {
                 if (!tables["main"].Contains(table))

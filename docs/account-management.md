@@ -49,9 +49,10 @@ matching source separately if necessary. Disabling automatic backups removes thi
 
 ## Supported storage contract
 
-LocalExile main was verified at `89b7aa908213ac8eb9b5ac5aa7ae54c14189c3e9`. Reference sources:
-`GameServer.Storage/SaveDatabase.cs`, `SqliteAccountStore.cs`, account models/service,
-`GameServer.Gateway/CharacterSaves.cs`, `AccountStash.cs`, `AscendancyCatalog.cs` and `AscendancyProgress.cs`.
+LocalExile main was verified at `dea1ac23dd3d491a23083b205c54808951382011`. Reference sources:
+`GameServer.Storage/SaveDatabase.cs`, `SqlUpdater.cs`, `SqliteAccountStore.cs`, account models/service,
+`GameServer.Gateway/Saves/CharacterSaves.cs`, `Saves/AccountStash.cs`, `Player/AscendancyCatalog.cs` and
+`Player/AscendancyProgress.cs`.
 No LocalExile source changes, DLL references or game assets are added to the production launcher.
 
 Accounts are stored as JSON in SQLite rows (`auth.db` from the database split on). Character and stash progress are

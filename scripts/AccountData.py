@@ -286,6 +286,13 @@ def discover_relational_tables(db, main_tables, is_split):
     }
 
 
+def known_shape(db, schema, table, columns):
+    """The table has exactly these columns, in this order, with the types and key the servers give them."""
+    info = table_columns(db, schema, table)
+    return tuple(r[1] for r in info) == columns and all(
+        r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS[table].get(r[1], 0) for r in info)
+
+
 def inspect_auth_schema(db):
     is_split = split(db)
     auth_schema = "auth" if is_split else "main"
@@ -304,13 +311,7 @@ def inspect_auth_schema(db):
     if is_split:
         compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
         for table, columns in (("updates", UPDATES), ("updates_verified", UPDATES_VERIFIED)):
-            if table not in auth_tables:
-                continue
-            info = table_columns(db, "auth", table)
-            compatible &= tuple(r[1] for r in info) == columns and all(
-                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS[table].get(r[1], 0)
-                for r in info
-            )
+            compatible &= table not in auth_tables or known_shape(db, "auth", table, columns)
     compatible &= not bool(db.execute('SELECT 1 FROM ' + ident(auth_schema) + '.sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     return bool(compatible)
 
@@ -338,6 +339,7 @@ def inspect_schema(db, check_import=True):
         compatible = inspect_auth_schema(db)
         layout = discover_relational_tables(db, tables["main"], is_split)
         compatible &= not layout["unknown"]
+        compatible &= "updates_verified" not in tables["main"] or known_shape(db, "main", "updates_verified", UPDATES_VERIFIED)
         for table, (required_cols, pk_map) in RELATIONAL_REQUIRED.items():
             if table not in tables["main"]:
                 require(table not in ("account_characters", "character_saves"), "The account storage layout is not supported.")

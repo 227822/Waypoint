@@ -42,6 +42,13 @@ public class AccountStoreTests : IDisposable
 
     const string UpdatesDdl = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;";
     const string UpdatesVerifiedDdl = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;";
+    /// <summary>The table with a column more, another column type and another key: none is the one Waypoint knows.</summary>
+    static readonly string[] ChangedUpdatesVerified =
+    [
+        UpdatesVerifiedDdl.Replace(") STRICT", ",future TEXT) STRICT"),
+        UpdatesVerifiedDdl.Replace("size INTEGER", "size TEXT"),
+        UpdatesVerifiedDdl.Replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
+    ];
     const string AuthDdl = UpdatesDdl + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;";
     const string RelationalCharactersDdl = UpdatesDdl + """
         CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;
@@ -334,14 +341,28 @@ public class AccountStoreTests : IDisposable
         list = AccountStore.Run(chars, root, new("Rename", acctId, list.Accounts[0].Revision, Name: "Gamma"), auth);
         Assert.Equal("Gamma", Assert.Single(list.Accounts).Name);
 
-        // A changed shape of it in auth.db is as unfamiliar as an unknown table.
-        using (var db = OpenRaw(auth))
-            Exec(db, "ALTER TABLE updates_verified ADD COLUMN future TEXT");
-        var changed = AccountStore.Run(chars, root, new("List", "", ""), auth);
-        Assert.False(changed.Writable);
-        Assert.False(changed.CanRegister);
-        using (var db = OpenRaw(auth))
-            Exec(db, "ALTER TABLE updates_verified DROP COLUMN future");
+        // Another shape of it is as unfamiliar as an unknown table; in auth.db it also stops registration, which writes there.
+        foreach (string path in new[] { chars, auth })
+        {
+            using (var db = OpenRaw(path))
+                Assert.Equal("a.sql|sql/a.sql|1|2|h|3", Scalar(db, "SELECT concat_ws('|',name,path,size,mtime_ticks,hash,verified_utc) FROM updates_verified"));
+            foreach (string ddl in ChangedUpdatesVerified)
+            {
+                using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + ddl);
+                var changed = AccountStore.Run(chars, root, new("List", "", ""), auth);
+                Assert.False(changed.Writable, ddl);
+                Assert.Equal(path == chars, changed.CanRegister);
+            }
+            using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + UpdatesVerifiedDdl);
+        }
+        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+
+        // It does not stand in for a missing updates table.
+        using (var db = OpenRaw(auth)) Exec(db, "DROP TABLE updates");
+        var noUpdates = AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.False(noUpdates.Writable);
+        Assert.False(noUpdates.CanRegister);
+        using (var db = OpenRaw(auth)) Exec(db, UpdatesDdl);
 
         // Unknown table in characters.db disables direct writes but preserves CanRegister.
         using (var db = OpenRaw(chars))
@@ -384,8 +405,28 @@ public class AccountStoreTests : IDisposable
             using (var db = OpenRaw(path)) Exec(db, UpdatesVerifiedDdl);
             Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
         }
-        using (var db = OpenRaw(chars)) Exec(db, "ALTER TABLE updates_verified ADD COLUMN future TEXT");
-        Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        foreach (string path in new[] { auth, chars })
+        {
+            foreach (string ddl in ChangedUpdatesVerified)
+            {
+                using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + ddl);
+                Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable, ddl);
+            }
+            using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + UpdatesVerifiedDdl);
+        }
+        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+    }
+
+    [Fact]
+    public void Relational_single_database_accepts_the_updates_verified_table()
+    {
+        string root = Path.Combine(_temp, "single");
+        Directory.CreateDirectory(root);
+        string saves = Path.Combine(root, "saves.db");
+        using (var db = OpenRaw(saves))
+            Exec(db, RelationalCharactersDdl + AuthDdl[UpdatesDdl.Length..] + UpdatesVerifiedDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
+        var list = AccountStore.Run(saves, root, new("List", "", ""));
+        Assert.True(list.Writable, list.Notice);
     }
 
     [Fact]

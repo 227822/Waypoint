@@ -261,6 +261,14 @@ class AccountDataTests(unittest.TestCase):
 UPDATES = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
 # Its cache of the SQL files already hashed, in each database once a server that keeps one has started (LocalExile d22ffecab).
 UPDATES_VERIFIED = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;"
+
+
+def changed_updates_verified():
+    """The table with a column more, another column type and another key: none is the one Waypoint knows."""
+    return (UPDATES_VERIFIED.replace(") STRICT", ",future TEXT) STRICT"), UPDATES_VERIFIED.replace("size INTEGER", "size TEXT"),
+            UPDATES_VERIFIED.replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"))
+
+
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
 CHARACTERS_SCHEMA = UPDATES + '''
     CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
@@ -334,9 +342,15 @@ class SplitLayoutTests(unittest.TestCase):
                 db.executescript(UPDATES_VERIFIED)
             view = data.run(self.characters, self.root, {"Action": "List"}, self.auth)
             self.assertTrue(view["Writable"], view["Notice"])
-        with connect(self.characters) as db:
-            db.execute("ALTER TABLE updates_verified ADD COLUMN future TEXT")
-        self.assertFalse(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
+        for path in (self.auth, self.characters):
+            for changed in changed_updates_verified():
+                with self.subTest(database=path.name, ddl=changed):
+                    with connect(path) as db:
+                        db.executescript("DROP TABLE updates_verified;" + changed)
+                    self.assertFalse(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
+            with connect(path) as db:
+                db.executescript("DROP TABLE updates_verified;" + UPDATES_VERIFIED)
+        self.assertTrue(data.run(self.characters, self.root, {"Action": "List"}, self.auth)["Writable"])
 
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
@@ -492,12 +506,35 @@ class RelationalLayoutTests(unittest.TestCase):
             with connect(path) as db:
                 self.assertEqual(db.execute("SELECT * FROM updates_verified").fetchall(), [("a.sql", "sql/a.sql", 1, 2, "h", 3)])
 
-        # A changed shape in auth.db is as unfamiliar as an unknown table.
+    def test_relational_updates_verified_of_another_shape_is_read_only(self):
+        # In auth.db it also stops registration, which writes there.
+        for path, can_register in ((self.characters, True), (self.auth, False)):
+            for changed in changed_updates_verified():
+                with self.subTest(database=path.name, ddl=changed):
+                    with connect(path) as db:
+                        db.executescript(changed)
+                    view = self.run_request({"Action": "List"})
+                    self.assertFalse(view["Writable"])
+                    self.assertEqual(view["CanRegister"], can_register)
+                    with connect(path) as db:
+                        db.execute("DROP TABLE updates_verified")
+        self.assertTrue(self.run_request({"Action": "List"})["Writable"])
+
+    def test_updates_verified_does_not_stand_in_for_updates_in_auth(self):
         with connect(self.auth) as db:
-            db.execute("ALTER TABLE updates_verified ADD COLUMN future TEXT")
-        changed = self.run_request({"Action": "List"})
-        self.assertFalse(changed["Writable"])
-        self.assertFalse(changed["CanRegister"])
+            db.executescript("DROP TABLE updates;" + UPDATES_VERIFIED)
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+
+    def test_relational_single_database_accepts_updates_verified(self):
+        with connect(self.auth) as db:
+            accounts = db.execute("SELECT * FROM accounts").fetchall()
+        with connect(self.characters) as db:
+            db.executescript("CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;" + UPDATES_VERIFIED)
+            db.executemany("INSERT INTO accounts VALUES(?,?,?)", accounts)
+        view = data.run(self.characters, self.root, {"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
 
     def test_relational_missing_migration_or_unknown_table_is_read_only(self):
         # Fresh relational DB created by GameServer.Host (accounts_imported set, no legacy JSON rows) stays writable
