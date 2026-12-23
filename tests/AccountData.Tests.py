@@ -297,6 +297,16 @@ def check_changed_auth_tables(test):
             test.assertTrue(test.run_request({"Action": "List"})["Writable"])
 
 
+def check_missing_column(test, path, table, column):
+    with test.subTest(table=table):
+        with connect(path) as db:
+            db.execute(f"ALTER TABLE {table} RENAME COLUMN {column} TO other")
+        with test.assertRaisesRegex(data.AccountError, "layout is not supported"):
+            test.run_request({"Action": "List"})
+        with connect(path) as db:
+            db.execute(f"ALTER TABLE {table} RENAME COLUMN other TO {column}")
+
+
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
 CHARACTERS_SCHEMA = UPDATES + '''
     CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
@@ -384,14 +394,8 @@ class SplitLayoutTests(unittest.TestCase):
         check_changed_auth_tables(self)
 
     def test_missing_account_or_character_column_is_not_supported(self):
-        for path, table, column in ((self.auth, "accounts", "account"), (self.characters, "characters", "save")):
-            with self.subTest(table=table):
-                with connect(path) as db:
-                    db.execute(f"ALTER TABLE {table} RENAME COLUMN {column} TO other")
-                with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
-                    self.run_request({"Action": "List"})
-                with connect(path) as db:
-                    db.execute(f"ALTER TABLE {table} RENAME COLUMN other TO {column}")
+        check_missing_column(self, self.auth, "accounts", "account")
+        check_missing_column(self, self.characters, "characters", "save")
 
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
@@ -563,6 +567,16 @@ class RelationalLayoutTests(unittest.TestCase):
 
     def test_relational_changed_auth_tables_are_read_only(self):
         check_changed_auth_tables(self)
+
+    def test_relational_missing_account_column_is_not_supported(self):
+        check_missing_column(self, self.auth, "accounts", "account")
+
+    def test_view_named_like_an_sqlite_function_is_only_an_unknown_view(self):
+        with connect(self.characters) as db:
+            db.executescript(UPDATES_VERIFIED + "CREATE VIEW pragma_table_xinfo AS SELECT 1 a;")
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Accounts"])
+        self.assertFalse(view["Writable"])
 
     def test_updates_verified_does_not_stand_in_for_updates_in_auth(self):
         with connect(self.auth) as db:
