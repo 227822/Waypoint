@@ -548,7 +548,7 @@ public static class AccountStore
         if (isSplit)
         {
             compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
-                && authTables.Contains("updates") && KnownShape(db, "auth", "updates", UpdatesCols)
+                && KnownShape(db, "auth", "updates", UpdatesCols)
                 && KnownUpdatesVerified(db, "auth", authTables);
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
