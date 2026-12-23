@@ -403,6 +403,11 @@ public class AccountStoreTests : IDisposable
         }
         Assert.True(List().Writable);
 
+        // A view named like one of SQLite's own functions is only another unknown view: the accounts still load.
+        using (var db = OpenRaw(chars)) Exec(db, "CREATE VIEW pragma_table_xinfo AS SELECT 1 a");
+        Assert.False(List().Writable);
+        using (var db = OpenRaw(chars)) Exec(db, "DROP VIEW pragma_table_xinfo");
+
         // It does not stand in for a missing updates table.
         using (var db = OpenRaw(auth)) Exec(db, "DROP TABLE updates");
         var noUpdates = List();
@@ -434,6 +439,23 @@ public class AccountStoreTests : IDisposable
             Assert.False(changed.Writable, ddl);
             Assert.False(changed.CanRegister, ddl);
         }
+    }
+
+    [Theory]
+    [InlineData(true, "auth.db", "accounts", "account")]
+    [InlineData(false, "auth.db", "accounts", "account")]
+    [InlineData(false, "characters.db", "characters", "save")]
+    public void A_missing_account_or_character_column_is_not_supported(bool relational, string file, string table, string column)
+    {
+        string root = Path.Combine(_temp, "missing-column");
+        Directory.CreateDirectory(root);
+        string chars = Path.Combine(root, "characters.db");
+        string auth = Path.Combine(root, "auth.db");
+        using (var db = OpenRaw(chars)) Exec(db, relational ? RelationalCharactersDdl : SplitJsonCharactersDdl);
+        using (var db = OpenRaw(auth)) Exec(db, AuthDdl);
+        using (var db = OpenRaw(Path.Combine(root, file))) Exec(db, $"ALTER TABLE {table} RENAME COLUMN {column} TO other");
+        var error = Assert.ThrowsAny<Exception>(() => AccountStore.Run(chars, root, new("List", "", ""), auth));
+        Assert.Contains("layout is not supported", error.Message);
     }
 
     [Fact]

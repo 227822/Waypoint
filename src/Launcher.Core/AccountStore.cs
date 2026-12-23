@@ -527,7 +527,7 @@ public static class AccountStore
     static bool KnownUpdatesVerified(SqliteConnection db, string schema, HashSet<string> tables) =>
         !tables.Contains("updates_verified")
         || KnownShape(db, schema, "updates_verified", UpdatesVerifiedCols)
-            && Scalar(db, $"SELECT count(*) FROM pragma_table_xinfo('updates_verified','{schema}')") is long columns && columns == UpdatesVerifiedCols.Length
+            && ReadRows(db, $"PRAGMA {Ident(schema)}.table_xinfo(updates_verified)").Count == UpdatesVerifiedCols.Length
             && Scalar(db, $"PRAGMA {Ident(schema)}.foreign_key_list(updates_verified)") is null;
 
     static bool InspectAuthSchema(SqliteConnection db)

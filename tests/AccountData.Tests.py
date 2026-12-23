@@ -383,6 +383,16 @@ class SplitLayoutTests(unittest.TestCase):
     def test_changed_auth_tables_are_read_only(self):
         check_changed_auth_tables(self)
 
+    def test_missing_account_or_character_column_is_not_supported(self):
+        for path, table, column in ((self.auth, "accounts", "account"), (self.characters, "characters", "save")):
+            with self.subTest(table=table):
+                with connect(path) as db:
+                    db.execute(f"ALTER TABLE {table} RENAME COLUMN {column} TO other")
+                with self.assertRaisesRegex(data.AccountError, "layout is not supported"):
+                    self.run_request({"Action": "List"})
+                with connect(path) as db:
+                    db.execute(f"ALTER TABLE {table} RENAME COLUMN other TO {column}")
+
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
             db.execute("CREATE TABLE future_sessions(id TEXT)")
