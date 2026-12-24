@@ -515,13 +515,13 @@ public static class AccountStore
     }
 
     /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
-    static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns)
-    {
-        var info = TableColumns(db, schema, table);
-        return info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
+    static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns) =>
+        KnownShape(TableColumns(db, schema, table), table, columns);
+
+    static bool KnownShape(List<ColumnInfo> info, string table, string[] columns) =>
+        info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
             && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
                 && c.Pk == (Keys.GetValueOrDefault(table)?.GetValueOrDefault(c.Name, 0) ?? 0));
-    }
 
     /// <summary>The database has no updates_verified, or the servers' own: nothing generated in it, no foreign key.</summary>
     static bool KnownUpdatesVerified(SqliteConnection db, string schema, HashSet<string> tables) =>
@@ -542,14 +542,13 @@ public static class AccountStore
             var mainTables = TableNames(db, "main");
             Require(!mainTables.Contains("accounts"), "The account storage layout is not supported.");
         }
-        var acctCols = TableColumns(db, authSchema, "accounts").Select(c => c.Name).ToArray();
-        Require(Schema["accounts"].All(c => acctCols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-        bool compatible = KnownShape(db, authSchema, "accounts", Schema["accounts"]);
+        var info = TableColumns(db, authSchema, "accounts");
+        Require(Schema["accounts"].All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
+        bool compatible = KnownShape(info, "accounts", Schema["accounts"]) && KnownUpdatesVerified(db, authSchema, authTables);
         if (isSplit)
         {
             compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
-                && KnownShape(db, "auth", "updates", UpdatesCols)
-                && KnownUpdatesVerified(db, "auth", authTables);
+                && KnownShape(db, "auth", "updates", UpdatesCols);
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
         return compatible;
@@ -578,7 +577,8 @@ public static class AccountStore
             bool compatible = InspectAuthSchema(db);
             var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit);
             compatible &= relLayout.Unknown.Count == 0;
-            compatible &= KnownUpdatesVerified(db, "main", tables["main"]);
+            // In a single database InspectAuthSchema has checked it.
+            if (isSplit) compatible &= KnownUpdatesVerified(db, "main", tables["main"]);
             foreach (var (table, (requiredCols, pkMap)) in RelationalRequired)
             {
                 if (!tables["main"].Contains(table))
@@ -647,12 +647,10 @@ public static class AccountStore
             foreach (var (table, expectedCols) in expectedTables)
             {
                 if (!tables[schemaName].Contains(table)) { ok = false; continue; }
+                var info = TableColumns(db, schemaName, table);
                 if (table is "accounts" or "account_characters" or "characters")
-                {
-                    var cols = TableColumns(db, schemaName, table).Select(c => c.Name).ToArray();
-                    Require(expectedCols.All(c => cols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-                }
-                ok &= KnownShape(db, schemaName, table, expectedCols);
+                    Require(expectedCols.All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
+                ok &= KnownShape(info, table, expectedCols);
             }
             ok &= !HasTriggersOrViews(db, schemaName);
         }

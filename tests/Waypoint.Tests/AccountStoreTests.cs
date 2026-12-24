@@ -387,7 +387,7 @@ public class AccountStoreTests : IDisposable
         Assert.Equal("Gamma", Assert.Single(list.Accounts).Name);
         foreach (string path in new[] { chars, auth })
             using (var db = OpenRaw(path))
-                Assert.Equal("a.sql|sql/a.sql|1|2|h|3", Scalar(db, "SELECT concat_ws('|',name,path,size,mtime_ticks,hash,verified_utc) FROM updates_verified"));
+                Assert.Equal("a.sql|sql/a.sql|1|2|h|3", Scalar(db, "SELECT name||'|'||path||'|'||size||'|'||mtime_ticks||'|'||hash||'|'||verified_utc FROM updates_verified"));
 
         // Another shape is as unfamiliar as an unknown table; in auth.db it also stops registration, which writes there.
         foreach (string path in new[] { chars, auth })
@@ -405,7 +405,9 @@ public class AccountStoreTests : IDisposable
 
         // A view named like one of SQLite's own functions is only another unknown view: the accounts still load.
         using (var db = OpenRaw(chars)) Exec(db, "CREATE VIEW pragma_table_xinfo AS SELECT 1 a");
-        Assert.False(List().Writable);
+        var viewed = List();
+        Assert.False(viewed.Writable);
+        Assert.Equal("Gamma", Assert.Single(viewed.Accounts).Name);
         using (var db = OpenRaw(chars)) Exec(db, "DROP VIEW pragma_table_xinfo");
 
         // It does not stand in for a missing updates table.
@@ -468,27 +470,33 @@ public class AccountStoreTests : IDisposable
         using (var db = OpenRaw(auth)) Exec(db, AuthDdl);
         using (var db = OpenRaw(chars))
             Exec(db, SplitJsonCharactersDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
-        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        AccountInventory List() => AccountStore.Run(chars, root, new("List", "", ""), auth);
+        Assert.True(List().Writable);
 
         foreach (string path in new[] { auth, chars })
         {
             using (var db = OpenRaw(path)) Exec(db, UpdatesVerifiedDdl);
-            Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+            var known = List();
+            Assert.True(known.Writable, known.Notice);
+            Assert.True(known.CanRegister);
         }
+        // In auth.db another shape also stops registration, which writes there.
         foreach (string path in new[] { auth, chars })
         {
             foreach (string ddl in ChangedUpdatesVerified)
             {
                 using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + ddl);
-                Assert.False(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable, ddl);
+                var changed = List();
+                Assert.False(changed.Writable, ddl);
+                Assert.Equal(path == chars, changed.CanRegister);
             }
             using (var db = OpenRaw(path)) Exec(db, "DROP TABLE updates_verified;" + UpdatesVerifiedDdl);
         }
-        Assert.True(AccountStore.Run(chars, root, new("List", "", ""), auth).Writable);
+        Assert.True(List().Writable);
     }
 
     [Fact]
-    public void Relational_single_database_accepts_the_updates_verified_table()
+    public void Relational_single_database_accepts_only_the_known_updates_verified_table()
     {
         string root = Path.Combine(_temp, "single");
         Directory.CreateDirectory(root);
@@ -497,6 +505,13 @@ public class AccountStoreTests : IDisposable
             Exec(db, RelationalCharactersDdl + AuthDdl[UpdatesDdl.Length..] + UpdatesVerifiedDdl + "INSERT INTO meta VALUES('accounts_imported','fixture');");
         var list = AccountStore.Run(saves, root, new("List", "", ""));
         Assert.True(list.Writable, list.Notice);
+        foreach (string ddl in ChangedUpdatesVerified)
+        {
+            using (var db = OpenRaw(saves)) Exec(db, "DROP TABLE updates_verified;" + ddl);
+            list = AccountStore.Run(saves, root, new("List", "", ""));
+            Assert.False(list.Writable, ddl);
+            Assert.False(list.CanRegister, ddl);
+        }
     }
 
     [Fact]

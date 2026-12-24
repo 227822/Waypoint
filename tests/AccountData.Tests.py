@@ -380,12 +380,16 @@ class SplitLayoutTests(unittest.TestCase):
                 db.executescript(UPDATES_VERIFIED)
             view = self.run_request({"Action": "List"})
             self.assertTrue(view["Writable"], view["Notice"])
-        for path in (self.auth, self.characters):
+            self.assertTrue(view["CanRegister"])
+        # In auth.db another shape also stops registration, which writes there.
+        for path, can_register in ((self.auth, False), (self.characters, True)):
             for changed in changed_updates_verified():
                 with self.subTest(database=path.name, ddl=changed):
                     with connect(path) as db:
                         db.executescript("DROP TABLE updates_verified;" + changed)
-                    self.assertFalse(self.run_request({"Action": "List"})["Writable"])
+                    view = self.run_request({"Action": "List"})
+                    self.assertFalse(view["Writable"])
+                    self.assertEqual(view["CanRegister"], can_register)
             with connect(path) as db:
                 db.executescript("DROP TABLE updates_verified;" + UPDATES_VERIFIED)
         self.assertTrue(self.run_request({"Action": "List"})["Writable"])
@@ -585,7 +589,7 @@ class RelationalLayoutTests(unittest.TestCase):
         self.assertFalse(view["Writable"])
         self.assertFalse(view["CanRegister"])
 
-    def test_relational_single_database_accepts_updates_verified(self):
+    def test_relational_single_database_accepts_only_the_known_updates_verified(self):
         with connect(self.auth) as db:
             accounts = db.execute("SELECT * FROM accounts").fetchall()
         with connect(self.characters) as db:
@@ -593,6 +597,13 @@ class RelationalLayoutTests(unittest.TestCase):
             db.executemany("INSERT INTO accounts VALUES(?,?,?)", accounts)
         view = data.run(self.characters, self.root, {"Action": "List"})
         self.assertTrue(view["Writable"], view["Notice"])
+        for changed in changed_updates_verified():
+            with self.subTest(ddl=changed):
+                with connect(self.characters) as db:
+                    db.executescript("DROP TABLE updates_verified;" + changed)
+                view = data.run(self.characters, self.root, {"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertFalse(view["CanRegister"])
 
     def test_relational_missing_migration_or_unknown_table_is_read_only(self):
         # Fresh relational DB created by GameServer.Host (accounts_imported set, no legacy JSON rows) stays writable

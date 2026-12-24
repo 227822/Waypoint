@@ -287,9 +287,8 @@ def discover_relational_tables(db, main_tables, is_split):
     }
 
 
-def known_shape(db, schema, table, columns):
-    """The table has exactly these columns, in this order, with the types and key the servers give them."""
-    info = table_columns(db, schema, table)
+def known_shape(info, table, columns):
+    """The table with these table_columns has exactly the given ones, in this order, with the types and key the servers give them."""
     return tuple(r[1] for r in info) == columns and all(
         r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS.get(table, {}).get(r[1], 0) for r in info)
 
@@ -298,7 +297,7 @@ def known_updates_verified(db, schema, tables):
     """The database has no updates_verified, or the servers' own: nothing generated in it, no foreign key."""
     table = "updates_verified"
     return table not in tables or (
-        known_shape(db, schema, table, UPDATES_VERIFIED)
+        known_shape(table_columns(db, schema, table), table, UPDATES_VERIFIED)
         and len(list(db.execute("PRAGMA " + ident(schema) + ".table_xinfo(" + table + ")"))) == len(UPDATES_VERIFIED)
         and db.execute("PRAGMA " + ident(schema) + ".foreign_key_list(" + table + ")").fetchone() is None)
 
@@ -312,11 +311,12 @@ def inspect_auth_schema(db):
     if is_split:
         main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         require("accounts" not in main_tables, "The account storage layout is not supported.")
-    require(set(SCHEMA["accounts"]) <= {r[1] for r in table_columns(db, auth_schema, "accounts")}, "The account storage layout is not supported.")
-    compatible = known_shape(db, auth_schema, "accounts", SCHEMA["accounts"])
+    info = table_columns(db, auth_schema, "accounts")
+    require(set(SCHEMA["accounts"]) <= {r[1] for r in info}, "The account storage layout is not supported.")
+    compatible = known_shape(info, "accounts", SCHEMA["accounts"]) and known_updates_verified(db, auth_schema, auth_tables)
     if is_split:
         compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
-        compatible &= known_shape(db, "auth", "updates", UPDATES) and known_updates_verified(db, "auth", auth_tables)
+        compatible &= known_shape(table_columns(db, "auth", "updates"), "updates", UPDATES)
     compatible &= not bool(db.execute('SELECT 1 FROM ' + ident(auth_schema) + '.sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     return bool(compatible)
 
@@ -344,7 +344,9 @@ def inspect_schema(db, check_import=True):
         compatible = inspect_auth_schema(db)
         layout = discover_relational_tables(db, tables["main"], is_split)
         compatible &= not layout["unknown"]
-        compatible &= known_updates_verified(db, "main", tables["main"])
+        # In a single database inspect_auth_schema has checked it.
+        if is_split:
+            compatible &= known_updates_verified(db, "main", tables["main"])
         for table, (required_cols, pk_map) in RELATIONAL_REQUIRED.items():
             if table not in tables["main"]:
                 require(table not in ("account_characters", "character_saves"), "The account storage layout is not supported.")
@@ -379,9 +381,10 @@ def inspect_schema(db, check_import=True):
     compatible &= all(known_updates_verified(db, schema, tables[schema]) for schema in schemas)
     for schema, expected_tables in layout.items():
         for table, expected in expected_tables.items():
+            info = table_columns(db, schema, table)
             if table in ("accounts", "account_characters", "characters"):
-                require(set(expected) <= {r[1] for r in table_columns(db, schema, table)}, "The account storage layout is not supported.")
-            compatible &= known_shape(db, schema, table, expected)
+                require(set(expected) <= {r[1] for r in info}, "The account storage layout is not supported.")
+            compatible &= known_shape(info, table, expected)
         compatible &= not bool(db.execute('SELECT 1 FROM "' + schema + '".sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     imported = "meta" in tables["main"] and db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone()
     if check_import:
