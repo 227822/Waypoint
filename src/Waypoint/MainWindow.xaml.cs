@@ -5,6 +5,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using MaterialDesignThemes.Wpf;
 
@@ -471,10 +472,59 @@ public partial class MainWindow : Window
         return brush;
     }
 
+    bool _christmasBadgeAnimating;
+
     void ToggleChristmas(object sender, RoutedEventArgs e)
     {
+        if (_shared is not null && !_shared.Settings.ChristmasThemeSeen)
+        {
+            _shared.Settings.ChristmasThemeSeen = true;
+            _shared.Settings.Save();
+            ChristmasBadge.Visibility = Visibility.Collapsed;
+            UpdateChristmasBadgeAnimation(false);
+        }
         ChristmasTheme.Toggle();
         UpdateChristmasButton();
+    }
+
+    void UpdateChristmasBadgeAnimation(bool show)
+    {
+        bool animate = show && !Theme.Current.ReduceMotion && SystemParameters.ClientAreaAnimation;
+        if (animate == _christmasBadgeAnimating) return;
+        _christmasBadgeAnimating = animate;
+        if (animate)
+        {
+            var bob = new DoubleAnimation(0, -5.5, TimeSpan.FromMilliseconds(650))
+            {
+                AutoReverse = true,
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+            };
+            var pulseScale = new DoubleAnimation(1.0, 1.9, TimeSpan.FromMilliseconds(1300))
+            {
+                RepeatBehavior = RepeatBehavior.Forever,
+                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+            };
+            var pulseFade = new DoubleAnimation(0.55, 0.0, TimeSpan.FromMilliseconds(1300))
+            {
+                RepeatBehavior = RepeatBehavior.Forever,
+            };
+            ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, bob);
+            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulseScale);
+            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulseScale);
+            ChristmasBadgePulse.BeginAnimation(OpacityProperty, pulseFade);
+        }
+        else
+        {
+            ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, null);
+            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+            ChristmasBadgePulse.BeginAnimation(OpacityProperty, null);
+            ChristmasBadgeBounce.Y = 0;
+            ChristmasBadgePulseScale.ScaleX = 1;
+            ChristmasBadgePulseScale.ScaleY = 1;
+            ChristmasBadgePulse.Opacity = 0;
+        }
     }
 
     void ChristmasEnabledChanged(object? sender, bool _)
@@ -486,6 +536,9 @@ public partial class MainWindow : Window
     void UpdateChristmasButton()
     {
         AutomationProperties.SetName(ChristmasButton, L.Text("Christmas theme"));
+        bool showBadge = _shared?.Settings.ChristmasThemeSeen != true;
+        ChristmasBadge.Visibility = showBadge ? Visibility.Visible : Visibility.Collapsed;
+        UpdateChristmasBadgeAnimation(showBadge);
         if (ChristmasTheme.IsEnabled)
         {
             if (SystemParameters.HighContrast)
@@ -825,6 +878,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        UpdateChristmasBadgeAnimation(false);
         ChristmasTheme.EnabledChanged -= ChristmasEnabledChanged;
         ChristmasTheme.Detach(this);
         _tray.Dispose();

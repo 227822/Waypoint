@@ -82,6 +82,8 @@ sealed class Settings
     public bool TrayWhileGameRuns { get; set; } = true;
     /// <summary>Theme, scheme, font, text size and the accessibility options; null until changed.</summary>
     public AppearanceSettings? Appearance { get; set; }
+    /// <summary>The user has clicked the header's Christmas theme button at least once, hiding its discovery dot.</summary>
+    public bool ChristmasThemeSeen { get; set; }
     /// <summary>Waypoint-only flag-frame colours, scoped by checkout and league identity. Never sent to LocalExile.</summary>
     public Dictionary<string, Dictionary<string, string>> LeagueFlagColors { get; set; } = [];
     /// <summary>Waypoint-only module icons, scoped by checkout and module ID; shared by Modules and Leagues.</summary>

@@ -385,12 +385,7 @@ The emblem is the artwork as painted on the default scheme, and recoloured with 
 (`WaypointArtwork.cs`). Windows High Contrast takes over from every palette.
 
 The theme button in the header goes Light → Dark → System. System follows the Windows app theme, also when it changes
-while Waypoint runs. The choice is saved. The snowflake button beside it toggles a Christmas theme overlay: it applies the custom **Midnight Evergreen** (dark) or
-**Snowy Alpine** (light) palette across Waypoint and its emblem without changing your saved appearance settings, and adds
-interactive falling snow (cursor wind wake, subtle sparkle trail, click snow bursts, clean bottom fade), icy hover effects
-and click frost ripples on buttons and sidebar items, interactive snow caps on cards and chips, an animated frozen emblem,
-and twinkling fairy lights along the header. Turning it off restores your saved theme immediately; it also respects
-reduced motion and Windows High Contrast. The branch is read from the checkout's `.git/HEAD` (a short commit when detached); clicking it opens the
+while Waypoint runs. The choice is saved. The branch is read from the checkout's `.git/HEAD` (a short commit when detached); clicking it opens the
 Versions section. The settings button opens the Settings section.
 
 The interface is in English, Russian or Simplified Chinese (**Settings → Language**, at once; until one is picked it

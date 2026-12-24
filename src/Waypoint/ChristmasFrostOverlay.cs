@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
+using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
@@ -53,12 +54,16 @@ public sealed class ChristmasFrostOverlay
 
     readonly RoutedEventHandler _mouseEnterHandler;
     readonly RoutedEventHandler _mouseLeaveHandler;
+    readonly MouseButtonEventHandler _mouseUpHandler;
+    readonly RoutedEventHandler _buttonClickHandler;
     readonly ScrollChangedEventHandler _scrollChangedHandler;
     readonly SelectionChangedEventHandler _selectionChangedHandler;
+    readonly RoutedEventHandler _expanderToggledHandler;
 
     readonly Dictionary<FrameworkElement, List<SnowCard>> _tabCardsCache = [];
     readonly List<SnowCard> _activeCards = [];
     readonly List<SnowCard> _chromeCards = [];
+    readonly List<FrameworkElement> _trackedCardElements = [];
     readonly HashSet<ScrollViewer> _activeScrollViewers = [];
 
     readonly Stopwatch _clock = Stopwatch.StartNew();
@@ -67,6 +72,7 @@ public sealed class ChristmasFrostOverlay
     bool _active;
     bool _chromeDiscovered;
     bool _scrollRedrawPending;
+    bool _postClickSyncPending;
     bool _layoutSyncHooked;
     bool _reduceMotion;
     bool _bakedIsDark;
@@ -90,8 +96,11 @@ public sealed class ChristmasFrostOverlay
     {
         _mouseEnterHandler = OnPointerEntered;
         _mouseLeaveHandler = OnPointerLeft;
+        _mouseUpHandler = OnPreviewMouseLeftButtonUp;
+        _buttonClickHandler = OnButtonClicked;
         _scrollChangedHandler = OnScrollChanged;
         _selectionChangedHandler = OnSelectionChanged;
+        _expanderToggledHandler = OnExpanderToggled;
     }
 
     /// <summary>Attaches event hooks and prepares the overlay lazily (no sprite baking while inactive).</summary>
@@ -117,8 +126,12 @@ public sealed class ChristmasFrostOverlay
         window.Deactivated += OnWindowDeactivated;
         window.AddHandler(UIElement.MouseEnterEvent, _mouseEnterHandler, handledEventsToo: true);
         window.AddHandler(UIElement.MouseLeaveEvent, _mouseLeaveHandler, handledEventsToo: true);
+        window.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent, _mouseUpHandler, handledEventsToo: true);
+        window.AddHandler(ButtonBase.ClickEvent, _buttonClickHandler, handledEventsToo: true);
         window.AddHandler(ScrollViewer.ScrollChangedEvent, _scrollChangedHandler, handledEventsToo: true);
         window.AddHandler(Selector.SelectionChangedEvent, _selectionChangedHandler, handledEventsToo: true);
+        window.AddHandler(Expander.ExpandedEvent, _expanderToggledHandler, handledEventsToo: true);
+        window.AddHandler(Expander.CollapsedEvent, _expanderToggledHandler, handledEventsToo: true);
 
         if (window.IsLoaded)
             EnsureAdorner();
@@ -137,8 +150,12 @@ public sealed class ChristmasFrostOverlay
             window.Deactivated -= OnWindowDeactivated;
             window.RemoveHandler(UIElement.MouseEnterEvent, _mouseEnterHandler);
             window.RemoveHandler(UIElement.MouseLeaveEvent, _mouseLeaveHandler);
+            window.RemoveHandler(UIElement.PreviewMouseLeftButtonUpEvent, _mouseUpHandler);
+            window.RemoveHandler(ButtonBase.ClickEvent, _buttonClickHandler);
             window.RemoveHandler(ScrollViewer.ScrollChangedEvent, _scrollChangedHandler);
             window.RemoveHandler(Selector.SelectionChangedEvent, _selectionChangedHandler);
+            window.RemoveHandler(Expander.ExpandedEvent, _expanderToggledHandler);
+            window.RemoveHandler(Expander.CollapsedEvent, _expanderToggledHandler);
         }
 
         RemoveAdorner();
@@ -375,8 +392,12 @@ public sealed class ChristmasFrostOverlay
     void StopActivity()
     {
         UnhookLayoutSync();
+        UnsubscribeTrackedCards();
+        _activeCards.Clear();
+        _activeScrollViewers.Clear();
         _lastHoverTarget = null;
         _scrollRedrawPending = false;
+        _postClickSyncPending = false;
         _hasStripRect = false;
         _cachedGarlandWidth = -1;
         _activeBulbCount = 0;
@@ -512,31 +533,163 @@ public sealed class ChristmasFrostOverlay
 
     void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        // Scope strictly to the left sidebar Sections list — ignore inner ListBox/ComboBox/DataGrid changes!
-        if (!_active || _sectionsList is null || !ReferenceEquals(e.Source, _sectionsList))
+        if (!_active)
             return;
 
-        _lastHoverTarget = null;
-        ClearHoverSlots();
+        // Outer left sidebar Sections switch: instant cached same-frame snow caps.
+        if (_sectionsList is not null && ReferenceEquals(e.Source, _sectionsList))
+        {
+            _lastHoverTarget = null;
+            ClearHoverSlots();
 
-        // Sync snow caps on the EXACT SAME FRAME as the new tab (zero Background pop-in!).
+            var tabView = GetActiveTabView();
+            if (tabView is not null && _tabCardsCache.ContainsKey(tabView) && tabView.IsArrangeValid && tabView.ActualWidth > 0)
+            {
+                UnhookLayoutSync();
+                ApplyActiveTabCards(forceRediscover: false);
+                return;
+            }
+
+            if (tabView is not null && tabView.ActualWidth > 0)
+            {
+                UnhookLayoutSync();
+                ApplyActiveTabCards(forceRediscover: false);
+            }
+            else
+            {
+                HookLayoutSync();
+            }
+            return;
+        }
+
+        // Inner TabControl switch (e.g. Mods My Mods / Browse, ModPage Overview / Commands / Settings / Versions):
+        // invalidate the active outer tab's cache and immediately clear stale caps, then re-discover after layout.
+        if (e.Source is TabControl)
+        {
+            InvalidateActiveTabAndSync();
+        }
+    }
+
+    void OnExpanderToggled(object sender, RoutedEventArgs e)
+    {
+        if (!_active)
+            return;
+        InvalidateActiveTabAndSync();
+    }
+
+    void OnPreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e) => SchedulePostClickCardSync();
+
+    void OnButtonClicked(object sender, RoutedEventArgs e) => SchedulePostClickCardSync();
+
+    void SchedulePostClickCardSync()
+    {
+        if (!_active || _postClickSyncPending || _window is null)
+            return;
+
+        // One coalesced post-click check catches visibility swaps (e.g. ModPage open/close via mouse, keyboard, or UIA).
+        _postClickSyncPending = true;
+        _window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            _postClickSyncPending = false;
+            if (!_active || _adornedRoot is null)
+                return;
+            SyncActiveTabIfChanged();
+        });
+    }
+
+    void InvalidateActiveTabAndSync()
+    {
         var tabView = GetActiveTabView();
-        if (tabView is not null && _tabCardsCache.ContainsKey(tabView) && tabView.IsArrangeValid && tabView.ActualWidth > 0)
-        {
-            UnhookLayoutSync();
-            ApplyActiveTabCards(forceRediscover: false);
+        if (tabView is not null)
+            _tabCardsCache.Remove(tabView);
+
+        // Immediately drop non-chrome cards so vanished inner-tab caps never linger for even one frame.
+        UnsubscribeTrackedCards();
+        _activeCards.Clear();
+        _activeCards.AddRange(_chromeCards);
+        _activeScrollViewers.Clear();
+        RedrawStaticCards();
+
+        HookLayoutSync();
+    }
+
+    void SyncActiveTabIfChanged()
+    {
+        if (_adornedRoot is null)
             return;
+
+        var tabView = GetActiveTabView();
+        if (tabView is null || !tabView.IsVisible || tabView.ActualWidth <= 0)
+            return;
+
+        var discovered = new List<SnowCard>(MaxCardsPerTab);
+        var seenRects = new List<Rect>(MaxCardsPerTab);
+        WalkTabForCards(tabView, tabView.ActualWidth, tabView.ActualHeight, discovered, seenRects);
+
+        int chromeCount = _chromeCards.Count;
+        int currentCount = Math.Max(0, _activeCards.Count - chromeCount);
+        bool changed = discovered.Count != currentCount;
+
+        if (!changed)
+        {
+            for (int i = 0; i < discovered.Count; i++)
+            {
+                var cur = _activeCards[chromeCount + i];
+                var next = discovered[i];
+                if (!ReferenceEquals(cur.Element, next.Element) || !cur.Element.IsVisible)
+                {
+                    changed = true;
+                    break;
+                }
+                if (!cur.HasCachedRect || !TryGetBounds(next.Element, _adornedRoot, out var nextRect) ||
+                    Math.Abs(nextRect.Left - cur.CachedRect.Left) > 1.0 ||
+                    Math.Abs(nextRect.Top - cur.CachedRect.Top) > 1.0 ||
+                    Math.Abs(nextRect.Width - cur.CachedRect.Width) > 1.0)
+                {
+                    changed = true;
+                    break;
+                }
+            }
         }
 
-        // First visit to an unarranged tab: sync on LayoutUpdated / Render right BEFORE the frame paints!
-        if (tabView is not null && tabView.ActualWidth > 0)
+        if (!changed)
+            return;
+
+        _tabCardsCache[tabView] = discovered;
+        ReplaceActiveCards(discovered);
+        RedrawStaticCards();
+        RebuildGarlandLayout();
+    }
+
+    void OnActiveCardVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!_active || e.NewValue is true)
+            return;
+        InvalidateActiveTabAndSync();
+    }
+
+    void UnsubscribeTrackedCards()
+    {
+        for (int i = 0; i < _trackedCardElements.Count; i++)
+            _trackedCardElements[i].IsVisibleChanged -= OnActiveCardVisibilityChanged;
+        _trackedCardElements.Clear();
+    }
+
+    void ReplaceActiveCards(List<SnowCard> tabCards)
+    {
+        UnsubscribeTrackedCards();
+        _activeCards.Clear();
+        _activeCards.AddRange(_chromeCards);
+        _activeScrollViewers.Clear();
+
+        for (int i = 0; i < tabCards.Count; i++)
         {
-            UnhookLayoutSync();
-            ApplyActiveTabCards(forceRediscover: false);
-        }
-        else
-        {
-            HookLayoutSync();
+            var card = tabCards[i];
+            _activeCards.Add(card);
+            card.Element.IsVisibleChanged += OnActiveCardVisibilityChanged;
+            _trackedCardElements.Add(card.Element);
+            for (int s = 0; s < card.ScrollViewers.Count; s++)
+                _activeScrollViewers.Add(card.ScrollViewers[s]);
         }
     }
 
@@ -568,7 +721,7 @@ public sealed class ChristmasFrostOverlay
             return;
 
         UnhookLayoutSync();
-        ApplyActiveTabCards(forceRediscover: false);
+        ApplyActiveTabCards(forceRediscover: true);
     }
 
     void OnPointerEntered(object sender, RoutedEventArgs e)
@@ -1206,10 +1359,6 @@ public sealed class ChristmasFrostOverlay
             TryAddChromeCard(_modeSwitch, isCompact: true, isSidebarCard: true);
         }
 
-        _activeCards.Clear();
-        _activeCards.AddRange(_chromeCards);
-        _activeScrollViewers.Clear();
-
         var tabView = GetActiveTabView();
         if (tabView is not null)
         {
@@ -1234,13 +1383,11 @@ public sealed class ChristmasFrostOverlay
                 }
             }
 
-            for (int i = 0; i < cached.Count; i++)
-            {
-                var card = cached[i];
-                _activeCards.Add(card);
-                for (int s = 0; s < card.ScrollViewers.Count; s++)
-                    _activeScrollViewers.Add(card.ScrollViewers[s]);
-            }
+            ReplaceActiveCards(cached);
+        }
+        else
+        {
+            ReplaceActiveCards([]);
         }
 
         RedrawStaticCards();
@@ -1390,7 +1537,9 @@ public sealed class ChristmasFrostOverlay
         for (int i = 0; i < _activeCards.Count; i++)
         {
             var card = _activeCards[i];
-            if (!TryGetBounds(card.Element, _adornedRoot, out var rect))
+            if (!card.Element.IsVisible || PresentationSource.FromVisual(card.Element) is null ||
+                !TryGetBounds(card.Element, _adornedRoot, out var rect) ||
+                rect.Width < 20 || rect.Height < 16)
             {
                 card.HasCachedRect = false;
                 continue;
@@ -1406,7 +1555,7 @@ public sealed class ChristmasFrostOverlay
                 if (!TryGetBounds(card.ClipHosts[s], _adornedRoot, out var scrollerRect))
                     continue;
                 clipRect.Intersect(scrollerRect);
-                if (clipRect.IsEmpty || clipRect.Width < 2 || clipRect.Height < 2)
+                if (clipRect.IsEmpty || clipRect.Width <= 0 || clipRect.Height <= 0)
                 {
                     clippedOut = true;
                     break;
@@ -1415,8 +1564,8 @@ public sealed class ChristmasFrostOverlay
             if (clippedOut)
                 continue;
 
-            var capBounds = new Rect(rect.Left - 5, rect.Top - 10, rect.Width + 10, 26);
-            if (!capBounds.IntersectsWith(clipRect))
+            var capBounds = new Rect(rect.X, rect.Y - 8, rect.Width, 16);
+            if (!clipRect.IntersectsWith(capBounds))
                 continue;
 
             bool needsClip = card.ClipHosts.Count > 0;
