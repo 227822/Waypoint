@@ -274,7 +274,8 @@ sealed class SettingsEditor : StackPanel
         {
             var inner = new StackPanel { Margin = new Thickness(14, 0, 14, 6) };
             // The card is its frame: the expander's own bar and padding would be a second one inside it.
-            var expander = new Expander { Header = L.Text(setting.Title), Content = inner, IsExpanded = setting.Type == "group" && !setting.Advanced, Background = null };
+            var expander = new Expander { Header = L.Text(setting.Title), Content = inner, IsExpanded = setting.Type == "group" && !setting.Advanced, Background = null,
+                HorizontalAlignment = HorizontalAlignment.Stretch }; // Avalonia's is only as wide as its content.
 #if WINDOWS
             MaterialDesignThemes.Wpf.ExpanderAssist.SetHorizontalHeaderPadding(expander, new Thickness(14, 10, 14, 10));
 #endif

@@ -493,6 +493,9 @@ public class SettingsFormTests : IDisposable
         };
         var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"outer":{"type":"list","default":[],"item":{"type":"TYPE",REST}},"other":{"type":"list","default":[],"item":{"type":"number","default":1}}}}"""
             .Replace("TYPE", type.Split(' ')[^1]).Replace("REST", rest)));
+        // What the buttons chose counts only in a search, also after one.
+        SearchBox(editor).Text = "outer";
+        SearchBox(editor).Text = "";
         Click(editor, button);
         var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
         Click(outer, "Add entry");

@@ -178,7 +178,7 @@ public sealed partial class GameSystemsTab : UserControl
     /// <summary>The League settings expander, open or closed as the last one was left.</summary>
     internal Expander LeagueSettings(StackPanel settings)
     {
-        var expander = new Expander { Header = Type(L.Text("League settings"), 14, true), Content = settings, IsExpanded = _settingsExpanded };
+        var expander = new Expander { Header = Type(L.Text("League settings"), 14, true), Content = settings, IsExpanded = _settingsExpanded, HorizontalAlignment = HorizontalAlignment.Stretch };
 #if WINDOWS
         // The groups of the settings inside bubble these too: only this one's own count.
         expander.Expanded += (_, e) => { if (ReferenceEquals(e.Source, expander)) _settingsExpanded = true; };
