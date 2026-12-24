@@ -53,7 +53,9 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,12,0,10">
                     <!-- The emblem, recoloured with the scheme (Theme.cs). -->
-                    <Image Source="{DynamicResource BrandArtwork}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Grid x:Name="LogoHost" Width="38" Height="38">
+                        <Image Source="{DynamicResource BrandArtwork}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
                     <TextBlock Text="Waypoint" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource Shell.SidebarStrong}" Margin="8,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <!-- The LocalExile folder everything below works on, and the way to the others (FolderPicker). -->
@@ -141,6 +143,27 @@
                         <Button x:Name="ThemeButton" Style="{StaticResource Shell.IconButton}" Click="CycleTheme">
                             <md:PackIcon x:Name="ThemeIcon" Kind="ThemeLightDark" Width="18" Height="18" />
                         </Button>
+                        <Grid Margin="4,0,0,0" ClipToBounds="False">
+                            <Button x:Name="ChristmasButton" Style="{StaticResource Shell.IconButton}" Click="ToggleChristmas">
+                                <md:PackIcon x:Name="ChristmasIcon" Kind="Snowflake" Width="18" Height="18" />
+                            </Button>
+                            <Grid x:Name="ChristmasBadge" Width="14" Height="14"
+                                  HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,-4,-3,0"
+                                  IsHitTestVisible="False" Visibility="Collapsed">
+                                <Grid.RenderTransform>
+                                    <TranslateTransform x:Name="ChristmasBadgeBounce" Y="0" />
+                                </Grid.RenderTransform>
+                                <Ellipse x:Name="ChristmasBadgePulse" Fill="{DynamicResource Shell.Error}" Opacity="0"
+                                         RenderTransformOrigin="0.5,0.5">
+                                    <Ellipse.RenderTransform>
+                                        <ScaleTransform x:Name="ChristmasBadgePulseScale" ScaleX="1" ScaleY="1" />
+                                    </Ellipse.RenderTransform>
+                                </Ellipse>
+                                <Ellipse Fill="{DynamicResource Shell.Error}" Stroke="{DynamicResource Shell.Background}" StrokeThickness="1.5" />
+                                <TextBlock Text="!" FontSize="9.5" FontWeight="Bold" Foreground="{DynamicResource CloseText}"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-0.5,0,0" />
+                            </Grid>
+                        </Grid>
                         <Button Style="{StaticResource Shell.IconButton}" Click="ReportProblem" Margin="4,0,0,0"
                                 ToolTip="{l:Loc 'Report a problem: copy or save your logs for whoever is helping you'}">
                             <md:PackIcon Kind="Lifebuoy" Width="18" Height="18" />
@@ -273,5 +296,6 @@
             </DockPanel>
         </Border>
         </StackPanel>
+        <Grid x:Name="ChristmasOverlayHost" Grid.ColumnSpan="2" IsHitTestVisible="False" Panel.ZIndex="1000" />
     </Grid>
 </Window>
