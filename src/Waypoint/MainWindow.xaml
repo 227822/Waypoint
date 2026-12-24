@@ -53,7 +53,9 @@
             <DockPanel>
                 <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="14,12,0,10">
                     <!-- The emblem, recoloured with the scheme (Theme.cs). -->
-                    <Image Source="{DynamicResource BrandArtwork}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" />
+                    <Grid x:Name="LogoHost" Width="38" Height="38">
+                        <Image Source="{DynamicResource BrandArtwork}" Width="38" Height="38" RenderOptions.BitmapScalingMode="HighQuality" />
+                    </Grid>
                     <TextBlock Text="Waypoint" FontSize="21" FontWeight="Bold" Foreground="{DynamicResource Shell.SidebarStrong}" Margin="8,0,0,0" VerticalAlignment="Center" />
                 </StackPanel>
                 <!-- The LocalExile folder everything below works on, and the way to the others (FolderPicker). -->
@@ -140,6 +142,9 @@
                         </Border>
                         <Button x:Name="ThemeButton" Style="{StaticResource Shell.IconButton}" Click="CycleTheme">
                             <md:PackIcon x:Name="ThemeIcon" Kind="ThemeLightDark" Width="18" Height="18" />
+                        </Button>
+                        <Button x:Name="ChristmasButton" Style="{StaticResource Shell.IconButton}" Click="ToggleChristmas" Margin="4,0,0,0">
+                            <md:PackIcon x:Name="ChristmasIcon" Kind="Snowflake" Width="18" Height="18" />
                         </Button>
                         <Button Style="{StaticResource Shell.IconButton}" Click="ReportProblem" Margin="4,0,0,0"
                                 ToolTip="{l:Loc 'Report a problem: copy or save your logs for whoever is helping you'}">
@@ -273,5 +278,6 @@
             </DockPanel>
         </Border>
         </StackPanel>
+        <Grid x:Name="ChristmasOverlayHost" Grid.ColumnSpan="2" IsHitTestVisible="False" Panel.ZIndex="1000" />
     </Grid>
 </Window>

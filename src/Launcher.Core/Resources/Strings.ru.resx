@@ -5637,6 +5637,9 @@
   <data name="Text_509c517ede79" xml:space="preserve">
     <value>Масштаб камеры</value>
   </data>
+  <data name="Text_509d90ea6c2f" xml:space="preserve">
+    <value>Рождественская тема: вкл. (нажмите, чтобы выключить)</value>
+  </data>
   <data name="Text_50b691352507" xml:space="preserve">
     <value>Бесконечная серия карт взморья с 1-го по 100-й уровень. Из каждого босса выпадает сундук.</value>
   </data>
@@ -11386,6 +11389,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>загруженный {0} не совпадает со своим SHA-256; ничего не изменено</value>
   </data>
+  <data name="Text_a499d6c383ca" xml:space="preserve">
+    <value>Рождественская тема</value>
+  </data>
   <data name="Text_a49c20fbcf06" xml:space="preserve">
     <value>Пока на сервере нет сундуков сокровищницы.</value>
   </data>
@@ -13166,6 +13172,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_bdc090ec61e3" xml:space="preserve">
     <value>Обновить</value>
+  </data>
+  <data name="Text_bdc215e605ec" xml:space="preserve">
+    <value>Рождественская тема: выкл. (нажмите, чтобы включить)</value>
   </data>
   <data name="Text_bdd254b65baa" xml:space="preserve">
     <value>Сборка</value>

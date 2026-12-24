@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -244,12 +245,16 @@ public partial class MainWindow : Window
         L.Current.PropertyChanged += (_, _) => ShowLanguage();
         Theme.Changed += () =>
         {
+            ChristmasTheme.RefreshPalette();
             ShowTheme();
             ShowStatus(_shared.Monitor.Latest);
         };
         ShowLanguage();
         ShowTheme();
         Theme.Dress(this);
+        ChristmasTheme.Attach(this, ChristmasOverlayHost, LogoHost);
+        ChristmasTheme.EnabledChanged += ChristmasEnabledChanged;
+        UpdateChristmasButton();
         Width = Math.Min(Width * Theme.Zoom, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height * Theme.Zoom, SystemParameters.WorkArea.Height);
 
@@ -391,6 +396,8 @@ public partial class MainWindow : Window
             _shared.Settings.Appearance = new AppearanceSettings();
             _shared.Settings.Save();
             Theme.Apply(_shared.Settings.Appearance);
+            ChristmasTheme.RefreshPalette();
+            UpdateChristmasButton();
         }
         else return;
         e.Handled = true;
@@ -451,6 +458,57 @@ public partial class MainWindow : Window
         _shared.Settings.Appearance = Theme.Current with { Mode = next };
         _shared.Settings.Save();
         Theme.Apply(_shared.Settings.Appearance);
+        ChristmasTheme.RefreshPalette();
+        UpdateChristmasButton();
+    }
+
+    static readonly SolidColorBrush ChristmasDarkForeground = FrozenBrush(Color.FromRgb(0x7D, 0xD3, 0xFC));
+    static readonly SolidColorBrush ChristmasDarkBackground = FrozenBrush(Color.FromArgb(0x26, 0x38, 0xBD, 0xF8));
+    static readonly SolidColorBrush ChristmasLightForeground = FrozenBrush(Color.FromRgb(0x02, 0x84, 0xC7));
+    static readonly SolidColorBrush ChristmasLightBackground = FrozenBrush(Color.FromArgb(0x22, 0x0E, 0xA5, 0xE9));
+
+    static SolidColorBrush FrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+
+    void ToggleChristmas(object sender, RoutedEventArgs e)
+    {
+        ChristmasTheme.Toggle();
+        UpdateChristmasButton();
+    }
+
+    void ChristmasEnabledChanged(object? sender, bool _)
+    {
+        if (Dispatcher.CheckAccess()) UpdateChristmasButton();
+        else Dispatcher.BeginInvoke(UpdateChristmasButton);
+    }
+
+    void UpdateChristmasButton()
+    {
+        AutomationProperties.SetName(ChristmasButton, L.Text("Christmas theme"));
+        if (ChristmasTheme.IsEnabled)
+        {
+            if (SystemParameters.HighContrast)
+            {
+                ChristmasButton.Foreground = Theme.Brush("Shell.Accent");
+                ChristmasButton.ClearValue(BackgroundProperty);
+            }
+            else
+            {
+                ChristmasButton.Foreground = Theme.IsDark ? ChristmasDarkForeground : ChristmasLightForeground;
+                ChristmasButton.Background = Theme.IsDark ? ChristmasDarkBackground : ChristmasLightBackground;
+            }
+            ChristmasButton.ToolTip = L.Text("Christmas theme: on (click to turn off)");
+        }
+        else
+        {
+            ChristmasButton.ClearValue(ForegroundProperty);
+            ChristmasButton.ClearValue(BackgroundProperty);
+            ChristmasButton.ToolTip = L.Text("Christmas theme: off (click to turn on)");
+        }
     }
 
     void ShowTheme()
@@ -459,6 +517,7 @@ public partial class MainWindow : Window
         ThemeIcon.Kind = mode switch { "Light" => PackIconKind.WhiteBalanceSunny, "Dark" => PackIconKind.WeatherNight, _ => PackIconKind.ThemeLightDark };
         string next = mode switch { "Light" => "Dark", "Dark" => "System", _ => "Light" };
         ThemeButton.ToolTip = L.Text("Theme: {0} (click for {1}); System follows Windows", L.Text(mode), L.Text(next));
+        UpdateChristmasButton();
     }
 
     Release? _release;
@@ -769,6 +828,8 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        ChristmasTheme.EnabledChanged -= ChristmasEnabledChanged;
+        ChristmasTheme.Detach(this);
         _tray.Dispose();
         _shared.Dispose();
         base.OnClosed(e);

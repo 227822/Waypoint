@@ -5637,6 +5637,9 @@ This checkout has modified tracked files.</value>
   <data name="Text_509c517ede79" xml:space="preserve">
     <value>Zoom</value>
   </data>
+  <data name="Text_509d90ea6c2f" xml:space="preserve">
+    <value>Christmas theme: on (click to turn off)</value>
+  </data>
   <data name="Text_50b691352507" xml:space="preserve">
     <value>An endless run of Strand maps from level 1 to 100. Every boss drops a chest.</value>
   </data>
@@ -11386,6 +11389,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>the downloaded {0} does not match its SHA-256; nothing was changed</value>
   </data>
+  <data name="Text_a499d6c383ca" xml:space="preserve">
+    <value>Christmas theme</value>
+  </data>
   <data name="Text_a49c20fbcf06" xml:space="preserve">
     <value>Until the server has the treasure room's chests.</value>
   </data>
@@ -13166,6 +13172,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bdc090ec61e3" xml:space="preserve">
     <value>Reload</value>
+  </data>
+  <data name="Text_bdc215e605ec" xml:space="preserve">
+    <value>Christmas theme: off (click to turn on)</value>
   </data>
   <data name="Text_bdd254b65baa" xml:space="preserve">
     <value>Build</value>
