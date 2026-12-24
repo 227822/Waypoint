@@ -53,13 +53,14 @@ requires stopped/known runtime inventory, makes the configured automatic save ba
 `AccountData.py` fallback when the adapter runs standalone) through a UTF-8 stdin pipe, without transcribing passwords. The helper
 checks known tables/fields/import state across legacy single-file `saves.db`, split JSON `characters.db` + `auth.db`,
 and relational `characters.db` + `auth.db` (a split layout opens characters.db with auth.db attached as `auth`, as the
-servers do, and knows both files' tables, `updates`, `village_*` Kingsmarch tables and safe single-FK child tables of
-`character_saves`/`stash_saves`/`items` included; `LeagueData.py` reuses the same check for retained league
-names across characters, stashes and `village_*`), starts an immediate transaction, rechecks the selected account revision,
-validates names/destinations and commits all related row changes together (across the two split files, each commits
-on its own: the backup before covers both). Unknown layouts or pending legacy migrations are read-only or rejected for
-direct writes, while `CanRegister` stays true for LocalExile's own registration workflow whenever `auth.db` is valid and
-no legacy account import is pending.
+servers do, and knows both files' tables, `updates`, `updates_verified` where a server has made it, `village_*`
+Kingsmarch tables and safe single-FK child tables of `character_saves`/`stash_saves`/`items` included; `LeagueData.py`
+reuses the same check for retained league names across characters, stashes and `village_*`), starts an immediate
+transaction, rechecks the selected account revision, validates names/destinations and commits all related row changes
+together (across the two split files, each commits on its own: the backup before covers both). Unknown layouts or
+pending legacy migrations are read-only or rejected for direct writes, while `CanRegister` stays true for LocalExile's
+own registration workflow whenever `auth.db` (or the single database) is valid, its `updates_verified` table
+included, and no legacy account import is pending.
 Password/copy operations additionally recognize the selected checkout's verifier format. LocalExile source and DLLs
 remain independent of the distributable launcher. Registration retains the upstream temporary-service workflow and
 now follows the same backup and account runtime gates.

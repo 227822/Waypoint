@@ -187,6 +187,12 @@ class AccountDataTests(unittest.TestCase):
         with self.assertRaises(data.AccountError):
             self.change("Delete", Name="Alpha")
 
+    def test_single_file_saves_never_had_updates_verified(self):
+        self.assertTrue(data.run(self.path, self.root, {"Action": "List"})["Writable"])
+        with connect(self.path) as db:
+            db.executescript(UPDATES_VERIFIED)
+        self.assertFalse(data.run(self.path, self.root, {"Action": "List"})["Writable"])
+
     def test_unfamiliar_password_contract_does_not_write(self):
         (self.root / "src/GameServer.Core/Accounts/AccountService.cs").write_text("new credential format", encoding="utf-8")
         before = self.logical()
@@ -259,6 +265,48 @@ class AccountDataTests(unittest.TestCase):
 
 # LocalExile's sql/base/ from the database split on (LocalExile/LocalExile#758), with the updates table its SqlUpdater keeps.
 UPDATES = "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+# Its cache of the SQL files already hashed, in each database once a server that keeps one has started (LocalExile d22ffecab).
+UPDATES_VERIFIED = "CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;"
+
+
+def changed_updates_verified():
+    """The table with one thing changed: a column more, a type, the key, a generated column more, a foreign key, a column
+    generated, the order. None is the one Waypoint knows."""
+    return (UPDATES_VERIFIED.replace(") STRICT", ",future TEXT) STRICT"), UPDATES_VERIFIED.replace("size INTEGER", "size TEXT"),
+            UPDATES_VERIFIED.replace("name TEXT PRIMARY KEY,path TEXT NOT NULL", "name TEXT NOT NULL,path TEXT PRIMARY KEY"),
+            UPDATES_VERIFIED.replace(") STRICT", ",g TEXT GENERATED ALWAYS AS (hash) VIRTUAL) STRICT"),
+            UPDATES_VERIFIED.replace("path TEXT NOT NULL", "path TEXT NOT NULL REFERENCES updates(name)"),
+            UPDATES_VERIFIED.replace("hash TEXT NOT NULL", "hash TEXT NOT NULL AS (path) STORED"),
+            UPDATES_VERIFIED.replace("path TEXT NOT NULL,size INTEGER NOT NULL", "size INTEGER NOT NULL,path TEXT NOT NULL"))
+
+
+def check_changed_auth_tables(test):
+    """Another column type in accounts or updates of auth.db stops changes and registration."""
+    def remake(table, ddl):
+        with connect(test.auth) as db:
+            db.executescript(f"ALTER TABLE {table} RENAME TO kept;{ddl};INSERT INTO {table} SELECT * FROM kept;DROP TABLE kept;")
+    for table, column in (("accounts", "account TEXT"), ("updates", "speed_ms INTEGER")):
+        with connect(test.auth) as db:
+            ddl = db.execute("SELECT sql FROM sqlite_master WHERE name=?", (table,)).fetchone()[0]
+        with test.subTest(table=table):
+            remake(table, ddl.replace(column, column.split()[0] + " ANY"))
+            view = test.run_request({"Action": "List"})
+            test.assertFalse(view["Writable"])
+            test.assertFalse(view["CanRegister"])
+            remake(table, ddl)
+            test.assertTrue(test.run_request({"Action": "List"})["Writable"])
+
+
+def check_missing_column(test, path, table, column):
+    with test.subTest(table=table):
+        with connect(path) as db:
+            db.execute(f"ALTER TABLE {table} RENAME COLUMN {column} TO other")
+        with test.assertRaisesRegex(data.AccountError, "layout is not supported"):
+            test.run_request({"Action": "List"})
+        with connect(path) as db:
+            db.execute(f"ALTER TABLE {table} RENAME COLUMN other TO {column}")
+
+
 AUTH_SCHEMA = UPDATES + "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
 CHARACTERS_SCHEMA = UPDATES + '''
     CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,created_utc TEXT NOT NULL,character TEXT NOT NULL) STRICT;
@@ -325,6 +373,33 @@ class SplitLayoutTests(unittest.TestCase):
             for table in ("account_characters", "characters", "stashes", "stash_tabs", "account_friends"):
                 self.assertEqual(db.execute('SELECT count(*) FROM "' + table + '"').fetchone()[0], 0, table)
             self.assertEqual(db.execute("SELECT name FROM deleted_characters").fetchone()[0], "Hero")
+
+    def test_only_the_known_updates_verified_table_stays_writable(self):
+        for path in (self.auth, self.characters):
+            with connect(path) as db:
+                db.executescript(UPDATES_VERIFIED)
+            view = self.run_request({"Action": "List"})
+            self.assertTrue(view["Writable"], view["Notice"])
+            self.assertTrue(view["CanRegister"])
+        # In auth.db another shape also stops registration, which writes there.
+        for path, can_register in ((self.auth, False), (self.characters, True)):
+            for changed in changed_updates_verified():
+                with self.subTest(database=path.name, ddl=changed):
+                    with connect(path) as db:
+                        db.executescript("DROP TABLE updates_verified;" + changed)
+                    view = self.run_request({"Action": "List"})
+                    self.assertFalse(view["Writable"])
+                    self.assertEqual(view["CanRegister"], can_register)
+            with connect(path) as db:
+                db.executescript("DROP TABLE updates_verified;" + UPDATES_VERIFIED)
+        self.assertTrue(self.run_request({"Action": "List"})["Writable"])
+
+    def test_changed_auth_tables_are_read_only(self):
+        check_changed_auth_tables(self)
+
+    def test_missing_account_or_character_column_is_not_supported(self):
+        check_missing_column(self, self.auth, "accounts", "account")
+        check_missing_column(self, self.characters, "characters", "save")
 
     def test_unfamiliar_split_layout_is_read_only(self):
         with connect(self.auth) as db:
@@ -467,6 +542,68 @@ class RelationalLayoutTests(unittest.TestCase):
             self.assertIsNotNone(db.execute("SELECT deleted_utc FROM character_saves WHERE name='Hero'").fetchone()[0])
             self.assertEqual(db.execute("SELECT count(*) FROM stash_saves WHERE account LIKE 'Gamma%' OR account LIKE 'guild:Gamma%'").fetchone()[0], 0)
             self.assertEqual(db.execute("SELECT count(*) FROM account_friends").fetchone()[0], 0)
+
+    def test_relational_updates_verified_table_stays_writable(self):
+        for path in (self.characters, self.auth):
+            with connect(path) as db:
+                db.executescript(UPDATES_VERIFIED + "INSERT INTO updates_verified VALUES('a.sql','sql/a.sql',1,2,'h',3);")
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        alpha = next(a for a in view["Accounts"] if a["Id"] == self.account)
+        self.run_request({"Action": "Rename", "AccountId": self.account, "ExpectedRevision": alpha["Revision"], "Name": "Gamma"})
+        for path in (self.characters, self.auth):
+            with connect(path) as db:
+                self.assertEqual(db.execute("SELECT * FROM updates_verified").fetchall(), [("a.sql", "sql/a.sql", 1, 2, "h", 3)])
+
+    def test_relational_updates_verified_of_another_shape_is_read_only(self):
+        # In auth.db it also stops registration, which writes there.
+        for path, can_register in ((self.characters, True), (self.auth, False)):
+            for changed in changed_updates_verified():
+                with self.subTest(database=path.name, ddl=changed):
+                    with connect(path) as db:
+                        db.executescript(changed)
+                    view = self.run_request({"Action": "List"})
+                    self.assertFalse(view["Writable"])
+                    self.assertEqual(view["CanRegister"], can_register)
+                    with connect(path) as db:
+                        db.execute("DROP TABLE updates_verified")
+        self.assertTrue(self.run_request({"Action": "List"})["Writable"])
+
+    def test_relational_changed_auth_tables_are_read_only(self):
+        check_changed_auth_tables(self)
+
+    def test_relational_missing_account_column_is_not_supported(self):
+        check_missing_column(self, self.auth, "accounts", "account")
+
+    def test_view_named_like_an_sqlite_function_is_only_an_unknown_view(self):
+        with connect(self.characters) as db:
+            db.executescript(UPDATES_VERIFIED + "CREATE VIEW pragma_table_xinfo AS SELECT 1 a;")
+        view = self.run_request({"Action": "List"})
+        self.assertTrue(view["Accounts"])
+        self.assertFalse(view["Writable"])
+
+    def test_updates_verified_does_not_stand_in_for_updates_in_auth(self):
+        with connect(self.auth) as db:
+            db.executescript("DROP TABLE updates;" + UPDATES_VERIFIED)
+        view = self.run_request({"Action": "List"})
+        self.assertFalse(view["Writable"])
+        self.assertFalse(view["CanRegister"])
+
+    def test_relational_single_database_accepts_only_the_known_updates_verified(self):
+        with connect(self.auth) as db:
+            accounts = db.execute("SELECT * FROM accounts").fetchall()
+        with connect(self.characters) as db:
+            db.executescript("CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;" + UPDATES_VERIFIED)
+            db.executemany("INSERT INTO accounts VALUES(?,?,?)", accounts)
+        view = data.run(self.characters, self.root, {"Action": "List"})
+        self.assertTrue(view["Writable"], view["Notice"])
+        for changed in changed_updates_verified():
+            with self.subTest(ddl=changed):
+                with connect(self.characters) as db:
+                    db.executescript("DROP TABLE updates_verified;" + changed)
+                view = data.run(self.characters, self.root, {"Action": "List"})
+                self.assertFalse(view["Writable"])
+                self.assertFalse(view["CanRegister"])
 
     def test_relational_missing_migration_or_unknown_table_is_read_only(self):
         # Fresh relational DB created by GameServer.Host (accounts_imported set, no legacy JSON rows) stays writable

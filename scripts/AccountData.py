@@ -7,6 +7,7 @@ character/item/stash/village tables in characters.db with accounts in auth.db, w
 way the servers do. Additional single-FK child tables of character_saves(id), stash_saves(id) or items(id) are discovered
 from SQLite foreign-key metadata when they are unreferenced and collision-free on clone. A change across both files commits
 in each file on its own: RuntimeBridge backs both up first.
+The layouts from the database split on were last verified at dea1ac23dd3d491a23083b205c54808951382011.
 This helper never initializes schemas, runs emulator code, or manages processes/backups.
 RuntimeBridge supplies ownership checks, writer serialization and the backup policy.
 """
@@ -36,12 +37,15 @@ SCHEMA = {
     "deleted_characters": ("name", "deleted_utc", "save"), "meta": ("key", "value"),
 }
 UPDATES = ("name", "hash", "state", "applied_utc", "speed_ms")
+# The servers' cache of the SQL files they have already hashed; a database has it only once a server that keeps one has started.
+UPDATES_VERIFIED = ("name", "path", "size", "mtime_ticks", "hash", "verified_utc")
 # The split layout by database: the servers' sql/base/, plus the updates table each database records its SQL files in.
 SPLIT = {"main": {**{t: c for t, c in SCHEMA.items() if t != "accounts"}, "account_friends": ("owner", "friend"), "updates": UPDATES},
          "auth": {"accounts": SCHEMA["accounts"], "updates": UPDATES}}
 KEYS = {"accounts": {"id": 1}, "account_characters": {"id": 1}, "characters": {"name": 1}, "stashes": {"account": 1},
-        "stash_tabs": {"account": 1, "tab": 2}, "meta": {"key": 1}, "account_friends": {"owner": 1, "friend": 2}, "updates": {"name": 1}}
-INTEGERS = {"tab", "speed_ms"}
+        "stash_tabs": {"account": 1, "tab": 2}, "meta": {"key": 1}, "account_friends": {"owner": 1, "friend": 2}, "updates": {"name": 1},
+        "updates_verified": {"name": 1}}
+INTEGERS = {"tab", "speed_ms", "size", "mtime_ticks", "verified_utc"}
 # Relational saves layout (2026_11_11_181109_relational_saves.sql and later column updates).
 RELATIONAL_ACCOUNT_CHARACTERS = (
     "id", "account_id", "name", "class", "level", "league", "area_id", "created_utc", "last_played_utc",
@@ -76,7 +80,7 @@ RELATIONAL_KNOWN_MAIN = (
     | set(RELATIONAL_STASH_CHILDREN)
     | {t for t, _ in RELATIONAL_ITEM_CHILDREN}
     | set(RELATIONAL_ACCOUNT_LEAGUE_TABLES)
-    | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"}
+    | {"account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates", "updates_verified"}
 )
 ACCOUNT_FIELDS = {"Id", "Name", "PasswordHash", "PasswordSalt", "CreatedUtc", "ClientDigestHash", "ScionUnlocked"}
 CHARACTER_FIELDS = {"Id", "AccountId", "Name", "Class", "Level", "League", "AreaId", "CreatedUtc",
@@ -283,6 +287,21 @@ def discover_relational_tables(db, main_tables, is_split):
     }
 
 
+def known_shape(info, table, columns):
+    """The table with these table_columns has exactly the given ones, in this order, with the types and key the servers give them."""
+    return tuple(r[1] for r in info) == columns and all(
+        r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS.get(table, {}).get(r[1], 0) for r in info)
+
+
+def known_updates_verified(db, schema, tables):
+    """The database has no updates_verified, or the servers' own: nothing generated in it, no foreign key."""
+    table = "updates_verified"
+    return table not in tables or (
+        known_shape(table_columns(db, schema, table), table, UPDATES_VERIFIED)
+        and len(list(db.execute("PRAGMA " + ident(schema) + ".table_xinfo(" + table + ")"))) == len(UPDATES_VERIFIED)
+        and db.execute("PRAGMA " + ident(schema) + ".foreign_key_list(" + table + ")").fetchone() is None)
+
+
 def inspect_auth_schema(db):
     is_split = split(db)
     auth_schema = "auth" if is_split else "main"
@@ -292,20 +311,12 @@ def inspect_auth_schema(db):
     if is_split:
         main_tables = {r[0] for r in db.execute("SELECT name FROM main.sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")}
         require("accounts" not in main_tables, "The account storage layout is not supported.")
-    acct_info = table_columns(db, auth_schema, "accounts")
-    acct_cols = tuple(r[1] for r in acct_info)
-    require(set(SCHEMA["accounts"]) <= set(acct_cols), "The account storage layout is not supported.")
-    compatible = acct_cols == SCHEMA["accounts"] and all(
-        r[2].upper() == "TEXT" and r[5] == KEYS["accounts"].get(r[1], 0) for r in acct_info
-    )
+    info = table_columns(db, auth_schema, "accounts")
+    require(set(SCHEMA["accounts"]) <= {r[1] for r in info}, "The account storage layout is not supported.")
+    compatible = known_shape(info, "accounts", SCHEMA["accounts"]) and known_updates_verified(db, auth_schema, auth_tables)
     if is_split:
-        compatible &= auth_tables == {"accounts", "updates"}
-        if "updates" in auth_tables:
-            upd_info = table_columns(db, "auth", "updates")
-            compatible &= tuple(r[1] for r in upd_info) == UPDATES and all(
-                r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and r[5] == KEYS["updates"].get(r[1], 0)
-                for r in upd_info
-            )
+        compatible &= auth_tables - {"updates_verified"} == {"accounts", "updates"}
+        compatible &= known_shape(table_columns(db, "auth", "updates"), "updates", UPDATES)
     compatible &= not bool(db.execute('SELECT 1 FROM ' + ident(auth_schema) + '.sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     return bool(compatible)
 
@@ -333,6 +344,9 @@ def inspect_schema(db, check_import=True):
         compatible = inspect_auth_schema(db)
         layout = discover_relational_tables(db, tables["main"], is_split)
         compatible &= not layout["unknown"]
+        # In a single database inspect_auth_schema has checked it.
+        if is_split:
+            compatible &= known_updates_verified(db, "main", tables["main"])
         for table, (required_cols, pk_map) in RELATIONAL_REQUIRED.items():
             if table not in tables["main"]:
                 require(table not in ("account_characters", "character_saves"), "The account storage layout is not supported.")
@@ -362,16 +376,15 @@ def inspect_schema(db, check_import=True):
             "This database has no supported account tables. Use Create account to initialize LocalExile's account store.")
     # Unqualified names must find the accounts in auth.db: the characters database has none of its own.
     require("auth" not in layout or ("accounts" in tables["auth"] and "accounts" not in tables["main"]), "The account storage layout is not supported.")
-    compatible = all(tables[schema] == set(expected) for schema, expected in layout.items())
+    optional = {"updates_verified"} if is_split else set()
+    compatible = all(tables[schema] - optional == set(expected) for schema, expected in layout.items())
+    compatible &= all(known_updates_verified(db, schema, tables[schema]) for schema in schemas)
     for schema, expected_tables in layout.items():
         for table, expected in expected_tables.items():
             info = table_columns(db, schema, table)
-            columns = tuple(r[1] for r in info)
             if table in ("accounts", "account_characters", "characters"):
-                require(set(expected) <= set(columns), "The account storage layout is not supported.")
-            compatible &= columns == expected
-            compatible &= all(r[2].upper() == ("INTEGER" if r[1] in INTEGERS else "TEXT") and
-                              r[5] == KEYS.get(table, {}).get(r[1], 0) for r in info)
+                require(set(expected) <= {r[1] for r in info}, "The account storage layout is not supported.")
+            compatible &= known_shape(info, table, expected)
         compatible &= not bool(db.execute('SELECT 1 FROM "' + schema + '".sqlite_master WHERE type IN (\'trigger\',\'view\') LIMIT 1').fetchone())
     imported = "meta" in tables["main"] and db.execute("SELECT 1 FROM main.meta WHERE key='accounts_imported'").fetchone()
     if check_import:

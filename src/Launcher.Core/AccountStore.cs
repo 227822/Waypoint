@@ -36,6 +36,9 @@ public static class AccountStore
 
     static readonly string[] UpdatesCols = ["name", "hash", "state", "applied_utc", "speed_ms"];
 
+    // The servers' cache of the SQL files they have already hashed; a database has it only once a server that keeps one has started.
+    static readonly string[] UpdatesVerifiedCols = ["name", "path", "size", "mtime_ticks", "hash", "verified_utc"];
+
     static readonly Dictionary<string, Dictionary<string, int>> Keys = new(StringComparer.Ordinal)
     {
         ["accounts"] = new(StringComparer.Ordinal) { ["id"] = 1 },
@@ -46,9 +49,10 @@ public static class AccountStore
         ["meta"] = new(StringComparer.Ordinal) { ["key"] = 1 },
         ["account_friends"] = new(StringComparer.Ordinal) { ["owner"] = 1, ["friend"] = 2 },
         ["updates"] = new(StringComparer.Ordinal) { ["name"] = 1 },
+        ["updates_verified"] = new(StringComparer.Ordinal) { ["name"] = 1 },
     };
 
-    static readonly HashSet<string> IntegerCols = new(StringComparer.Ordinal) { "tab", "speed_ms" };
+    static readonly HashSet<string> IntegerCols = new(StringComparer.Ordinal) { "tab", "speed_ms", "size", "mtime_ticks", "verified_utc" };
 
     static readonly string[] RelationalAccountCharacters =
     [
@@ -129,7 +133,7 @@ public static class AccountStore
         set.UnionWith(RelationalStashChildren);
         foreach (var (t, _) in RelationalItemChildren) set.Add(t);
         set.UnionWith(RelationalAccountLeagueTables);
-        set.UnionWith(["account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates"]);
+        set.UnionWith(["account_characters_json", "account_friends", "characters", "deleted_characters", "stashes", "stash_tabs", "meta", "updates", "updates_verified"]);
         return set;
     }
 
@@ -510,6 +514,22 @@ public static class AccountStore
         return new(charChildren, stashChildren, itemChildren, accountLeague, unknown);
     }
 
+    /// <summary>The table has exactly these columns, in this order, with the types and key the servers give them.</summary>
+    static bool KnownShape(SqliteConnection db, string schema, string table, string[] columns) =>
+        KnownShape(TableColumns(db, schema, table), table, columns);
+
+    static bool KnownShape(List<ColumnInfo> info, string table, string[] columns) =>
+        info.Select(c => c.Name).SequenceEqual(columns, StringComparer.Ordinal)
+            && info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
+                && c.Pk == (Keys.GetValueOrDefault(table)?.GetValueOrDefault(c.Name, 0) ?? 0));
+
+    /// <summary>The database has no updates_verified, or the servers' own: nothing generated in it, no foreign key.</summary>
+    static bool KnownUpdatesVerified(SqliteConnection db, string schema, HashSet<string> tables) =>
+        !tables.Contains("updates_verified")
+        || KnownShape(db, schema, "updates_verified", UpdatesVerifiedCols)
+            && ReadRows(db, $"PRAGMA {Ident(schema)}.table_xinfo(updates_verified)").Count == UpdatesVerifiedCols.Length
+            && Scalar(db, $"PRAGMA {Ident(schema)}.foreign_key_list(updates_verified)") is null;
+
     static bool InspectAuthSchema(SqliteConnection db)
     {
         bool isSplit = IsSplit(db);
@@ -522,22 +542,13 @@ public static class AccountStore
             var mainTables = TableNames(db, "main");
             Require(!mainTables.Contains("accounts"), "The account storage layout is not supported.");
         }
-        var acctInfo = TableColumns(db, authSchema, "accounts");
-        var acctCols = acctInfo.Select(c => c.Name).ToArray();
-        Require(Schema["accounts"].All(c => acctCols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-        bool compatible = acctCols.SequenceEqual(Schema["accounts"], StringComparer.Ordinal)
-            && acctInfo.All(c => c.Type.Equals("TEXT", StringComparison.OrdinalIgnoreCase)
-                && c.Pk == Keys["accounts"].GetValueOrDefault(c.Name, 0));
+        var info = TableColumns(db, authSchema, "accounts");
+        Require(Schema["accounts"].All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
+        bool compatible = KnownShape(info, "accounts", Schema["accounts"]) && KnownUpdatesVerified(db, authSchema, authTables);
         if (isSplit)
         {
-            compatible &= authTables.SetEquals(["accounts", "updates"]);
-            if (authTables.Contains("updates"))
-            {
-                var updInfo = TableColumns(db, "auth", "updates");
-                compatible &= updInfo.Select(c => c.Name).SequenceEqual(UpdatesCols, StringComparer.Ordinal)
-                    && updInfo.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                        && c.Pk == Keys["updates"].GetValueOrDefault(c.Name, 0));
-            }
+            compatible &= authTables.All(t => t is "accounts" or "updates" or "updates_verified")
+                && KnownShape(db, "auth", "updates", UpdatesCols);
         }
         compatible &= !HasTriggersOrViews(db, authSchema);
         return compatible;
@@ -566,6 +577,8 @@ public static class AccountStore
             bool compatible = InspectAuthSchema(db);
             var relLayout = DiscoverRelationalTables(db, tables["main"], isSplit);
             compatible &= relLayout.Unknown.Count == 0;
+            // In a single database InspectAuthSchema has checked it.
+            if (isSplit) compatible &= KnownUpdatesVerified(db, "main", tables["main"]);
             foreach (var (table, (requiredCols, pkMap)) in RelationalRequired)
             {
                 if (!tables["main"].Contains(table))
@@ -625,20 +638,19 @@ public static class AccountStore
         Require(!expectedLayout.ContainsKey("auth") || (tables["auth"].Contains("accounts") && !tables["main"].Contains("accounts")),
             "The account storage layout is not supported.");
 
-        bool ok = expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
+        bool ok = schemas.All(s => KnownUpdatesVerified(db, s, tables[s]));
+        // Only from the database split on: a single JSON saves.db never had it.
+        if (isSplit) foreach (string s in schemas) tables[s].Remove("updates_verified");
+        ok &= expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
         foreach (var (schemaName, expectedTables) in expectedLayout)
         {
             foreach (var (table, expectedCols) in expectedTables)
             {
                 if (!tables[schemaName].Contains(table)) { ok = false; continue; }
                 var info = TableColumns(db, schemaName, table);
-                var cols = info.Select(c => c.Name).ToArray();
                 if (table is "accounts" or "account_characters" or "characters")
-                    Require(expectedCols.All(c => cols.Contains(c, StringComparer.Ordinal)), "The account storage layout is not supported.");
-                ok &= cols.SequenceEqual(expectedCols, StringComparer.Ordinal);
-                var tableKeys = Keys.GetValueOrDefault(table);
-                ok &= info.All(c => c.Type.Equals(IntegerCols.Contains(c.Name) ? "INTEGER" : "TEXT", StringComparison.OrdinalIgnoreCase)
-                    && c.Pk == (tableKeys?.GetValueOrDefault(c.Name, 0) ?? 0));
+                    Require(expectedCols.All(c => info.Any(i => i.Name == c)), "The account storage layout is not supported.");
+                ok &= KnownShape(info, table, expectedCols);
             }
             ok &= !HasTriggersOrViews(db, schemaName);
         }

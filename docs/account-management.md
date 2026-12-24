@@ -49,9 +49,11 @@ matching source separately if necessary. Disabling automatic backups removes thi
 
 ## Supported storage contract
 
-LocalExile main was verified at `89b7aa908213ac8eb9b5ac5aa7ae54c14189c3e9`. Reference sources:
-`GameServer.Storage/SaveDatabase.cs`, `SqliteAccountStore.cs`, account models/service,
-`GameServer.Gateway/CharacterSaves.cs`, `AccountStash.cs`, `AscendancyCatalog.cs` and `AscendancyProgress.cs`.
+LocalExile main was verified at `dea1ac23dd3d491a23083b205c54808951382011` (the single-file `saves.db`, from before the
+database split, at `89b7aa908213ac8eb9b5ac5aa7ae54c14189c3e9`). Reference sources:
+`GameServer.Storage/SaveDatabase.cs`, `SqlUpdater.cs`, `SqliteAccountStore.cs`, account models/service,
+`GameServer.Gateway/Saves/CharacterSaves.cs`, `Saves/AccountStash.cs`, `Player/AscendancyCatalog.cs` and
+`Player/AscendancyProgress.cs`.
 No LocalExile source changes, DLL references or game assets are added to the production launcher.
 
 Accounts are stored as JSON in SQLite rows (`auth.db` from the database split on). Character and stash progress are
@@ -67,15 +69,16 @@ Listings use one read-only SQLite snapshot and expose no credential verifiers. M
 one immediate transaction, verify identities, recheck the selected account revision and check database integrity.
 From the database split on, the accounts are in `auth.db` and the rest in `characters.db`; the helper opens
 characters.db with auth.db attached, as the servers do, and a change commits in each file on its own after the backup of
-both. Known tables, columns, types, keys and JSON metadata are required for direct writes. Unknown layouts, extra
-unrecognized tables/triggers/views or pending legacy imports remain read-only for direct edits or are rejected when
-unreadable; **Create account** (which runs LocalExile's own account service or `LocalExile.exe`) stays available as long
-as the `auth.db` account schema is valid and no legacy account import is pending. This conservative
-contract can disable direct edits after an upstream/mod schema change until support is reviewed. Waypoint never initializes
-or migrates a database directly. Account browsing, offline edits and save backups run natively through Waypoint's bundled
-.NET SQLite helper (`AccountStore` / `SqliteSaveBackup`, no Python installation required); standalone adapter runs fall back to
-Python with SQLite 3.37+. Querying occurs on entry/reload or context change, not on every runtime-status poll. Limits are
-2,000 accounts, 48,000 characters and 16 MiB per record.
+both. Each may also hold the servers' `updates_verified` table, their cache of already checked SQL files, which
+Waypoint leaves alone. Known tables, columns, types, keys and JSON metadata are required for direct writes. Unknown
+layouts, extra unrecognized tables/triggers/views or pending legacy imports remain read-only for direct edits or are
+rejected when unreadable; **Create account** (which runs LocalExile's own account service or `LocalExile.exe`) stays
+available as long as the `auth.db` account schema is valid and no legacy account import is pending. This conservative
+contract can disable direct edits after an upstream/mod schema change until support is reviewed. Waypoint never
+initializes or migrates a database directly. Account browsing, offline edits and save backups run natively through
+Waypoint's bundled .NET SQLite helper (`AccountStore` / `SqliteSaveBackup`, no Python installation required);
+standalone adapter runs fall back to Python with SQLite 3.37+. Querying occurs on entry/reload or context change, not
+on every runtime-status poll. Limits are 2,000 accounts, 48,000 characters and 16 MiB per record.
 
 See [runtime contract](runtime-contract.md) for process gates, stdin transport and database binding, and
 [UI review and validation](ui-review/accounts.md) for the checks performed and their limits.

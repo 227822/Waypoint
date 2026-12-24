@@ -15,6 +15,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import LeagueData as data
 from AccountData import SCHEMA
 
+UPDATES_VERIFIED = ("CREATE TABLE updates_verified(name TEXT PRIMARY KEY,path TEXT NOT NULL,size INTEGER NOT NULL,mtime_ticks INTEGER NOT NULL,"
+                    "hash TEXT NOT NULL,verified_utc INTEGER NOT NULL) STRICT;")
+
 
 class LeagueDataTests(unittest.TestCase):
     def setUp(self):
@@ -336,16 +339,40 @@ class LeagueDataTests(unittest.TestCase):
             self.run_request(self.request())
 
     def test_relational_saves_reserve_removed_league_names(self):
+        self.reserve_removed_league_names()
+
+    def test_relational_saves_with_updates_verified_reserve_removed_league_names(self):
+        self.reserve_removed_league_names(UPDATES_VERIFIED)
+
+    def test_updates_verified_of_another_shape_blocks_league_creation(self):
+        auth = self.relational_databases()
+        changed = UPDATES_VERIFIED.replace("size INTEGER", "size TEXT")
+        for path in (self.database, auth):
+            for ddl, allowed in ((UPDATES_VERIFIED, True), (changed, False)):
+                with self.subTest(database=path.name, allowed=allowed):
+                    with closing(sqlite3.connect(path)) as db:
+                        db.executescript("DROP TABLE IF EXISTS updates_verified;" + ddl)
+                    create = lambda: data.run(self.modules, self.leagues, self.choices, self.database, self.history,
+                                              "CreateLeague", self.request(), False, auth)
+                    if allowed:
+                        create()
+                    else:
+                        with self.assertRaisesRegex(data.AccountError, "League creation is blocked"):
+                            create()
+            with closing(sqlite3.connect(path)) as db:
+                db.execute("DROP TABLE updates_verified")
+
+    def relational_databases(self, updates_verified=""):
         self.database.parent.mkdir(exist_ok=True)
         auth = self.root / "data/auth.db"
         with closing(sqlite3.connect(auth)) as db:
             db.executescript(
-                "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;"
+                "CREATE TABLE updates(name TEXT PRIMARY KEY,hash TEXT NOT NULL,state TEXT NOT NULL,applied_utc TEXT NOT NULL,speed_ms INTEGER NOT NULL) STRICT;" + updates_verified +
                 "CREATE TABLE accounts(id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE COLLATE NOCASE,account TEXT NOT NULL) STRICT;"
             )
             db.commit()
         with closing(sqlite3.connect(self.database)) as db:
-            db.executescript('''
+            db.executescript(updates_verified + '''
                 CREATE TABLE account_characters(id TEXT PRIMARY KEY,account_id TEXT NOT NULL,name TEXT NOT NULL UNIQUE COLLATE NOCASE,class INTEGER NOT NULL,level INTEGER NOT NULL,league TEXT NOT NULL,area_id TEXT NOT NULL,created_utc TEXT NOT NULL,last_played_utc TEXT NOT NULL,last_town TEXT,portrait INTEGER NOT NULL DEFAULT 0,portrait_frame INTEGER NOT NULL DEFAULT 0,hardcore_death_league TEXT,hardcore_death_utc TEXT,hardcore_death_permanent INTEGER) STRICT;
                 CREATE TABLE character_saves(id INTEGER PRIMARY KEY,name TEXT NOT NULL COLLATE NOCASE,deleted_utc TEXT,vitals_character TEXT,vitals_session TEXT,vitals_retired INTEGER) STRICT;
                 CREATE TABLE character_ascendancies(save INTEGER PRIMARY KEY,family TEXT NOT NULL,ascendancy TEXT NOT NULL) STRICT;
@@ -355,6 +382,12 @@ class LeagueDataTests(unittest.TestCase):
                 CREATE TABLE item_mods(item INTEGER NOT NULL,ord INTEGER NOT NULL,PRIMARY KEY(item,ord)) STRICT;
                 CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL) STRICT;
                 INSERT INTO meta VALUES ('accounts_imported','1'),('relational_saves','1');''')
+            db.commit()
+        return auth
+
+    def reserve_removed_league_names(self, updates_verified=""):
+        auth = self.relational_databases(updates_verified)
+        with closing(sqlite3.connect(self.database)) as db:
             db.execute("INSERT INTO account_characters VALUES('c1','a1','Hero',3,1,'My League','1_1_1','t','t',NULL,0,0,NULL,NULL,NULL)")
             db.commit()
         with self.assertRaisesRegex(data.AccountError, "retained characters"):
