@@ -9,10 +9,13 @@ namespace Waypoint;
 /// Coordinates Waypoint's toggleable Christmas theme: swaps in <see cref="ChristmasPalette"/> via
 /// <see cref="Theme.Apply"/> (restoring the user's exact saved theme when turned off), drives snowfall,
 /// frosted sidebar emblem, icy button hover glaze, snow-capped cards, and header fairy lights, and
-/// forwards passive pointer events for interactive winter physics without swallowing any input.
+/// forwards throttled passive pointer events for interactive winter physics without swallowing any input.
 /// </summary>
 public static class ChristmasTheme
 {
+    const double MinMoveIntervalSec = 0.012; // ~83 Hz cap so 1000 Hz gaming mice don't spam overlays
+    const double MinMoveDistanceSq = 16.0;   // 4 px deadzone when moving inside throttle window
+
     static readonly Stopwatch PointerClock = Stopwatch.StartNew();
 
     static MainWindow? _window;
@@ -25,6 +28,8 @@ public static class ChristmasTheme
     static MouseEventHandler? _mouseLeaveHandler;
     static Point _lastPointerPos;
     static double _lastPointerTime;
+    static double _lastForwardTime;
+    static Point _lastForwardPos;
     static bool _hasLastPointer;
     static bool _isEnabled;
     static bool _subscribedToTheme;
@@ -203,10 +208,19 @@ public static class ChristmasTheme
         if (!_isEnabled || _snowOverlay is null || _window is null)
             return;
 
-        Point pos = e.GetPosition(_snowOverlay);
         double now = PointerClock.Elapsed.TotalSeconds;
-        Vector velocity = default;
+        Point pos = e.GetPosition(_snowOverlay);
 
+        // Coalesce high-frequency pointer events with zero allocations.
+        if (_hasLastPointer && now - _lastForwardTime < MinMoveIntervalSec)
+        {
+            double fdx = pos.X - _lastForwardPos.X;
+            double fdy = pos.Y - _lastForwardPos.Y;
+            if (fdx * fdx + fdy * fdy < MinMoveDistanceSq)
+                return;
+        }
+
+        Vector velocity = default;
         if (_hasLastPointer)
         {
             double dt = now - _lastPointerTime;
@@ -220,6 +234,8 @@ public static class ChristmasTheme
 
         _lastPointerPos = pos;
         _lastPointerTime = now;
+        _lastForwardPos = pos;
+        _lastForwardTime = now;
         _hasLastPointer = true;
 
         _snowOverlay.NotifyPointerMove(pos, velocity);

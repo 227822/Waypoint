@@ -5,29 +5,39 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 
 namespace Waypoint;
 
 /// <summary>
-/// Renders purely visual winter overlays on <see cref="MainWindow"/> without modifying any control template:
-/// icy frost glaze/sheen/icicles on hovered buttons, interactive snow caps on visible cards clipped strictly
-/// to ancestor <see cref="ScrollViewer"/> viewports, swaying/twinkling fairy lights along <c>StatusStrip</c>,
-/// snow-cap fluff bursts on pointer sweep, and crystalline frost ripples on click.
+/// High-performance, purely visual winter overlay on <see cref="MainWindow"/> split into 3 retained
+/// <see cref="DrawingVisual"/> layers inside a single click-through <see cref="Adorner"/>:
+/// <list type="bullet">
+///   <item><b>Static snow caps</b>: rebuilt ONLY on scroll/resize/tab/discovery/palette change (zero per-frame cost).</item>
+///   <item><b>Header fairy lights</b>: pre-baked glow sprites + cached cord geometry, gently ticked at ~15 FPS when idle.</item>
+///   <item><b>Transient FX</b>: active icy button hover, click frost ripples, and fluff/sparkle particles,
+///         driven at ~40 FPS and unhooked completely the moment animations finish.</item>
+/// </list>
 /// </summary>
 public sealed class ChristmasFrostOverlay
 {
-    const int MaxParticles = 96;
+    const int MaxParticles = 72;
     const int MaxRipples = 8;
     const int MaxBulbStates = 64;
+    const int AlphaSteps = 4;
+    const int RippleAlphaSteps = 8;
+    const double ActiveFrameIntervalSec = 0.025; // ~40 FPS cap for smooth hover/ripple/particle FX
 
     static readonly double[] SnowBulbPhases = [0.0, 1.3, 2.7, 4.1, 5.2, 0.8, 2.1, 3.6];
-    static readonly Geometry StarGlintGeometry = BuildStarGlintGeometry();
 
     MainWindow? _window;
     FrameworkElement? _adornedRoot;
     AdornerLayer? _adornerLayer;
     FrostAdorner? _adorner;
+    DrawingVisual? _staticCardsVisual;
+    DrawingVisual? _garlandVisual;
+    DrawingVisual? _fxVisual;
     ListBox? _sectionsList;
     Border? _sidebarBorder;
     Border? _statusStrip;
@@ -48,18 +58,29 @@ public sealed class ChristmasFrostOverlay
 
     readonly DispatcherTimer _discoveryTimer;
     readonly DispatcherTimer _deferredDiscoveryTimer;
+    readonly DispatcherTimer _garlandTimer;
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly Random _rng = new(20261225);
 
     bool _active;
-    bool _renderingHooked;
+    bool _fxLoopHooked;
     bool _dirtyCards = true;
     bool _reduceMotion;
     int _particleCursor;
     int _rippleCursor;
     double _lastFrameTime;
-    double _lastTwinkleRedraw;
+    double _lastFxRenderTime;
+    double _lastGarlandRedraw;
     double _lastFluffTime;
+    double _lastHoverMoveCheck;
+    int _lastCardSignature;
+    bool _hasStripRect;
+    Rect _cachedStripRect;
+    Geometry? _cachedGarlandCord;
+    double _cachedGarlandWidth = -1;
+    double _cachedGarlandLeft = -1;
+    double _cachedGarlandTop = -1;
+    int _cachedGarlandBulbs;
 
     FrostPalette _palette = FrostPalette.Create();
 
@@ -71,21 +92,26 @@ public sealed class ChristmasFrostOverlay
         _scrollChangedHandler = OnScrollChanged;
         _selectionChangedHandler = OnSelectionChanged;
 
+        // Low-frequency check for dynamically toggled cards (e.g. update bars) — skips rebuild if unchanged.
         _discoveryTimer = new DispatcherTimer(DispatcherPriority.Background)
         {
-            Interval = TimeSpan.FromMilliseconds(450),
+            Interval = TimeSpan.FromMilliseconds(1500),
         };
         _discoveryTimer.Tick += (_, _) =>
         {
             if (!_active || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
                 return;
-            RefreshCards();
-            _adorner?.InvalidateVisual();
+            int sig = ComputeQuickCardSignature();
+            if (sig != _lastCardSignature)
+            {
+                _dirtyCards = true;
+                RefreshCardsAndRedrawStatic();
+            }
         };
 
         _deferredDiscoveryTimer = new DispatcherTimer(DispatcherPriority.Loaded)
         {
-            Interval = TimeSpan.FromMilliseconds(90),
+            Interval = TimeSpan.FromMilliseconds(85),
         };
         _deferredDiscoveryTimer.Tick += (_, _) =>
         {
@@ -93,8 +119,21 @@ public sealed class ChristmasFrostOverlay
             if (!_active)
                 return;
             _dirtyCards = true;
-            RefreshCards();
-            _adorner?.InvalidateVisual();
+            RefreshCardsAndRedrawStatic();
+        };
+
+        // Gentle ~15 FPS twinkle timer solely for the small fairy-light strip when no FX animations are active.
+        _garlandTimer = new DispatcherTimer(DispatcherPriority.Render)
+        {
+            Interval = TimeSpan.FromMilliseconds(65),
+        };
+        _garlandTimer.Tick += (_, _) =>
+        {
+            if (!_active || _reduceMotion || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
+                return;
+            if (_fxLoopHooked || !_hasStripRect)
+                return;
+            RedrawGarland(_clock.Elapsed.TotalSeconds);
         };
     }
 
@@ -173,19 +212,21 @@ public sealed class ChristmasFrostOverlay
             RefreshPalette();
             _dirtyCards = true;
             _lastFrameTime = _clock.Elapsed.TotalSeconds;
-            _lastTwinkleRedraw = _lastFrameTime;
-
-            if (_window is { IsLoaded: true })
-                RefreshCards();
+            _lastFxRenderTime = _lastFrameTime;
 
             if (_adorner is not null)
-            {
                 _adorner.Visibility = Visibility.Visible;
-                _adorner.InvalidateVisual();
+
+            if (_window is { IsLoaded: true })
+            {
+                RefreshCardsAndRedrawStatic();
+                RedrawGarland(_lastFrameTime);
+                RedrawFx(_lastFrameTime);
             }
 
             _discoveryTimer.Start();
-            UpdateRenderingHook();
+            if (!_reduceMotion)
+                _garlandTimer.Start();
         }
         else
         {
@@ -193,83 +234,101 @@ public sealed class ChristmasFrostOverlay
         }
     }
 
-    /// <summary>Rebuilds cached frozen brushes and pens to match the active light/dark theme and scheme.</summary>
+    /// <summary>Rebuilds cached frozen brushes, pens, and sprites to match the active light/dark theme and scheme.</summary>
     public void RefreshPalette()
     {
         _reduceMotion = Theme.Current.ReduceMotion;
         _palette = FrostPalette.Create();
-        UpdateRenderingHook();
 
-        if (_active)
+        if (_reduceMotion)
+        {
+            UnhookFxLoop();
+            _garlandTimer.Stop();
+        }
+        else if (_active && _window is { IsLoaded: true } && !_fxLoopHooked)
+        {
+            _garlandTimer.Start();
+        }
+
+        if (_active && _window is { IsLoaded: true })
         {
             _dirtyCards = true;
-            _adorner?.InvalidateVisual();
+            RefreshCardsAndRedrawStatic();
+            double now = _clock.Elapsed.TotalSeconds;
+            RedrawGarland(now);
+            RedrawFx(now);
         }
     }
 
-    /// <summary>Passively notifies the frost overlay of pointer movement for swaying fairy lights and snow-cap fluff.</summary>
+    /// <summary>Passively notifies the overlay of pointer movement using O(1) cached bounds checks.</summary>
     public void NotifyPointerMove(Point position, Vector velocity)
     {
-        if (!_active || _reduceMotion || _adornedRoot is null)
+        if (!_active || _reduceMotion)
             return;
 
         double now = _clock.Elapsed.TotalSeconds;
-        double speed = velocity.Length;
+        bool wokeFx = false;
 
-        // Nudge nearby StatusStrip fairy-light bulbs so they gently swing and flare brighter.
-        if (_statusStrip is not null && TryGetBounds(_statusStrip, _adornedRoot, out var stripRect))
+        // Nudge nearby StatusStrip fairy-light bulbs using cached strip rect (zero visual-tree walk).
+        if (_hasStripRect &&
+            position.Y >= _cachedStripRect.Top - 16 && position.Y <= _cachedStripRect.Top + 28 &&
+            position.X >= _cachedStripRect.Left - 12 && position.X <= _cachedStripRect.Right + 12)
         {
-            if (position.Y >= stripRect.Top - 16 && position.Y <= stripRect.Top + 28 &&
-                position.X >= stripRect.Left - 12 && position.X <= stripRect.Right + 12)
+            int bulbCount = _cachedGarlandBulbs;
+            if (bulbCount >= 2)
             {
-                const double spacing = 54.0;
-                int bulbCount = Math.Min(MaxBulbStates, Math.Max(2, (int)(stripRect.Width / spacing)));
-                double step = stripRect.Width / bulbCount;
+                double step = _cachedStripRect.Width / bulbCount;
                 for (int i = 0; i < bulbCount; i++)
                 {
-                    double bx = stripRect.Left + (i + 0.5) * step;
-                    double by = stripRect.Top + 3.8;
+                    double bx = _cachedStripRect.Left + (i + 0.5) * step;
+                    double by = _cachedStripRect.Top + 3.8;
                     double dx = position.X - bx;
                     double dy = position.Y - by;
                     double distSq = dx * dx + dy * dy;
                     if (distSq < 42.0 * 42.0)
                     {
                         double falloff = 1.0 - Math.Sqrt(distSq) / 42.0;
-                        double push = Math.Clamp(velocity.X * 0.015, -16.0, 16.0) * falloff;
+                        double push = Math.Clamp(velocity.X * 0.014, -14.0, 14.0) * falloff;
                         _bulbs[i].SwayVel += push;
                         _bulbs[i].GlowBoost = Math.Min(1.0, Math.Max(_bulbs[i].GlowBoost, falloff * 0.95));
+                        wokeFx = true;
                     }
                 }
             }
         }
 
-        // Sweep across card snow caps to fluff crests and release a delicate puff of snow specks.
-        if (speed > 45.0 && now - _lastFluffTime > 0.045)
+        // Sweep across cached card top edges to release delicate snow/gold specks (zero TransformToAncestor!).
+        double speedSq = velocity.X * velocity.X + velocity.Y * velocity.Y;
+        if (speedSq > 2500.0 && now - _lastFluffTime > 0.06)
         {
             for (int i = 0; i < _cards.Count; i++)
             {
                 var card = _cards[i];
-                if (card.IsStatusStrip || !TryGetBounds(card.Element, _adornedRoot, out var rect))
+                if (card.IsStatusStrip || !card.HasCachedRect)
                     continue;
-                if (position.X >= rect.Left - 6 && position.X <= rect.Right + 6 &&
-                    position.Y >= rect.Top - 14 && position.Y <= rect.Top + 12)
+                var rect = card.CachedRect;
+                if (position.X >= rect.Left - 4 && position.X <= rect.Right + 4 &&
+                    position.Y >= rect.Top - 12 && position.Y <= rect.Top + 10)
                 {
-                    card.Fluff = Math.Min(1.0, card.Fluff + 0.55);
                     _lastFluffTime = now;
-                    int puffs = speed > 450 ? 4 : 2;
+                    int puffs = speedSq > 200000.0 ? 3 : 2;
                     for (int p = 0; p < puffs; p++)
                     {
-                        double px = position.X + (_rng.NextDouble() - 0.5) * 18.0;
-                        double py = rect.Top - _rng.NextDouble() * 4.0;
-                        double vx = velocity.X * (0.04 + _rng.NextDouble() * 0.06) + (_rng.NextDouble() - 0.5) * 42.0;
-                        double vy = -18.0 - _rng.NextDouble() * 34.0;
-                        SpawnParticle(px, py, vx, vy, 1.4 + _rng.NextDouble() * 1.8, 0.55 + _rng.NextDouble() * 0.35,
-                            gold: _rng.NextDouble() < 0.28, star: _rng.NextDouble() < 0.30);
+                        double px = position.X + (_rng.NextDouble() - 0.5) * 16.0;
+                        double py = rect.Top - _rng.NextDouble() * 3.0;
+                        double vx = velocity.X * (0.04 + _rng.NextDouble() * 0.05) + (_rng.NextDouble() - 0.5) * 38.0;
+                        double vy = -16.0 - _rng.NextDouble() * 30.0;
+                        SpawnParticle(px, py, vx, vy, 3.8 + _rng.NextDouble() * 3.4, 0.52 + _rng.NextDouble() * 0.30,
+                            gold: _rng.NextDouble() < 0.28, star: _rng.NextDouble() < 0.35);
                     }
+                    wokeFx = true;
                     break;
                 }
             }
         }
+
+        if (wokeFx)
+            EnsureFxLoop();
     }
 
     /// <summary>Passively triggers an expanding crystalline frost ripple and sparkle burst at the click point.</summary>
@@ -286,30 +345,31 @@ public sealed class ChristmasFrostOverlay
             X = position.X,
             Y = position.Y,
             Age = 0.0,
-            Duration = 0.62,
-            MaxRadius = 46.0,
+            Duration = 0.58,
+            MaxRadius = 44.0,
         };
 
-        const int burst = 8;
+        const int burst = 7;
         for (int i = 0; i < burst; i++)
         {
             double angle = (Math.PI * 2.0 * i / burst) + (_rng.NextDouble() - 0.5) * 0.45;
-            double spd = 38.0 + _rng.NextDouble() * 58.0;
+            double spd = 36.0 + _rng.NextDouble() * 54.0;
             SpawnParticle(
                 position.X + Math.Cos(angle) * 3.0,
                 position.Y + Math.Sin(angle) * 3.0,
                 Math.Cos(angle) * spd,
                 Math.Sin(angle) * spd - 8.0,
-                1.6 + _rng.NextDouble() * 1.9,
-                0.48 + _rng.NextDouble() * 0.28,
+                4.2 + _rng.NextDouble() * 3.6,
+                0.45 + _rng.NextDouble() * 0.25,
                 gold: i % 3 == 0,
                 star: i % 2 == 0);
         }
 
-        _adorner?.InvalidateVisual();
+        EnsureFxLoop();
+        RedrawFx(_clock.Elapsed.TotalSeconds);
     }
 
-    /// <summary>Passively clears active pointer proximity when the mouse leaves the window.</summary>
+    /// <summary>Passively notifies the overlay that the mouse left the window.</summary>
     public void NotifyPointerLeave()
     {
     }
@@ -328,28 +388,40 @@ public sealed class ChristmasFrostOverlay
             Size = size,
             Age = 0.0,
             Life = maxLife,
-            IsGold = gold,
-            IsStar = star,
+            Kind = (star ? 2 : 0) + (gold ? 1 : 0),
         };
     }
 
     void StopActivity()
     {
-        UnhookRendering();
+        UnhookFxLoop();
+        _garlandTimer.Stop();
         _discoveryTimer.Stop();
         _deferredDiscoveryTimer.Stop();
         _hovers.Clear();
         _cards.Clear();
+        _hasStripRect = false;
+        _cachedGarlandCord = null;
+        _cachedGarlandWidth = -1;
         Array.Clear(_particles);
         Array.Clear(_ripples);
         Array.Clear(_bulbs);
         _dirtyCards = true;
+        _lastCardSignature = 0;
+
+        ClearVisual(_staticCardsVisual);
+        ClearVisual(_garlandVisual);
+        ClearVisual(_fxVisual);
 
         if (_adorner is not null)
-        {
             _adorner.Visibility = Visibility.Collapsed;
-            _adorner.InvalidateVisual();
-        }
+    }
+
+    static void ClearVisual(DrawingVisual? visual)
+    {
+        if (visual is null)
+            return;
+        using var dc = visual.RenderOpen();
     }
 
     void OnWindowLoaded(object sender, RoutedEventArgs e)
@@ -358,13 +430,14 @@ public sealed class ChristmasFrostOverlay
         if (_active)
         {
             _dirtyCards = true;
-            RefreshCards();
             if (_adorner is not null)
-            {
                 _adorner.Visibility = Visibility.Visible;
-                _adorner.InvalidateVisual();
-            }
-            UpdateRenderingHook();
+            RefreshCardsAndRedrawStatic();
+            double now = _clock.Elapsed.TotalSeconds;
+            RedrawGarland(now);
+            RedrawFx(now);
+            if (!_reduceMotion && !_fxLoopHooked)
+                _garlandTimer.Start();
         }
     }
 
@@ -374,7 +447,6 @@ public sealed class ChristmasFrostOverlay
             return;
         _dirtyCards = true;
         ScheduleDeferredDiscovery();
-        _adorner?.InvalidateVisual();
     }
 
     void OnWindowStateChanged(object? sender, EventArgs e)
@@ -386,7 +458,6 @@ public sealed class ChristmasFrostOverlay
             _lastFrameTime = _clock.Elapsed.TotalSeconds;
             _dirtyCards = true;
             ScheduleDeferredDiscovery();
-            _adorner?.InvalidateVisual();
         }
     }
 
@@ -395,7 +466,7 @@ public sealed class ChristmasFrostOverlay
         if (!_active || _hovers.Count == 0)
             return;
         _hovers.Clear();
-        _adorner?.InvalidateVisual();
+        RedrawFx(_clock.Elapsed.TotalSeconds);
     }
 
     void OnScrollChanged(object sender, ScrollChangedEventArgs e)
@@ -408,7 +479,11 @@ public sealed class ChristmasFrostOverlay
             _dirtyCards = true;
             ScheduleDeferredDiscovery();
         }
-        _adorner?.InvalidateVisual();
+        else
+        {
+            // Scroll offset changed only: redraw static snow caps immediately with cached card list.
+            RedrawStaticCards();
+        }
     }
 
     void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -417,7 +492,6 @@ public sealed class ChristmasFrostOverlay
             return;
         _dirtyCards = true;
         ScheduleDeferredDiscovery();
-        _adorner?.InvalidateVisual();
     }
 
     void ScheduleDeferredDiscovery()
@@ -442,10 +516,7 @@ public sealed class ChristmasFrostOverlay
             return;
 
         var target = FindFrostTarget(source);
-        if (target is null)
-            return;
-
-        if (!target.IsMouseOver)
+        if (target is not null && !target.IsMouseOver)
             DeactivateHover(target);
     }
 
@@ -454,8 +525,12 @@ public sealed class ChristmasFrostOverlay
         if (!_active || _window is null)
             return;
 
-        var target = FindFrostTarget(e.OriginalSource as DependencyObject);
+        double now = _clock.Elapsed.TotalSeconds;
+        if (now - _lastHoverMoveCheck < 0.025)
+            return;
+        _lastHoverMoveCheck = now;
 
+        var target = FindFrostTarget(e.OriginalSource as DependencyObject);
         for (int i = _hovers.Count - 1; i >= 0; i--)
         {
             var hover = _hovers[i];
@@ -509,14 +584,12 @@ public sealed class ChristmasFrostOverlay
                 if (!existing.Entering)
                 {
                     existing.Entering = true;
-                    existing.SheenProgress = 0;
+                    existing.SheenProgress = _reduceMotion ? 0.38 : 0.0;
                     existing.IcicleGrow = _reduceMotion ? 1.0 : 0.0;
                     if (_reduceMotion)
-                    {
-                        existing.Opacity = 1;
-                        existing.SheenProgress = 0.38;
-                    }
-                    _adorner?.InvalidateVisual();
+                        existing.Opacity = 1.0;
+                    EnsureFxLoop();
+                    RedrawFx(_clock.Elapsed.TotalSeconds);
                 }
                 return;
             }
@@ -541,16 +614,18 @@ public sealed class ChristmasFrostOverlay
             isSidebar ? _palette.SidebarIsDark : _palette.IsDark,
             isSmall,
             isClose,
-            corner)
+            corner,
+            _adornedRoot is not null ? CollectAncestorScrollers(target) : [])
         {
             Entering = true,
-            Opacity = _reduceMotion ? 1.0 : 0.25,
+            Opacity = _reduceMotion ? 1.0 : 0.28,
             SheenProgress = _reduceMotion ? 0.38 : 0.0,
             IcicleGrow = _reduceMotion ? 1.0 : 0.0,
         };
 
         _hovers.Add(state);
-        _adorner?.InvalidateVisual();
+        EnsureFxLoop();
+        RedrawFx(_clock.Elapsed.TotalSeconds);
     }
 
     void DeactivateHover(FrameworkElement target)
@@ -563,7 +638,8 @@ public sealed class ChristmasFrostOverlay
                     _hovers.RemoveAt(i);
                 else
                     _hovers[i].Entering = false;
-                _adorner?.InvalidateVisual();
+                EnsureFxLoop();
+                RedrawFx(_clock.Elapsed.TotalSeconds);
                 break;
             }
         }
@@ -583,7 +659,10 @@ public sealed class ChristmasFrostOverlay
 
         _adornedRoot = root;
         _adornerLayer = layer;
-        _adorner = new FrostAdorner(root, this)
+        _staticCardsVisual = new DrawingVisual();
+        _garlandVisual = new DrawingVisual();
+        _fxVisual = new DrawingVisual();
+        _adorner = new FrostAdorner(root, _staticCardsVisual, _garlandVisual, _fxVisual)
         {
             IsHitTestVisible = false,
             Focusable = false,
@@ -600,50 +679,60 @@ public sealed class ChristmasFrostOverlay
         _adorner = null;
         _adornerLayer = null;
         _adornedRoot = null;
+        _staticCardsVisual = null;
+        _garlandVisual = null;
+        _fxVisual = null;
     }
 
-    void UpdateRenderingHook()
+    void EnsureFxLoop()
     {
-        bool shouldHook = _active && !_reduceMotion && _window is { IsLoaded: true };
-        if (shouldHook && !_renderingHooked)
-        {
-            _lastFrameTime = _clock.Elapsed.TotalSeconds;
-            CompositionTarget.Rendering += OnRendering;
-            _renderingHooked = true;
-        }
-        else if (!shouldHook && _renderingHooked)
-        {
-            UnhookRendering();
-        }
-    }
-
-    void UnhookRendering()
-    {
-        if (!_renderingHooked)
+        if (!_active || _reduceMotion || _window is not { IsLoaded: true })
             return;
-        CompositionTarget.Rendering -= OnRendering;
-        _renderingHooked = false;
+
+        if (!_fxLoopHooked)
+        {
+            _garlandTimer.Stop();
+            _lastFrameTime = _clock.Elapsed.TotalSeconds;
+            _lastFxRenderTime = _lastFrameTime - ActiveFrameIntervalSec;
+            CompositionTarget.Rendering += OnFxRendering;
+            _fxLoopHooked = true;
+        }
     }
 
-    void OnRendering(object? sender, EventArgs e)
+    void UnhookFxLoop()
+    {
+        if (!_fxLoopHooked)
+            return;
+        CompositionTarget.Rendering -= OnFxRendering;
+        _fxLoopHooked = false;
+        if (_active && !_reduceMotion && _window is { IsLoaded: true })
+            _garlandTimer.Start();
+    }
+
+    void OnFxRendering(object? sender, EventArgs e)
     {
         if (!_active || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
             return;
 
         double now = _clock.Elapsed.TotalSeconds;
+        // Cap updates at ~40 FPS so 120–240 Hz monitors don't burn CPU/GPU.
+        if (now - _lastFxRenderTime < ActiveFrameIntervalSec)
+            return;
+
         double dt = Math.Clamp(now - _lastFrameTime, 0.0, 0.05);
         _lastFrameTime = now;
+        _lastFxRenderTime = now;
 
-        bool busy = false;
+        bool keepRunning = false;
+        bool garlandMoved = false;
 
-        // Hover states & icicle growth.
+        // 1. Hover transitions & icicle growth.
         for (int i = _hovers.Count - 1; i >= 0; i--)
         {
             var h = _hovers[i];
             if (!h.Element.IsVisible || !h.Element.IsLoaded)
             {
                 _hovers.RemoveAt(i);
-                busy = true;
                 continue;
             }
 
@@ -652,41 +741,42 @@ public sealed class ChristmasFrostOverlay
             {
                 if (h.Opacity < 1.0)
                 {
-                    h.Opacity = Math.Min(1.0, h.Opacity + dt * 8.5);
-                    busy = true;
+                    h.Opacity = Math.Min(1.0, h.Opacity + dt * 9.0);
+                    keepRunning = true;
                 }
                 if (h.SheenProgress < 1.0)
                 {
-                    h.SheenProgress = Math.Min(1.0, h.SheenProgress + dt * 2.4);
-                    busy = true;
+                    h.SheenProgress = Math.Min(1.0, h.SheenProgress + dt * 2.6);
+                    keepRunning = true;
                 }
                 if (h.IcicleGrow < 1.0)
                 {
-                    h.IcicleGrow = Math.Min(1.0, h.IcicleGrow + dt * 4.5);
-                    busy = true;
+                    h.IcicleGrow = Math.Min(1.0, h.IcicleGrow + dt * 5.0);
+                    keepRunning = true;
                 }
             }
             else
             {
-                h.Opacity = Math.Max(0.0, h.Opacity - dt * 5.8);
-                h.IcicleGrow = Math.Max(0.0, h.IcicleGrow - dt * 6.0);
-                busy = true;
+                h.Opacity = Math.Max(0.0, h.Opacity - dt * 6.5);
+                h.IcicleGrow = Math.Max(0.0, h.IcicleGrow - dt * 6.5);
+                keepRunning = true;
                 if (h.Opacity <= 0.01)
                     _hovers.RemoveAt(i);
             }
         }
 
-        // Fairy-light damped pendulum spring physics.
-        for (int i = 0; i < MaxBulbStates; i++)
+        // 2. Fairy-light pendulum spring physics.
+        for (int i = 0; i < _cachedGarlandBulbs; i++)
         {
             ref var b = ref _bulbs[i];
-            if (Math.Abs(b.SwayX) > 0.02 || Math.Abs(b.SwayVel) > 0.05 || b.GlowBoost > 0.01)
+            if (Math.Abs(b.SwayX) > 0.03 || Math.Abs(b.SwayVel) > 0.08 || b.GlowBoost > 0.02)
             {
-                double accel = -b.SwayX * 42.0 - b.SwayVel * 4.5;
+                double accel = -b.SwayX * 42.0 - b.SwayVel * 4.8;
                 b.SwayVel += accel * dt;
                 b.SwayX = Math.Clamp(b.SwayX + b.SwayVel * dt, -9.0, 9.0);
-                b.GlowBoost = Math.Max(0.0, b.GlowBoost - dt * 1.4);
-                busy = true;
+                b.GlowBoost = Math.Max(0.0, b.GlowBoost - dt * 1.5);
+                garlandMoved = true;
+                keepRunning = true;
             }
             else
             {
@@ -696,17 +786,7 @@ public sealed class ChristmasFrostOverlay
             }
         }
 
-        // Card snow-cap fluff decay.
-        for (int i = 0; i < _cards.Count; i++)
-        {
-            if (_cards[i].Fluff > 0.01)
-            {
-                _cards[i].Fluff = Math.Max(0.0, _cards[i].Fluff - dt * 2.4);
-                busy = true;
-            }
-        }
-
-        // Click frost shockwave ripples.
+        // 3. Click frost ripples.
         for (int i = 0; i < MaxRipples; i++)
         {
             ref var r = ref _ripples[i];
@@ -716,10 +796,10 @@ public sealed class ChristmasFrostOverlay
             if (r.Age >= r.Duration)
                 r.Active = false;
             else
-                busy = true;
+                keepRunning = true;
         }
 
-        // Snow-cap fluff & click burst particles.
+        // 4. Particles.
         for (int i = 0; i < MaxParticles; i++)
         {
             ref var p = ref _particles[i];
@@ -735,23 +815,42 @@ public sealed class ChristmasFrostOverlay
             p.Vx *= Math.Max(0.0, 1.0 - dt * 2.1);
             p.X += p.Vx * dt;
             p.Y += p.Vy * dt;
-            busy = true;
+            keepRunning = true;
         }
 
-        // Full 60 fps while animating/interacting; smooth ~20 Hz for idle fairy-light chase & twinkle.
-        if (busy || now - _lastTwinkleRedraw >= 0.05)
+        if (_dirtyCards)
+            RefreshCardsAndRedrawStatic();
+
+        RedrawFx(now);
+        if (garlandMoved || (_hasStripRect && now - _lastGarlandRedraw >= 0.065))
         {
-            _lastTwinkleRedraw = now;
-            if (_dirtyCards)
-                RefreshCards();
-            _adorner?.InvalidateVisual();
+            _lastGarlandRedraw = now;
+            RedrawGarland(now);
         }
+
+        if (!keepRunning)
+            UnhookFxLoop();
     }
 
-    void RefreshCards()
+    int ComputeQuickCardSignature()
+    {
+        if (_window is null)
+            return 0;
+        int sig = _cards.Count * 17;
+        for (int i = 0; i < _cards.Count; i++)
+            sig = sig * 31 + (_cards[i].Element.IsVisible ? 1 : 0);
+        if (_window.FindName("ExileUpdateBar") is Border e)
+            sig = sig * 31 + (e.IsVisible ? 3 : 2);
+        if (_window.FindName("UpdateBar") is Border u)
+            sig = sig * 31 + (u.IsVisible ? 5 : 4);
+        return sig;
+    }
+
+    void RefreshCardsAndRedrawStatic()
     {
         _dirtyCards = false;
         _cards.Clear();
+        _hasStripRect = false;
 
         if (_adornedRoot is null || _window is null || !_window.IsVisible)
             return;
@@ -774,6 +873,10 @@ public sealed class ChristmasFrostOverlay
 
         const int maxCards = 24;
         WalkForCards(_adornedRoot, rootWidth, rootHeight, seenRects, maxCards);
+
+        _lastCardSignature = ComputeQuickCardSignature();
+        RedrawStaticCards();
+        RedrawGarland(_clock.Elapsed.TotalSeconds);
     }
 
     void TryAddNamedCard(Border? border, List<Rect> seenRects, bool isStatusStrip, bool isCompact, bool isSidebarCard)
@@ -804,9 +907,21 @@ public sealed class ChristmasFrostOverlay
 
         double seed = ComputeSeed(border, rect);
         var scrollers = CollectAncestorScrollers(border);
-        _cards.Add(new SnowCard(border, border.CornerRadius, seed, isSidebarCard, isStatusStrip, isCompact, scrollers));
-        if (!isStatusStrip)
+        var card = new SnowCard(border, border.CornerRadius, seed, isSidebarCard, isStatusStrip, isCompact, scrollers)
+        {
+            CachedRect = rect,
+            HasCachedRect = true,
+        };
+        _cards.Add(card);
+        if (isStatusStrip)
+        {
+            _cachedStripRect = rect;
+            _hasStripRect = true;
+        }
+        else
+        {
             seenRects.Add(rect);
+        }
     }
 
     void WalkForCards(DependencyObject node, double rootWidth, double rootHeight, List<Rect> seenRects, int maxCards)
@@ -829,7 +944,11 @@ public sealed class ChristmasFrostOverlay
                 bool isSidebar = _sidebarBorder is not null && _sidebarBorder.IsAncestorOf(border);
                 double seed = ComputeSeed(border, rect);
                 var scrollers = CollectAncestorScrollers(border);
-                _cards.Add(new SnowCard(border, border.CornerRadius, seed, isSidebar, isStatusStrip: false, isCompact: false, scrollers));
+                _cards.Add(new SnowCard(border, border.CornerRadius, seed, isSidebar, isStatusStrip: false, isCompact: false, scrollers)
+                {
+                    CachedRect = rect,
+                    HasCachedRect = true,
+                });
                 seenRects.Add(rect);
                 if (_cards.Count >= maxCards)
                     return;
@@ -958,9 +1077,14 @@ public sealed class ChristmasFrostOverlay
         }
     }
 
-    void Render(DrawingContext dc)
+    /// <summary>Rebuilds ONLY the retained static snow-cap visual (called on layout/scroll/tab/palette change).</summary>
+    void RedrawStaticCards()
     {
-        if (!_active || _adornedRoot is null)
+        if (_staticCardsVisual is null || _adornedRoot is null)
+            return;
+
+        using var dc = _staticCardsVisual.RenderOpen();
+        if (!_active)
             return;
 
         double rootW = _adornedRoot.ActualWidth;
@@ -968,15 +1092,26 @@ public sealed class ChristmasFrostOverlay
         if (rootW <= 0 || rootH <= 0)
             return;
 
-        double time = _clock.Elapsed.TotalSeconds;
         var rootBounds = new Rect(0, 0, rootW, rootH);
 
-        // 1. Snow caps on cards & interactive swaying fairy lights on StatusStrip.
         for (int i = 0; i < _cards.Count; i++)
         {
             var card = _cards[i];
             if (!TryGetBounds(card.Element, _adornedRoot, out var rect))
+            {
+                card.HasCachedRect = false;
                 continue;
+            }
+
+            card.CachedRect = rect;
+            card.HasCachedRect = true;
+
+            if (card.IsStatusStrip)
+            {
+                _cachedStripRect = rect;
+                _hasStripRect = true;
+                continue;
+            }
 
             var clipRect = rootBounds;
             bool clippedOut = false;
@@ -999,102 +1134,12 @@ public sealed class ChristmasFrostOverlay
                 continue;
 
             dc.PushClip(new RectangleGeometry(clipRect));
-            if (card.IsStatusStrip)
-                DrawHeaderGarlandAndLights(dc, rect, time);
-            else
-                DrawCardSnowCap(dc, card, rect, time);
+            DrawCardSnowCap(dc, card, rect);
             dc.Pop();
-        }
-
-        // 2. Icy button hover overlays with growing icicles and warm gold + icy cyan glints.
-        for (int i = 0; i < _hovers.Count; i++)
-        {
-            var hover = _hovers[i];
-            if (hover.Opacity <= 0.01)
-                continue;
-            if (!TryGetBounds(hover.Element, _adornedRoot, out var rect))
-                continue;
-
-            var clipRect = rootBounds;
-            DependencyObject? parent = VisualTreeHelper.GetParent(hover.Element);
-            bool hidden = false;
-            while (parent is not null && parent != _adornedRoot)
-            {
-                if (parent is ScrollViewer sv)
-                {
-                    FrameworkElement clipHost = sv.Template?.FindName("PART_ScrollContentPresenter", sv) as FrameworkElement ?? sv;
-                    if (TryGetBounds(clipHost, _adornedRoot, out var svRect))
-                    {
-                        clipRect.Intersect(svRect);
-                        if (clipRect.IsEmpty)
-                        {
-                            hidden = true;
-                            break;
-                        }
-                    }
-                }
-                parent = VisualTreeHelper.GetParent(parent);
-            }
-            if (hidden)
-                continue;
-
-            var expanded = clipRect;
-            expanded.Inflate(8, 12);
-            expanded.Intersect(rootBounds);
-            if (!expanded.IntersectsWith(rect))
-                continue;
-
-            dc.PushClip(new RectangleGeometry(expanded));
-            DrawButtonFrost(dc, hover, rect, time);
-            dc.Pop();
-        }
-
-        // 3. Expanding crystalline frost ripples on click.
-        for (int i = 0; i < MaxRipples; i++)
-        {
-            ref var r = ref _ripples[i];
-            if (!r.Active)
-                continue;
-
-            double t = r.Age / r.Duration;
-            double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
-            double radius = 4.0 + r.MaxRadius * ease;
-            double alpha = (1.0 - t) * (1.0 - t);
-
-            dc.PushOpacity(alpha);
-            dc.DrawEllipse(null, _palette.RippleIcePen, new Point(r.X, r.Y), radius, radius);
-            if (t < 0.72)
-                dc.DrawEllipse(null, _palette.RippleGoldPen, new Point(r.X, r.Y), radius * 0.68, radius * 0.68);
-            dc.Pop();
-        }
-
-        // 4. Snow-cap fluff & click burst particles.
-        for (int i = 0; i < MaxParticles; i++)
-        {
-            ref var p = ref _particles[i];
-            if (!p.Active)
-                continue;
-
-            double t = p.Age / p.Life;
-            double alpha = (1.0 - t) * 0.85;
-            if (alpha <= 0.02)
-                continue;
-
-            if (p.IsStar)
-            {
-                DrawStarGlint(dc, p.X, p.Y, p.Size * (1.15 - t * 0.45), alpha, darkSurface: _palette.IsDark, gold: p.IsGold);
-            }
-            else
-            {
-                dc.PushOpacity(alpha);
-                Brush brush = p.IsGold ? _palette.ParticleGold : _palette.IsDark ? _palette.GlintDark : _palette.GlintLight;
-                dc.DrawEllipse(brush, null, new Point(p.X, p.Y), p.Size * 0.55, p.Size * 0.55);
-                dc.Pop();
-            }
         }
     }
 
-    void DrawCardSnowCap(DrawingContext dc, SnowCard card, Rect rect, double time)
+    void DrawCardSnowCap(DrawingContext dc, SnowCard card, Rect rect)
     {
         double w = rect.Width;
         double corner = Math.Min(Math.Max(card.Radius.TopLeft, card.Radius.TopRight), Math.Min(10, w * 0.15));
@@ -1105,85 +1150,92 @@ public sealed class ChristmasFrostOverlay
         if (card.SnowGeometry is null)
             return;
 
-        double fluffLift = card.Fluff * 1.4;
-        dc.PushTransform(new TranslateTransform(rect.Left, rect.Top - fluffLift * 0.4));
+        dc.PushTransform(new TranslateTransform(rect.Left, rect.Top));
 
-        // Soft cool shadow directly beneath the snow drift so it rests organically on the box top.
-        dc.PushTransform(new TranslateTransform(0, 1.8 + fluffLift * 0.25));
+        // Shadow directly beneath snow drift.
+        dc.PushTransform(new TranslateTransform(0, 1.8));
         dc.DrawGeometry(useDarkBackdrop ? _palette.SnowShadowDark : _palette.SnowShadowLight, null, card.SnowGeometry);
         dc.Pop();
 
+        // Main puffy snow body + crisp rim outline.
         Brush fill = useDarkBackdrop ? _palette.SnowFillDark : _palette.SnowFillLight;
-        Pen? outline = useDarkBackdrop ? _palette.SnowOutlineDark : _palette.SnowOutlineLight;
+        Pen outline = useDarkBackdrop ? _palette.SnowOutlineDark : _palette.SnowOutlineLight;
         dc.DrawGeometry(fill, outline, card.SnowGeometry);
 
+        // Upper crest highlight.
         if (card.CrestGeometry is not null)
-            dc.DrawGeometry(null, card.Fluff > 0.05 ? _palette.SnowFluffCrestPen : _palette.SnowHighlightPen, card.CrestGeometry);
+            dc.DrawGeometry(null, _palette.SnowHighlightPen, card.CrestGeometry);
 
-        if (card.Icicles is { Length: > 0 })
+        // Pre-baked icicle geometry (1 draw call instead of N StreamGeometry allocations!).
+        if (card.IciclesGeometry is not null)
         {
             Brush icicleFill = useDarkBackdrop ? _palette.IcicleFillDark : _palette.IcicleFillLight;
             Pen iciclePen = useDarkBackdrop ? _palette.IciclePenDark : _palette.IciclePenLight;
-            for (int i = 0; i < card.Icicles.Length; i++)
-            {
-                var ic = card.Icicles[i];
-                DrawIcicle(dc, ic.X, ic.Y, ic.HalfWidth, ic.Length, icicleFill, iciclePen);
-            }
+            dc.DrawGeometry(icicleFill, iciclePen, card.IciclesGeometry);
         }
 
-        int glintCount = card.IsCompact ? 1 : Math.Clamp((int)(w / 140.0), 1, 4);
+        // Static subtle pre-baked star sparkle sprites on top crest.
+        int glintCount = card.IsCompact ? 1 : Math.Clamp((int)(w / 160.0), 1, 3);
         for (int g = 0; g < glintCount; g++)
         {
             double frac = (g + 0.35 + (card.Seed * 0.43 + g * 0.29) % 0.4) / glintCount;
             double gx = Math.Clamp(frac * w, 12, w - 12);
             double gy = -capHeight * (0.45 + 0.25 * Math.Sin(card.Seed * 19.0 + g * 2.1));
-            double twinkle = _reduceMotion
-                ? 0.55
-                : 0.35 + 0.65 * Math.Pow(0.5 + 0.5 * Math.Sin(time * 2.1 + card.Seed * 17.0 + g * 2.6), 3.0) + card.Fluff * 0.35;
-            if (twinkle > 0.35)
-                DrawStarGlint(dc, gx, gy, 1.8 + Math.Min(1.3, twinkle) * 1.4, Math.Min(1.0, twinkle) * (useDarkBackdrop ? 0.92 : 0.78), useDarkBackdrop, gold: g % 2 == 1);
+            var sprite = _palette.ParticleSprites[(g % 2 == 1 ? 3 : 2)][2];
+            dc.DrawImage(sprite, new Rect(gx - 3.6, gy - 3.6, 7.2, 7.2));
         }
 
         dc.Pop();
     }
 
-    void DrawHeaderGarlandAndLights(DrawingContext dc, Rect rect, double time)
+    /// <summary>Updates ONLY the lightweight fairy-light strip visual using pre-baked sprites (zero PushOpacity).</summary>
+    void RedrawGarland(double time)
     {
-        double left = rect.Left;
-        double top = rect.Top;
-        double width = rect.Width;
-        if (width < 40)
+        if (_garlandVisual is null)
             return;
+
+        _lastGarlandRedraw = time;
+        using var dc = _garlandVisual.RenderOpen();
+        if (!_active || !_hasStripRect || _cachedStripRect.Width < 40)
+            return;
+
+        double left = _cachedStripRect.Left;
+        double top = _cachedStripRect.Top;
+        double width = _cachedStripRect.Width;
 
         dc.DrawLine(_palette.GarlandGlowPen, new Point(left, top + 0.8), new Point(left + width, top + 0.8));
         dc.DrawLine(_palette.GarlandWirePen, new Point(left, top + 0.5), new Point(left + width, top + 0.5));
 
-        const double tuftSpacing = 62.0;
-        for (double x = 28; x < width - 24; x += tuftSpacing)
-        {
-            dc.DrawEllipse(_palette.IsDark ? _palette.SnowFillDark : _palette.SnowFillLight,
-                _palette.IsDark ? _palette.SnowOutlineDark : _palette.SnowOutlineLight,
-                new Point(left + x, top + 0.6), 6.5, 2.2);
-        }
-
         const double spacing = 54.0;
         int bulbCount = Math.Min(MaxBulbStates, Math.Max(2, (int)(width / spacing)));
         double step = width / bulbCount;
+        _cachedGarlandBulbs = bulbCount;
 
-        var wire = new StreamGeometry();
-        using (var ctx = wire.Open())
+        if (_cachedGarlandCord is null ||
+            Math.Abs(_cachedGarlandWidth - width) > 0.5 ||
+            Math.Abs(_cachedGarlandLeft - left) > 0.5 ||
+            Math.Abs(_cachedGarlandTop - top) > 0.5)
         {
-            ctx.BeginFigure(new Point(left, top + 1.0), false, false);
-            for (int i = 0; i < bulbCount; i++)
+            _cachedGarlandWidth = width;
+            _cachedGarlandLeft = left;
+            _cachedGarlandTop = top;
+            var wire = new StreamGeometry();
+            using (var ctx = wire.Open())
             {
-                double x0 = left + i * step;
-                double x1 = x0 + step;
-                double midX = (x0 + x1) * 0.5;
-                ctx.QuadraticBezierTo(new Point(midX, top + 5.6), new Point(x1, top + 1.0), true, true);
+                ctx.BeginFigure(new Point(left, top + 1.0), false, false);
+                for (int i = 0; i < bulbCount; i++)
+                {
+                    double x0 = left + i * step;
+                    double x1 = x0 + step;
+                    double midX = (x0 + x1) * 0.5;
+                    ctx.QuadraticBezierTo(new Point(midX, top + 5.6), new Point(x1, top + 1.0), true, true);
+                }
             }
+            wire.Freeze();
+            _cachedGarlandCord = wire;
         }
-        wire.Freeze();
-        dc.DrawGeometry(null, _palette.CordPen, wire);
+
+        dc.DrawGeometry(null, _palette.CordPen, _cachedGarlandCord);
 
         for (int i = 0; i < bulbCount; i++)
         {
@@ -1192,24 +1244,97 @@ public sealed class ChristmasFrostOverlay
 
             double bx = left + (i + 0.5) * step + swayX;
             double by = top + 3.8 + Math.Abs(swayX) * 0.14;
-            int colorIdx = i % _palette.BulbHalos.Length;
+            int colorIdx = i % _palette.BulbHaloSprites.Length;
             double phase = SnowBulbPhases[i % SnowBulbPhases.Length] + i * 0.37;
-            // Gentle holiday chase wave blended with individual twinkle.
-            double chase = _reduceMotion ? 0.78 : 0.42 + 0.34 * Math.Sin(time * 2.15 - i * 0.65) + 0.24 * Math.Sin(time * (1.45 + (i % 3) * 0.28) + phase);
-            double twinkle = Math.Clamp(chase + glowBoost * 0.55, 0.18, 1.35);
+            double chase = _reduceMotion
+                ? 0.72
+                : 0.40 + 0.36 * Math.Sin(time * 2.15 - i * 0.65) + 0.24 * Math.Sin(time * (1.45 + (i % 3) * 0.28) + phase);
+            double norm = Math.Clamp(chase * 0.78 + glowBoost * 0.55, 0.0, 1.0);
+            int bucket = Math.Min(AlphaSteps - 1, (int)(norm * AlphaSteps));
 
-            double haloScale = 1.0 + glowBoost * 0.45;
-            double haloOpacity = Math.Min(1.0, (0.28 + twinkle * 0.44) * (_palette.IsDark ? 1.0 : 0.76));
-            double coreOpacity = Math.Min(1.0, 0.68 + twinkle * 0.32);
+            double hs = 8.0 + glowBoost * 3.5;
+            dc.DrawImage(_palette.BulbHaloSprites[colorIdx][bucket], new Rect(bx - hs, by - hs * 0.85, hs * 2.0, hs * 1.7));
+            dc.DrawEllipse(_palette.BulbCoreBrushes[colorIdx][bucket], null, new Point(bx, by), 2.1, 2.5);
+            dc.DrawEllipse(Brushes.White, null, new Point(bx - 0.5, by - 0.8), 0.7, 0.8);
+        }
+    }
 
-            dc.PushOpacity(haloOpacity);
-            dc.DrawEllipse(_palette.BulbHalos[colorIdx], null, new Point(bx, by), 7.2 * haloScale, 6.2 * haloScale);
-            dc.Pop();
+    /// <summary>Updates ONLY transient effects (active hover, click ripples, snow/sparkle particles).</summary>
+    void RedrawFx(double time)
+    {
+        if (_fxVisual is null || _adornedRoot is null)
+            return;
 
-            dc.PushOpacity(coreOpacity);
-            dc.DrawEllipse(_palette.BulbCores[colorIdx], null, new Point(bx, by), 2.15, 2.55);
-            dc.DrawEllipse(Brushes.White, null, new Point(bx - 0.5, by - 0.8), 0.75, 0.85);
-            dc.Pop();
+        using var dc = _fxVisual.RenderOpen();
+        if (!_active)
+            return;
+
+        // 1. Icy button hover overlays.
+        for (int i = 0; i < _hovers.Count; i++)
+        {
+            var hover = _hovers[i];
+            if (hover.Opacity <= 0.01)
+                continue;
+            if (!TryGetBounds(hover.Element, _adornedRoot, out var rect))
+                continue;
+
+            bool needsClip = hover.ClipHosts.Count > 0;
+            if (needsClip)
+            {
+                var clipRect = new Rect(0, 0, _adornedRoot.ActualWidth, _adornedRoot.ActualHeight);
+                bool hidden = false;
+                for (int s = 0; s < hover.ClipHosts.Count; s++)
+                {
+                    if (TryGetBounds(hover.ClipHosts[s], _adornedRoot, out var svRect))
+                    {
+                        clipRect.Intersect(svRect);
+                        if (clipRect.IsEmpty)
+                        {
+                            hidden = true;
+                            break;
+                        }
+                    }
+                }
+                if (hidden)
+                    continue;
+                clipRect.Inflate(8, 12);
+                dc.PushClip(new RectangleGeometry(clipRect));
+            }
+
+            DrawButtonFrost(dc, hover, rect, time);
+
+            if (needsClip)
+                dc.Pop();
+        }
+
+        // 2. Expanding crystalline frost ripples on click (pre-quantized pens, zero PushOpacity!).
+        for (int i = 0; i < MaxRipples; i++)
+        {
+            ref var r = ref _ripples[i];
+            if (!r.Active)
+                continue;
+
+            double t = r.Age / r.Duration;
+            double ease = 1.0 - Math.Pow(1.0 - t, 3.0);
+            double radius = 4.0 + r.MaxRadius * ease;
+            int penIdx = Math.Clamp((int)((1.0 - t) * RippleAlphaSteps), 0, RippleAlphaSteps - 1);
+
+            dc.DrawEllipse(null, _palette.RippleIcePens[penIdx], new Point(r.X, r.Y), radius, radius);
+            if (t < 0.72)
+                dc.DrawEllipse(null, _palette.RippleGoldPens[penIdx], new Point(r.X, r.Y), radius * 0.68, radius * 0.68);
+        }
+
+        // 3. Snow-cap fluff & click burst particles (pre-baked sprites, zero PushOpacity/PushTransform!).
+        for (int i = 0; i < MaxParticles; i++)
+        {
+            ref var p = ref _particles[i];
+            if (!p.Active)
+                continue;
+
+            double t = p.Age / p.Life;
+            int bucket = Math.Clamp((int)((1.0 - t) * AlphaSteps), 0, AlphaSteps - 1);
+            double half = p.Size * (1.05 - t * 0.35) * 0.5;
+            dc.DrawImage(_palette.ParticleSprites[p.Kind][bucket], new Rect(p.X - half, p.Y - half, half * 2.0, half * 2.0));
         }
     }
 
@@ -1221,8 +1346,10 @@ public sealed class ChristmasFrostOverlay
 
         bool darkSurface = hover.DarkSurface;
         double r = Math.Min(hover.CornerRadius, Math.Min(rect.Width, rect.Height) * 0.5);
+        bool pushOp = opacity < 0.96;
 
-        dc.PushOpacity(opacity);
+        if (pushOp)
+            dc.PushOpacity(opacity);
 
         var outer = rect;
         outer.Inflate(1.2, 1.2);
@@ -1237,15 +1364,15 @@ public sealed class ChristmasFrostOverlay
         dc.DrawRoundedRectangle(glaze, null, glazeRect, r, r);
 
         double sheenPos = _reduceMotion ? 0.38 : hover.SheenProgress;
-        if (sheenPos is > 0.01 and < 0.99 && !hover.IsCloseButton)
+        if (sheenPos is > 0.02 and < 0.98 && !hover.IsCloseButton)
         {
             dc.PushClip(new RectangleGeometry(rect, r, r));
             double bandWidth = Math.Max(18, rect.Width * 0.32);
             double x = rect.Left - bandWidth + sheenPos * (rect.Width + bandWidth * 2.0);
+            double slant = rect.Height * 0.45;
             var sheen = new StreamGeometry();
             using (var ctx = sheen.Open())
             {
-                double slant = rect.Height * 0.45;
                 ctx.BeginFigure(new Point(x + slant, rect.Top), true, true);
                 ctx.LineTo(new Point(x + slant + bandWidth, rect.Top), true, false);
                 ctx.LineTo(new Point(x + bandWidth, rect.Bottom), true, false);
@@ -1268,94 +1395,124 @@ public sealed class ChristmasFrostOverlay
             dc.DrawRoundedRectangle(null, _palette.ButtonInnerRim, inner, Math.Max(0, r - 1), Math.Max(0, r - 1));
         }
 
-        DrawCornerFrost(dc, rect, darkSurface);
+        // Corner frost notches.
+        Pen cp = darkSurface ? _palette.CornerNotchDark : _palette.CornerNotchLight;
+        double len = Math.Min(6.5, Math.Min(rect.Width, rect.Height) * 0.24);
+        if (len >= 2.5)
+        {
+            dc.DrawLine(cp, new Point(rect.Right - len, rect.Top + 1.0), new Point(rect.Right - 1.0, rect.Top + len));
+            dc.DrawLine(cp, new Point(rect.Left + 1.0, rect.Bottom - len), new Point(rect.Left + len, rect.Bottom - 1.0));
+        }
 
-        // Opposite-corner pulsing glints: crisp ice cyan top-left & warm champagne gold bottom-right.
-        double pulse = _reduceMotion ? 0.88 : 0.72 + 0.28 * Math.Sin(time * 3.8 + hover.Age * 2.4);
-        double glintSize = hover.IsSmall ? 3.4 : 4.7;
-        DrawStarGlint(dc, rect.Left + 2.0, rect.Top + 2.0, glintSize * pulse, 0.94, darkSurface, gold: false);
-        DrawStarGlint(dc, rect.Right - 2.0, rect.Bottom - 2.0, glintSize * 0.86 * pulse, 0.86, darkSurface, gold: true);
+        // Opposite-corner star glints (icy cyan top-left & warm champagne gold bottom-right) using pre-baked sprites!
+        double pulse = _reduceMotion ? 0.9 : 0.78 + 0.22 * Math.Sin(time * 3.8 + hover.Age * 2.4);
+        double gs = (hover.IsSmall ? 5.0 : 6.5) * pulse;
+        dc.DrawImage(_palette.ParticleSprites[2][3], new Rect(rect.Left + 2.0 - gs, rect.Top + 2.0 - gs, gs * 2.0, gs * 2.0));
+        double gs2 = gs * 0.88;
+        dc.DrawImage(_palette.ParticleSprites[3][3], new Rect(rect.Right - 2.0 - gs2, rect.Bottom - 2.0 - gs2, gs2 * 2.0, gs2 * 2.0));
 
-        // Smoothly growing miniature hanging icicles on larger buttons.
-        if (!hover.IsSmall && rect.Width >= 56 && rect.Height >= 24 && hover.IcicleGrow > 0.05)
+        // Smoothly growing miniature hanging icicles on larger buttons (1 single StreamGeometry).
+        if (!hover.IsSmall && rect.Width >= 56 && rect.Height >= 24 && hover.IcicleGrow > 0.06)
         {
             Brush icicleFill = darkSurface ? _palette.IcicleFillDark : _palette.IcicleFillLight;
             Pen iciclePen = darkSurface ? _palette.IciclePenDark : _palette.IciclePenLight;
             double grow = 1.0 - Math.Pow(1.0 - hover.IcicleGrow, 2.5);
-
             int count = rect.Width >= 130 ? 4 : rect.Width >= 85 ? 3 : 2;
-            for (int i = 0; i < count; i++)
+            var icicles = new StreamGeometry();
+            using (var ctx = icicles.Open())
             {
-                double frac = count switch
+                for (int i = 0; i < count; i++)
                 {
-                    2 => i == 0 ? 0.22 : 0.76,
-                    3 => i switch { 0 => 0.16, 1 => 0.52, _ => 0.84 },
-                    _ => i switch { 0 => 0.12, 1 => 0.36, 2 => 0.64, _ => 0.88 },
-                };
-                double ix = rect.Left + rect.Width * frac;
-                double ilen = (i % 2 == 0 ? 6.2 : 4.2) * grow;
-                double ihw = i % 2 == 0 ? 2.1 : 1.6;
-                DrawIcicle(dc, ix, rect.Bottom - 0.5, ihw, ilen, icicleFill, iciclePen);
+                    double frac = count switch
+                    {
+                        2 => i == 0 ? 0.22 : 0.76,
+                        3 => i switch { 0 => 0.16, 1 => 0.52, _ => 0.84 },
+                        _ => i switch { 0 => 0.12, 1 => 0.36, 2 => 0.64, _ => 0.88 },
+                    };
+                    double ix = rect.Left + rect.Width * frac;
+                    double ilen = (i % 2 == 0 ? 6.2 : 4.2) * grow;
+                    double ihw = i % 2 == 0 ? 2.1 : 1.6;
+                    double iy = rect.Bottom - 0.5;
+                    ctx.BeginFigure(new Point(ix - ihw, iy), true, true);
+                    ctx.LineTo(new Point(ix + ihw, iy), true, false);
+                    ctx.LineTo(new Point(ix, iy + ilen), true, false);
+                }
+            }
+            icicles.Freeze();
+            dc.DrawGeometry(icicleFill, iciclePen, icicles);
+        }
+
+        if (pushOp)
+            dc.Pop();
+    }
+
+    static BitmapSource BakeGlowSprite(int size, Color color, byte peakAlpha, double power)
+    {
+        var wb = new WriteableBitmap(size, size, 96, 96, PixelFormats.Pbgra32, null);
+        int stride = size * 4;
+        byte[] pixels = new byte[stride * size];
+        double center = (size - 1) * 0.5;
+        double invRadius = 1.0 / center;
+        for (int y = 0; y < size; y++)
+        {
+            for (int x = 0; x < size; x++)
+            {
+                double dx = (x - center) * invRadius;
+                double dy = (y - center) * invRadius;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+                if (d >= 1.0)
+                    continue;
+                byte a = (byte)Math.Round(peakAlpha * Math.Pow(1.0 - d, power));
+                if (a == 0)
+                    continue;
+                double pm = a / 255.0;
+                int idx = y * stride + x * 4;
+                pixels[idx + 0] = (byte)Math.Round(color.B * pm);
+                pixels[idx + 1] = (byte)Math.Round(color.G * pm);
+                pixels[idx + 2] = (byte)Math.Round(color.R * pm);
+                pixels[idx + 3] = a;
             }
         }
-
-        dc.Pop();
+        wb.WritePixels(new Int32Rect(0, 0, size, size), pixels, stride, 0);
+        wb.Freeze();
+        return wb;
     }
 
-    void DrawCornerFrost(DrawingContext dc, Rect rect, bool darkSurface)
+    static BitmapSource BakeStarSprite(int size, Color color, byte peakAlpha)
     {
-        Pen p = darkSurface ? _palette.CornerNotchDark : _palette.CornerNotchLight;
-        double len = Math.Min(6.5, Math.Min(rect.Width, rect.Height) * 0.24);
-        if (len < 2.5)
-            return;
-
-        dc.DrawLine(p, new Point(rect.Right - len, rect.Top + 1.0), new Point(rect.Right - 1.0, rect.Top + len));
-        dc.DrawLine(p, new Point(rect.Left + 1.0, rect.Bottom - len), new Point(rect.Left + len, rect.Bottom - 1.0));
-    }
-
-    static void DrawIcicle(DrawingContext dc, double x, double y, double halfWidth, double length, Brush fill, Pen pen)
-    {
-        var g = new StreamGeometry();
-        using (var ctx = g.Open())
+        var wb = new WriteableBitmap(size, size, 96, 96, PixelFormats.Pbgra32, null);
+        int stride = size * 4;
+        byte[] pixels = new byte[stride * size];
+        double center = (size - 1) * 0.5;
+        double invRadius = 1.0 / center;
+        for (int y = 0; y < size; y++)
         {
-            ctx.BeginFigure(new Point(x - halfWidth, y), true, true);
-            ctx.LineTo(new Point(x + halfWidth, y), true, false);
-            ctx.LineTo(new Point(x, y + length), true, false);
+            for (int x = 0; x < size; x++)
+            {
+                double dx = Math.Abs(x - center) * invRadius;
+                double dy = Math.Abs(y - center) * invRadius;
+                double d = Math.Sqrt(dx * dx + dy * dy);
+                if (d >= 1.0)
+                    continue;
+                // Crisp 4-point diamond star flare + soft center dot.
+                double spikeX = Math.Exp(-dy * 9.0) * (1.0 - dx);
+                double spikeY = Math.Exp(-dx * 9.0) * (1.0 - dy);
+                double core = Math.Pow(Math.Max(0.0, 1.0 - d * 1.35), 2.5);
+                double intensity = Math.Clamp(Math.Max(Math.Max(spikeX, spikeY), core), 0.0, 1.0);
+                byte a = (byte)Math.Round(peakAlpha * intensity);
+                if (a == 0)
+                    continue;
+                double pm = a / 255.0;
+                int idx = y * stride + x * 4;
+                pixels[idx + 0] = (byte)Math.Round(color.B * pm);
+                pixels[idx + 1] = (byte)Math.Round(color.G * pm);
+                pixels[idx + 2] = (byte)Math.Round(color.R * pm);
+                pixels[idx + 3] = a;
+            }
         }
-        g.Freeze();
-        dc.DrawGeometry(fill, pen, g);
-    }
-
-    void DrawStarGlint(DrawingContext dc, double x, double y, double radius, double opacity, bool darkSurface, bool gold)
-    {
-        Brush brush = gold
-            ? darkSurface ? _palette.GlintGoldDark : _palette.GlintGoldLight
-            : darkSurface ? _palette.GlintDark : _palette.GlintLight;
-        dc.PushOpacity(opacity);
-        dc.PushTransform(new TranslateTransform(x, y));
-        dc.PushTransform(new ScaleTransform(radius, radius));
-        dc.DrawGeometry(brush, null, StarGlintGeometry);
-        dc.Pop();
-        dc.Pop();
-        dc.Pop();
-    }
-
-    static Geometry BuildStarGlintGeometry()
-    {
-        var g = new StreamGeometry();
-        using (var ctx = g.Open())
-        {
-            ctx.BeginFigure(new Point(0, -1.0), true, true);
-            ctx.LineTo(new Point(0.22, -0.22), true, false);
-            ctx.LineTo(new Point(1.0, 0), true, false);
-            ctx.LineTo(new Point(0.22, 0.22), true, false);
-            ctx.LineTo(new Point(0, 1.0), true, false);
-            ctx.LineTo(new Point(-0.22, 0.22), true, false);
-            ctx.LineTo(new Point(-1.0, 0), true, false);
-            ctx.LineTo(new Point(-0.22, -0.22), true, false);
-        }
-        g.Freeze();
-        return g;
+        wb.WritePixels(new Int32Rect(0, 0, size, size), pixels, stride, 0);
+        wb.Freeze();
+        return wb;
     }
 
     struct FrostParticle
@@ -1368,8 +1525,7 @@ public sealed class ChristmasFrostOverlay
         public double Size;
         public double Age;
         public double Life;
-        public bool IsGold;
-        public bool IsStar;
+        public int Kind; // 0=ice dot, 1=gold dot, 2=ice star, 3=gold star
     }
 
     struct ClickRipple
@@ -1389,32 +1545,44 @@ public sealed class ChristmasFrostOverlay
         public double GlowBoost;
     }
 
-    sealed class FrostAdorner(UIElement adornedElement, ChristmasFrostOverlay owner) : Adorner(adornedElement)
+    sealed class FrostAdorner : Adorner
     {
+        readonly Visual[] _visuals;
+
+        public FrostAdorner(UIElement adornedElement, DrawingVisual staticCards, DrawingVisual garland, DrawingVisual fx)
+            : base(adornedElement)
+        {
+            _visuals = [staticCards, garland, fx];
+            for (int i = 0; i < _visuals.Length; i++)
+                AddVisualChild(_visuals[i]);
+        }
+
+        protected override int VisualChildrenCount => _visuals.Length;
+        protected override Visual GetVisualChild(int index) => _visuals[index];
         protected override HitTestResult HitTestCore(PointHitTestParameters hitTestParameters) => null!;
         protected override GeometryHitTestResult HitTestCore(GeometryHitTestParameters hitTestParameters) => null!;
-
-        protected override void OnRender(DrawingContext drawingContext)
-        {
-            owner.Render(drawingContext);
-        }
     }
 
-    sealed class HoverState(FrameworkElement element, bool darkSurface, bool isSmall, bool isCloseButton, double cornerRadius)
+    sealed class HoverState(
+        FrameworkElement element,
+        bool darkSurface,
+        bool isSmall,
+        bool isCloseButton,
+        double cornerRadius,
+        List<FrameworkElement> clipHosts)
     {
         public FrameworkElement Element { get; } = element;
         public bool DarkSurface { get; } = darkSurface;
         public bool IsSmall { get; } = isSmall;
         public bool IsCloseButton { get; } = isCloseButton;
         public double CornerRadius { get; } = cornerRadius;
+        public List<FrameworkElement> ClipHosts { get; } = clipHosts;
         public bool Entering { get; set; }
         public double Opacity { get; set; }
         public double SheenProgress { get; set; }
         public double IcicleGrow { get; set; }
         public double Age { get; set; }
     }
-
-    readonly record struct CardIcicle(double X, double Y, double HalfWidth, double Length);
 
     sealed class SnowCard(
         FrameworkElement element,
@@ -1433,10 +1601,11 @@ public sealed class ChristmasFrostOverlay
         public bool IsStatusStrip { get; } = isStatusStrip;
         public bool IsCompact { get; } = isCompact;
         public List<FrameworkElement> ClipHosts { get; } = clipHosts;
-        public double Fluff { get; set; }
+        public Rect CachedRect { get; set; }
+        public bool HasCachedRect { get; set; }
         public Geometry? SnowGeometry { get; private set; }
         public Geometry? CrestGeometry { get; private set; }
-        public CardIcicle[]? Icicles { get; private set; }
+        public Geometry? IciclesGeometry { get; private set; }
 
         public void EnsureGeometry(double width, double corner, double capHeight, bool compact)
         {
@@ -1502,24 +1671,45 @@ public sealed class ChristmasFrostOverlay
             SnowGeometry = body;
             CrestGeometry = crest;
 
-            if (compact)
+            // Pre-bake all icicles for this card into a single frozen StreamGeometry.
+            var ic = new StreamGeometry();
+            bool hasIcicles = false;
+            using (var ictx = ic.Open())
             {
-                Icicles = width >= 65
-                    ? [new CardIcicle(leftX + 4.5, bottomRightY + 0.4, 1.5, 4.4), new CardIcicle(rightX - 5.0, bottomRightY + 0.4, 1.4, 3.8)]
-                    : null;
+                void AddIcicle(double x, double y, double hw, double len)
+                {
+                    ictx.BeginFigure(new Point(x - hw, y), true, true);
+                    ictx.LineTo(new Point(x + hw, y), true, false);
+                    ictx.LineTo(new Point(x, y + len), true, false);
+                    hasIcicles = true;
+                }
+
+                if (compact)
+                {
+                    if (width >= 65)
+                    {
+                        AddIcicle(leftX + 4.5, bottomRightY + 0.4, 1.5, 4.4);
+                        AddIcicle(rightX - 5.0, bottomRightY + 0.4, 1.4, 3.8);
+                    }
+                }
+                else
+                {
+                    AddIcicle(leftX + 6.5, bottomRightY + 0.4, 2.0, 6.2 + (Seed * 2.8) % 2.4);
+                    AddIcicle(rightX - 7.0, bottomRightY + 0.4, 1.9, 5.4 + ((Seed + 0.37) * 3.1) % 2.8);
+                    if (width >= 220)
+                        AddIcicle(leftX + 14.5, bottomRightY + 0.3, 1.4, 4.1);
+                    if (width >= 360)
+                        AddIcicle(rightX - 15.5, bottomRightY + 0.3, 1.5, 4.6);
+                }
+            }
+            if (hasIcicles)
+            {
+                ic.Freeze();
+                IciclesGeometry = ic;
             }
             else
             {
-                var list = new List<CardIcicle>(4)
-                {
-                    new(leftX + 6.5, bottomRightY + 0.4, 2.0, 6.2 + (Seed * 2.8) % 2.4),
-                    new(rightX - 7.0, bottomRightY + 0.4, 1.9, 5.4 + ((Seed + 0.37) * 3.1) % 2.8),
-                };
-                if (width >= 220)
-                    list.Add(new CardIcicle(leftX + 14.5, bottomRightY + 0.3, 1.4, 4.1));
-                if (width >= 360)
-                    list.Add(new CardIcicle(rightX - 15.5, bottomRightY + 0.3, 1.5, 4.6));
-                Icicles = [.. list];
+                IciclesGeometry = null;
             }
         }
     }
@@ -1536,7 +1726,6 @@ public sealed class ChristmasFrostOverlay
         public Pen SnowOutlineDark { get; private init; } = new();
         public Pen SnowOutlineLight { get; private init; } = new();
         public Pen SnowHighlightPen { get; private init; } = new();
-        public Pen SnowFluffCrestPen { get; private init; } = new();
 
         public Brush IcicleFillDark { get; private init; } = Brushes.White;
         public Brush IcicleFillLight { get; private init; } = Brushes.White;
@@ -1556,19 +1745,16 @@ public sealed class ChristmasFrostOverlay
         public Pen ButtonInnerRim { get; private init; } = new();
         public Pen CornerNotchDark { get; private init; } = new();
         public Pen CornerNotchLight { get; private init; } = new();
-        public Brush GlintDark { get; private init; } = Brushes.White;
-        public Brush GlintLight { get; private init; } = Brushes.White;
-        public Brush GlintGoldDark { get; private init; } = Brushes.Gold;
-        public Brush GlintGoldLight { get; private init; } = Brushes.Gold;
-        public Brush ParticleGold { get; private init; } = Brushes.Gold;
-        public Pen RippleIcePen { get; private init; } = new();
-        public Pen RippleGoldPen { get; private init; } = new();
+
+        public Pen[] RippleIcePens { get; private init; } = [];
+        public Pen[] RippleGoldPens { get; private init; } = [];
+        public BitmapSource[][] ParticleSprites { get; private init; } = [];
 
         public Pen GarlandGlowPen { get; private init; } = new();
         public Pen GarlandWirePen { get; private init; } = new();
         public Pen CordPen { get; private init; } = new();
-        public Brush[] BulbHalos { get; private init; } = [];
-        public Brush[] BulbCores { get; private init; } = [];
+        public BitmapSource[][] BulbHaloSprites { get; private init; } = [];
+        public Brush[][] BulbCoreBrushes { get; private init; } = [];
 
         public static FrostPalette Create()
         {
@@ -1610,14 +1796,7 @@ public sealed class ChristmasFrostOverlay
                 return brush;
             }
 
-            static RadialGradientBrush Halo(Color center)
-            {
-                var brush = new RadialGradientBrush(center, Color.FromArgb(0, center.R, center.G, center.B));
-                brush.Freeze();
-                return brush;
-            }
-
-            // Cozy holiday fairy lights harmonizing with Midnight Evergreen & Snowy Alpine: warm gold, berry red, evergreen mint, icy cyan.
+            // Pre-bake fairy-light glow sprites & alpha-stepped core brushes (ZERO PushOpacity / RadialGradientBrush at runtime!).
             Color[] bulbColors =
             [
                 Color.FromRgb(255, 206, 108),
@@ -1625,13 +1804,47 @@ public sealed class ChristmasFrostOverlay
                 Color.FromRgb(92, 212, 152),
                 Color.FromRgb(138, 224, 255),
             ];
-            var halos = new Brush[bulbColors.Length];
-            var cores = new Brush[bulbColors.Length];
-            for (int i = 0; i < bulbColors.Length; i++)
+            var bulbHalos = new BitmapSource[bulbColors.Length][];
+            var bulbCores = new Brush[bulbColors.Length][];
+            for (int c = 0; c < bulbColors.Length; c++)
             {
-                var c = bulbColors[i];
-                halos[i] = Halo(Color.FromArgb(isDark ? (byte)185 : (byte)145, c.R, c.G, c.B));
-                cores[i] = Solid(245, c.R, c.G, c.B);
+                bulbHalos[c] = new BitmapSource[AlphaSteps];
+                bulbCores[c] = new Brush[AlphaSteps];
+                for (int s = 0; s < AlphaSteps; s++)
+                {
+                    double frac = (s + 1.0) / AlphaSteps;
+                    byte ha = (byte)Math.Round((isDark ? 165 : 130) * (0.35 + 0.65 * frac));
+                    byte ca = (byte)Math.Round(165 + 85 * frac);
+                    bulbHalos[c][s] = BakeGlowSprite(20, bulbColors[c], ha, 2.0);
+                    bulbCores[c][s] = Solid(ca, bulbColors[c].R, bulbColors[c].G, bulbColors[c].B);
+                }
+            }
+
+            // Pre-bake particle & glint sprites: 0=ice dot, 1=gold dot, 2=ice star, 3=gold star.
+            Color iceColor = isDark ? Color.FromRgb(226, 246, 255) : Color.FromRgb(98, 186, 232);
+            Color goldColor = isDark ? Color.FromRgb(248, 212, 120) : Color.FromRgb(198, 140, 34);
+            var particleSprites = new BitmapSource[4][];
+            for (int k = 0; k < 4; k++)
+                particleSprites[k] = new BitmapSource[AlphaSteps];
+            for (int s = 0; s < AlphaSteps; s++)
+            {
+                byte a = (byte)Math.Round(55 + (s + 1.0) / AlphaSteps * 185);
+                particleSprites[0][s] = BakeGlowSprite(12, iceColor, a, 1.5);
+                particleSprites[1][s] = BakeGlowSprite(12, goldColor, a, 1.5);
+                particleSprites[2][s] = BakeStarSprite(16, iceColor, a);
+                particleSprites[3][s] = BakeStarSprite(16, goldColor, a);
+            }
+
+            // Pre-quantized ripple pens (ZERO PushOpacity on click ripples!).
+            var rippleIce = new Pen[RippleAlphaSteps];
+            var rippleGold = new Pen[RippleAlphaSteps];
+            for (int s = 0; s < RippleAlphaSteps; s++)
+            {
+                double frac = (s + 1.0) / RippleAlphaSteps;
+                rippleIce[s] = Line((byte)Math.Round((isDark ? 155 : 135) * frac),
+                    isDark ? (byte)176 : (byte)64, isDark ? (byte)236 : (byte)162, isDark ? (byte)255 : (byte)204, 1.35);
+                rippleGold[s] = Line((byte)Math.Round((isDark ? 130 : 115) * frac),
+                    isDark ? (byte)238 : (byte)184, isDark ? (byte)196 : (byte)132, isDark ? (byte)96 : (byte)34, 1.0);
             }
 
             return new FrostPalette
@@ -1646,7 +1859,6 @@ public sealed class ChristmasFrostOverlay
                 SnowOutlineDark = Line(125, 192, 228, 245, 0.75),
                 SnowOutlineLight = Line(150, 128, 168, 162, 0.88),
                 SnowHighlightPen = Line(220, 255, 255, 255, 0.95),
-                SnowFluffCrestPen = Line(245, 255, 245, 205, 1.35),
 
                 IcicleFillDark = VGrad(Color.FromArgb(225, 232, 249, 255), Color.FromArgb(170, 118, 202, 238)),
                 IcicleFillLight = VGrad(Color.FromArgb(220, 226, 245, 255), Color.FromArgb(185, 102, 176, 214)),
@@ -1676,19 +1888,16 @@ public sealed class ChristmasFrostOverlay
                 ButtonInnerRim = Line(175, 255, 250, 236, 0.85),
                 CornerNotchDark = Line(205, 230, 248, 255, 0.95),
                 CornerNotchLight = Line(175, 76, 160, 196, 0.95),
-                GlintDark = Solid(245, 240, 252, 255),
-                GlintLight = Solid(235, 112, 198, 242),
-                GlintGoldDark = Solid(245, 248, 210, 120),
-                GlintGoldLight = Solid(230, 196, 138, 32),
-                ParticleGold = Solid(235, 242, 200, 108),
-                RippleIcePen = Line(isDark ? (byte)155 : (byte)135, isDark ? (byte)176 : (byte)64, isDark ? (byte)236 : (byte)162, isDark ? (byte)255 : (byte)204, 1.35),
-                RippleGoldPen = Line(isDark ? (byte)130 : (byte)115, isDark ? (byte)238 : (byte)184, isDark ? (byte)196 : (byte)132, isDark ? (byte)96 : (byte)34, 1.0),
+
+                RippleIcePens = rippleIce,
+                RippleGoldPens = rippleGold,
+                ParticleSprites = particleSprites,
 
                 GarlandGlowPen = Line(isDark ? (byte)58 : (byte)45, 148, 222, 242, 3.2),
                 GarlandWirePen = Line(isDark ? (byte)165 : (byte)145, isDark ? (byte)204 : (byte)120, isDark ? (byte)236 : (byte)168, isDark ? (byte)246 : (byte)164, 1.0),
                 CordPen = Line(isDark ? (byte)112 : (byte)98, isDark ? (byte)138 : (byte)66, isDark ? (byte)180 : (byte)106, isDark ? (byte)174 : (byte)96, 0.85),
-                BulbHalos = halos,
-                BulbCores = cores,
+                BulbHaloSprites = bulbHalos,
+                BulbCoreBrushes = bulbCores,
             };
         }
     }
