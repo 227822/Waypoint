@@ -15,12 +15,15 @@ namespace Waypoint;
 /// retained <see cref="DrawingVisual"/> layers inside a single click-through <see cref="Adorner"/>:
 /// <list type="bullet">
 ///   <item><b>Static snow caps</b>: discovered at most once per tab (cached) and capped to top-level cards;
-///         rebuilt only on resize or scroll of a <see cref="ScrollViewer"/> that actually holds a card.</item>
+///         invalidated cleanly on inner tab switches, expander toggles, card visibility changes, zoom/palette
+///         changes, resize, or scroll of a <see cref="ScrollViewer"/> that actually holds a card.</item>
 ///   <item><b>Header fairy lights</b>: cord drawn once; each bulb is its own tiny retained <see cref="DrawingVisual"/>
-///         animated strictly via <c>Opacity</c> and <c>Offset</c> at ~8 FPS (zero <c>RenderOpen()</c> per tick).</item>
+///         animated strictly via <c>Opacity</c> and <c>Offset</c> from <see cref="ChristmasTheme"/>'s unified
+///         adaptive VSync <see cref="StepFrame"/> loop (zero <c>RenderOpen()</c> per frame).</item>
 ///   <item><b>Hover frost, click ripples &amp; fluff particles</b>: small pre-allocated retained visual pools animated
-///         strictly via <c>Offset</c>, <c>Opacity</c>, and <c>ScaleTransform</c> on an auto-stopping ~25 FPS timer
-///         (zero <c>CompositionTarget.Rendering</c>, zero <c>PushOpacity</c>, zero <c>PushClip</c> per tick).</item>
+///         strictly via <c>Offset</c>, <c>Opacity</c>, and <c>ScaleTransform</c> from the same unified
+///         adaptive VSync <see cref="StepFrame"/> loop (60 FPS active / 30 FPS idle, zero timers, zero
+///         <c>PushOpacity</c> or <c>PushClip</c> per frame).</item>
 /// </list>
 /// </summary>
 public sealed class ChristmasFrostOverlay
@@ -69,6 +72,8 @@ public sealed class ChristmasFrostOverlay
     readonly Stopwatch _clock = Stopwatch.StartNew();
     readonly Random _rng = new(20261225);
 
+    static bool MotionReduced => Theme.Current.ReduceMotion || !SystemParameters.ClientAreaAnimation;
+
     bool _active;
     bool _chromeDiscovered;
     bool _scrollRedrawPending;
@@ -77,6 +82,7 @@ public sealed class ChristmasFrostOverlay
     bool _reduceMotion;
     bool _bakedIsDark;
     Color _bakedSidebarColor;
+    double _bakedZoom = -1;
     public bool HasActiveInteraction { get; private set; }
     int _rippleCursor;
     int _particleCursor;
@@ -132,6 +138,8 @@ public sealed class ChristmasFrostOverlay
         window.AddHandler(Selector.SelectionChangedEvent, _selectionChangedHandler, handledEventsToo: true);
         window.AddHandler(Expander.ExpandedEvent, _expanderToggledHandler, handledEventsToo: true);
         window.AddHandler(Expander.CollapsedEvent, _expanderToggledHandler, handledEventsToo: true);
+        if (_statusStrip is not null)
+            _statusStrip.IsVisibleChanged += OnStatusStripVisibilityChanged;
 
         if (window.IsLoaded)
             EnsureAdorner();
@@ -157,6 +165,8 @@ public sealed class ChristmasFrostOverlay
             window.RemoveHandler(Expander.ExpandedEvent, _expanderToggledHandler);
             window.RemoveHandler(Expander.CollapsedEvent, _expanderToggledHandler);
         }
+        if (_statusStrip is not null)
+            _statusStrip.IsVisibleChanged -= OnStatusStripVisibilityChanged;
 
         RemoveAdorner();
 
@@ -201,35 +211,75 @@ public sealed class ChristmasFrostOverlay
         }
     }
 
-    /// <summary>Rebuilds cached sprites and pre-drawn pools only when mode, sidebar colour, or motion setting changed.</summary>
+    /// <summary>Rebuilds cached sprites and pre-drawn pools when mode, sidebar colour, motion, or text zoom changed.</summary>
     public void RefreshPalette()
     {
         if (!_active && _palette is null)
             return;
 
-        if (!EnsurePalette())
+        bool prevReduce = _reduceMotion;
+        double zoom = Theme.Zoom;
+        bool zoomChanged = Math.Abs(_bakedZoom - zoom) > 0.001;
+        bool paletteChanged = EnsurePalette();
+
+        if (!paletteChanged && !zoomChanged)
             return;
+
+        _bakedZoom = zoom;
+
+        if (_reduceMotion && !prevReduce)
+            ClearTransientEffects();
 
         if (_active && _window is { IsLoaded: true })
         {
-            PopulateStaticPoolVisuals();
-            RedrawStaticCards();
+            if (paletteChanged)
+                PopulateStaticPoolVisuals();
+
+            if (zoomChanged)
+            {
+                _tabCardsCache.Clear();
+                _cachedGarlandWidth = -1;
+                ClearHoverSlots();
+                _lastHoverTarget = null;
+            }
+
+            ApplyActiveTabCards(forceRediscover: zoomChanged);
             RebuildGarlandLayout();
             UpdateBulbVisuals(_elapsed, 0.0, applyPhysics: false);
-            ClearHoverSlots();
+
+            if (zoomChanged)
+            {
+                // Resnap snow caps and fairy lights once the new LayoutTransform zoom pass completes.
+                HookLayoutSync();
+                _window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+                {
+                    if (!_active)
+                        return;
+                    _tabCardsCache.Clear();
+                    _cachedGarlandWidth = -1;
+                    ApplyActiveTabCards(forceRediscover: true);
+                    RebuildGarlandLayout();
+                    UpdateBulbVisuals(_elapsed, 0.0, applyPhysics: false);
+                });
+            }
+            else
+            {
+                ClearHoverSlots();
+            }
         }
     }
 
     bool EnsurePalette()
     {
         bool isDark = Theme.IsDark;
-        bool reduceMotion = Theme.Current.ReduceMotion;
+        bool reduceMotion = MotionReduced;
         Color sidebarColor = Theme.Brush("Shell.Sidebar") is SolidColorBrush sb
             ? sb.Color
             : (isDark ? Colors.Black : Colors.White);
 
         bool motionChanged = _reduceMotion != reduceMotion;
         _reduceMotion = reduceMotion;
+        _bakedZoom = Theme.Zoom;
 
         if (_palette is not null && _bakedIsDark == isDark && _bakedSidebarColor == sidebarColor)
             return motionChanged;
@@ -239,6 +289,33 @@ public sealed class ChristmasFrostOverlay
         _palette = FrostPalette.Create(isDark, sidebarColor);
         PopulateStaticPoolVisuals();
         return true;
+    }
+
+    void ClearTransientEffects()
+    {
+        HasActiveInteraction = false;
+        ClearHoverSlots();
+        _lastHoverTarget = null;
+
+        for (int i = 0; i < MaxRippleSlots; i++)
+        {
+            _ripples[i].Active = false;
+            if (_ripples[i].Visual is { } v)
+            {
+                v.Opacity = 0;
+                v.Offset = ParkedOffset;
+            }
+        }
+
+        for (int i = 0; i < MaxParticleSlots; i++)
+        {
+            _particles[i].Active = false;
+            if (_particles[i].Visual is { } v)
+            {
+                v.Opacity = 0;
+                v.Offset = ParkedOffset;
+            }
+        }
     }
 
     /// <summary>Passively notifies the overlay of pointer movement (backward-compatible 2-arg overload).</summary>
@@ -568,6 +645,17 @@ public sealed class ChristmasFrostOverlay
         {
             InvalidateActiveTabAndSync();
         }
+    }
+
+    void OnStatusStripVisibilityChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (!_active)
+            return;
+
+        _cachedGarlandWidth = -1;
+        RebuildGarlandLayout();
+        if (e.NewValue is true)
+            HookLayoutSync();
     }
 
     void OnExpanderToggled(object sender, RoutedEventArgs e)
@@ -1617,14 +1705,24 @@ public sealed class ChristmasFrostOverlay
         if (_garlandCordVisual is null || _adornedRoot is null || _palette is null || _statusStrip is null)
             return;
 
-        if (!TryGetBounds(_statusStrip, _adornedRoot, out var rect) || rect.Width < 40)
+        if (!_statusStrip.IsVisible || !TryGetBounds(_statusStrip, _adornedRoot, out var rect) || rect.Width < 40)
         {
             _hasStripRect = false;
             _activeBulbCount = 0;
+            _cachedGarlandWidth = -1;
             ClearVisual(_garlandCordVisual);
             for (int i = 0; i < MaxBulbSlots; i++)
+            {
+                _bulbs[i].SwayX = 0;
+                _bulbs[i].SwayVel = 0;
+                _bulbs[i].GlowBoost = 0;
+                _bulbs[i].LastOpacity = 0;
                 if (_bulbs[i].Visual is { } v)
+                {
                     v.Opacity = 0;
+                    v.Offset = ParkedOffset;
+                }
+            }
             return;
         }
 

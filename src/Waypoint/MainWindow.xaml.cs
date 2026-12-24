@@ -254,6 +254,7 @@ public partial class MainWindow : Window
         Theme.Dress(this);
         ChristmasTheme.Attach(this, ChristmasOverlayHost, LogoHost);
         ChristmasTheme.EnabledChanged += ChristmasEnabledChanged;
+        StateChanged += (_, _) => { if (WindowState == WindowState.Minimized) StopChristmasBadgeAnimation(); };
         UpdateChristmasButton();
         Width = Math.Min(Width * Theme.Zoom, SystemParameters.WorkArea.Width);
         Height = Math.Min(Height * Theme.Zoom, SystemParameters.WorkArea.Height);
@@ -395,6 +396,7 @@ public partial class MainWindow : Window
         {
             _shared.Settings.Appearance = new AppearanceSettings();
             _shared.Settings.Save();
+            ChristmasTheme.SetEnabled(false);
             Theme.Apply(_shared.Settings.Appearance);
             UpdateChristmasButton();
         }
@@ -472,7 +474,7 @@ public partial class MainWindow : Window
         return brush;
     }
 
-    bool _christmasBadgeAnimating;
+    bool _christmasBadgeAnimating, _christmasBadgePlayed;
 
     void ToggleChristmas(object sender, RoutedEventArgs e)
     {
@@ -489,42 +491,51 @@ public partial class MainWindow : Window
 
     void UpdateChristmasBadgeAnimation(bool show)
     {
-        bool animate = show && !Theme.Current.ReduceMotion && SystemParameters.ClientAreaAnimation;
-        if (animate == _christmasBadgeAnimating) return;
-        _christmasBadgeAnimating = animate;
-        if (animate)
+        if (!show || Theme.Current.ReduceMotion || !SystemParameters.ClientAreaAnimation || WindowState == WindowState.Minimized)
         {
-            var bob = new DoubleAnimation(0, -5.5, TimeSpan.FromMilliseconds(650))
-            {
-                AutoReverse = true,
-                RepeatBehavior = RepeatBehavior.Forever,
-                EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
-            };
-            var pulseScale = new DoubleAnimation(1.0, 1.9, TimeSpan.FromMilliseconds(1300))
-            {
-                RepeatBehavior = RepeatBehavior.Forever,
-                EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
-            };
-            var pulseFade = new DoubleAnimation(0.55, 0.0, TimeSpan.FromMilliseconds(1300))
-            {
-                RepeatBehavior = RepeatBehavior.Forever,
-            };
-            ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, bob);
-            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulseScale);
-            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulseScale);
-            ChristmasBadgePulse.BeginAnimation(OpacityProperty, pulseFade);
+            StopChristmasBadgeAnimation();
+            return;
         }
-        else
+        if (_christmasBadgePlayed || _christmasBadgeAnimating) return;
+        _christmasBadgePlayed = true;
+        _christmasBadgeAnimating = true;
+        var bob = new DoubleAnimation(0, -5.5, TimeSpan.FromMilliseconds(650))
         {
-            ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, null);
-            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-            ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-            ChristmasBadgePulse.BeginAnimation(OpacityProperty, null);
-            ChristmasBadgeBounce.Y = 0;
-            ChristmasBadgePulseScale.ScaleX = 1;
-            ChristmasBadgePulseScale.ScaleY = 1;
-            ChristmasBadgePulse.Opacity = 0;
-        }
+            AutoReverse = true,
+            RepeatBehavior = new RepeatBehavior(3),
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = new SineEase { EasingMode = EasingMode.EaseInOut },
+        };
+        var pulseScale = new DoubleAnimation(1.0, 1.9, TimeSpan.FromMilliseconds(1300))
+        {
+            RepeatBehavior = new RepeatBehavior(3),
+            FillBehavior = FillBehavior.Stop,
+            EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseOut },
+        };
+        var pulseFade = new DoubleAnimation(0.55, 0.0, TimeSpan.FromMilliseconds(1300))
+        {
+            RepeatBehavior = new RepeatBehavior(3),
+            FillBehavior = FillBehavior.Stop,
+        };
+        pulseFade.Completed += (_, _) => StopChristmasBadgeAnimation();
+        ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, bob);
+        ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, pulseScale);
+        ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, pulseScale);
+        ChristmasBadgePulse.BeginAnimation(OpacityProperty, pulseFade);
+    }
+
+    void StopChristmasBadgeAnimation()
+    {
+        if (!_christmasBadgeAnimating) return;
+        _christmasBadgeAnimating = false;
+        ChristmasBadgeBounce.BeginAnimation(TranslateTransform.YProperty, null);
+        ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+        ChristmasBadgePulseScale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+        ChristmasBadgePulse.BeginAnimation(OpacityProperty, null);
+        ChristmasBadgeBounce.Y = 0;
+        ChristmasBadgePulseScale.ScaleX = 1;
+        ChristmasBadgePulseScale.ScaleY = 1;
+        ChristmasBadgePulse.Opacity = 0;
     }
 
     void ChristmasEnabledChanged(object? sender, bool _)

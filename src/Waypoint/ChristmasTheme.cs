@@ -47,6 +47,9 @@ public static class ChristmasTheme
     /// <summary>Whether the Christmas theme is currently enabled.</summary>
     public static bool IsEnabled => _isEnabled;
 
+    /// <summary>Whether overlays should actually run (enabled and not overridden by Windows High Contrast).</summary>
+    static bool OverlaysActive => _isEnabled && !SystemParameters.HighContrast;
+
     /// <summary>Raised whenever <see cref="IsEnabled"/> changes.</summary>
     public static event EventHandler<bool>? EnabledChanged;
 
@@ -102,19 +105,12 @@ public static class ChristmasTheme
         window.DpiChanged += OnWindowDpiChanged;
         window.Loaded += OnWindowLoaded;
 
-        if (_isEnabled)
-        {
-            ApplyContentCache(true);
+        bool active = OverlaysActive;
+        ApplyContentCache(active);
+        if (active)
             RefreshPaletteCore();
-            SetActiveCore(true);
-            UpdateRenderingLoop();
-        }
-        else
-        {
-            ApplyContentCache(false);
-            SetActiveCore(false);
-            UpdateRenderingLoop();
-        }
+        SetActiveCore(active);
+        UpdateRenderingLoop();
     }
 
     /// <summary>Detaches all Christmas overlays from <paramref name="window"/> and releases event hooks.</summary>
@@ -199,7 +195,8 @@ public static class ChristmasTheme
                 }
             }
 
-            if (enabled)
+            bool active = OverlaysActive;
+            if (active)
             {
                 ApplyContentCache(true);
                 // SetActiveCore refreshes palettes lazily/idempotently once — avoids double sprite baking!
@@ -217,21 +214,32 @@ public static class ChristmasTheme
         EnabledChanged?.Invoke(null, _isEnabled);
     }
 
-    /// <summary>Refreshes cached overlay palettes to match the current light/dark mode and colour scheme.</summary>
+    /// <summary>Refreshes cached overlay palettes to match the current light/dark mode, zoom, High Contrast, and scheme.</summary>
     public static void RefreshPalette()
     {
-        RunOnUi(() =>
+        RunOnUi(SyncOverlayStateAndPalette);
+    }
+
+    static void SyncOverlayStateAndPalette()
+    {
+        bool active = OverlaysActive;
+        if (!active)
         {
-            if (_isEnabled)
-                ApplyContentCache(true);
-            RefreshPaletteCore();
+            SetActiveCore(false);
+            ApplyContentCache(false);
             UpdateRenderingLoop();
-        });
+            return;
+        }
+
+        ApplyContentCache(true);
+        SetActiveCore(true);
+        RefreshPaletteCore();
+        UpdateRenderingLoop();
     }
 
     static void UpdateRenderingLoop()
     {
-        bool shouldRun = _isEnabled &&
+        bool shouldRun = OverlaysActive &&
                          _window is { IsLoaded: true } &&
                          !Theme.Current.ReduceMotion &&
                          SystemParameters.ClientAreaAnimation;
@@ -260,7 +268,7 @@ public static class ChristmasTheme
 
     static void OnRendering(object? sender, EventArgs e)
     {
-        if (!_isEnabled || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
+        if (!OverlaysActive || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
             return;
 
         // Guard against duplicate CompositionTarget.Rendering notifications for the same frame.
@@ -295,8 +303,6 @@ public static class ChristmasTheme
 
     static void OnThemeChanged()
     {
-        if (_isEnabled)
-            ApplyContentCache(true);
         if (_applyingTheme)
             return;
         RefreshPalette();
@@ -304,14 +310,14 @@ public static class ChristmasTheme
 
     static void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (_isEnabled)
+        if (OverlaysActive)
             ApplyContentCache(true);
         UpdateRenderingLoop();
     }
 
     static void OnWindowDpiChanged(object sender, DpiChangedEventArgs e)
     {
-        if (_isEnabled)
+        if (OverlaysActive)
             ApplyContentCache(true);
     }
 
@@ -390,7 +396,7 @@ public static class ChristmasTheme
 
     static void OnPreviewMouseMove(object sender, MouseEventArgs e)
     {
-        if (!_isEnabled || _snowOverlay is null || _window is null)
+        if (!OverlaysActive || _snowOverlay is null || _window is null)
             return;
 
         double now = PointerClock.Elapsed.TotalSeconds;
@@ -430,7 +436,7 @@ public static class ChristmasTheme
 
     static void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
-        if (!_isEnabled || _snowOverlay is null)
+        if (!OverlaysActive || _snowOverlay is null)
             return;
 
         _highRateUntilSec = PointerClock.Elapsed.TotalSeconds + 0.75;
@@ -441,7 +447,7 @@ public static class ChristmasTheme
 
     static void OnMouseLeave(object sender, MouseEventArgs e)
     {
-        if (!_isEnabled || !ReferenceEquals(e.OriginalSource, _window))
+        if (!OverlaysActive || !ReferenceEquals(e.OriginalSource, _window))
             return;
 
         _hasLastPointer = false;

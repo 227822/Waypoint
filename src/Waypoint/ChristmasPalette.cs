@@ -116,7 +116,7 @@ public static class ChristmasPalette
                     p[key] = Ensure(p[key], [key == "PrimaryFill" && isDark ? Colors.Black : Colors.White], ratio);
             }
 
-            Color[] surfaces = [p["Background"], p["Surface"], p["Sidebar"], p["ControlSurface"], p["InputSurface"], p["HoverSurface"], p["StatusSurface"]];
+            Color[] surfaces = [p["Background"], p["Surface"], p["ControlSurface"], p["InputSurface"], p["HoverSurface"], p["StatusSurface"]];
             p["Text"] = Ensure(p["Text"], surfaces, ratio);
             p["Muted"] = Ensure(p["Muted"], surfaces, ratio);
             foreach (string key in new[] { "Accent", "Success", "Warning", "Error" })
