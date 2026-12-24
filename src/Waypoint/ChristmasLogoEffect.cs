@@ -1,18 +1,23 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
 
 namespace Waypoint;
 
 /// <summary>
-/// Freezes the 38×38 sidebar Waypoint emblem with a crisp crystalline bezel, painted icy radial halo, translucent frost
-/// sheen, shimmering diagonal ice-glass glare streak, delicate corner frost cracks, puffy snow cap, and tiny icicles.
-/// Purely visual and click-through; zero idle CPU when inactive or under reduced motion.
+/// Freezes the 38×38 sidebar Waypoint emblem with a crisp crystalline bezel, breathing icy radial halo, translucent
+/// frost sheen, shimmering diagonal ice-glass glare streak, corner frost cracks, puffy snow cap, tiny icicles, and
+/// interactive hover/click frost shimmer, micro-pulse, and snow-cap sparkle bursts.
+/// Purely visual and passive (never swallows events); zero idle CPU when inactive or under reduced motion.
 /// </summary>
 public sealed class ChristmasLogoEffect
 {
     Grid? _host;
     FrozenLogoOverlay? _overlay;
+    Transform? _savedRenderTransform;
+    Point _savedOrigin;
+    readonly ScaleTransform _pulseTransform = new(1.0, 1.0);
     bool _active;
 
     public ChristmasLogoEffect()
@@ -30,13 +35,31 @@ public sealed class ChristmasLogoEffect
         Detach();
 
         _host = logoHost;
-        _overlay = new FrozenLogoOverlay();
+        _savedRenderTransform = logoHost.RenderTransform;
+        _savedOrigin = logoHost.RenderTransformOrigin;
+
+        _overlay = new FrozenLogoOverlay(_pulseTransform);
         _overlay.SetActive(_active);
         logoHost.Children.Add(_overlay);
+
+        logoHost.AddHandler(UIElement.MouseEnterEvent, new MouseEventHandler(OnHostMouseEnter), handledEventsToo: true);
+        logoHost.AddHandler(UIElement.MouseLeaveEvent, new MouseEventHandler(OnHostMouseLeave), handledEventsToo: true);
+        logoHost.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnHostMouseDown), handledEventsToo: true);
+
+        ApplyHostTransform();
     }
 
     public void Detach()
     {
+        if (_host is not null)
+        {
+            _host.RemoveHandler(UIElement.MouseEnterEvent, new MouseEventHandler(OnHostMouseEnter));
+            _host.RemoveHandler(UIElement.MouseLeaveEvent, new MouseEventHandler(OnHostMouseLeave));
+            _host.RemoveHandler(UIElement.PreviewMouseLeftButtonDownEvent, new MouseButtonEventHandler(OnHostMouseDown));
+            _host.RenderTransform = _savedRenderTransform ?? Transform.Identity;
+            _host.RenderTransformOrigin = _savedOrigin;
+        }
+
         if (_overlay is not null)
         {
             _overlay.SetActive(false);
@@ -44,24 +67,64 @@ public sealed class ChristmasLogoEffect
                 _host.Children.Remove(_overlay);
             _overlay = null;
         }
+
         _host = null;
+        _savedRenderTransform = null;
     }
 
     public void SetActive(bool active)
     {
         _active = active;
         _overlay?.SetActive(active);
+        ApplyHostTransform();
     }
 
     public void RefreshPalette()
     {
         _overlay?.RefreshPalette();
+        ApplyHostTransform();
     }
+
+    void ApplyHostTransform()
+    {
+        if (_host is null) return;
+        if (_active && !(Theme.Current.ReduceMotion || !SystemParameters.ClientAreaAnimation))
+        {
+            _host.RenderTransformOrigin = new Point(0.5, 0.5);
+            _host.RenderTransform = _pulseTransform;
+        }
+        else
+        {
+            _pulseTransform.ScaleX = 1.0;
+            _pulseTransform.ScaleY = 1.0;
+            _host.RenderTransform = _savedRenderTransform ?? Transform.Identity;
+            _host.RenderTransformOrigin = _savedOrigin;
+        }
+    }
+
+    void OnHostMouseEnter(object sender, MouseEventArgs e) => _overlay?.OnHoverEnter();
+    void OnHostMouseLeave(object sender, MouseEventArgs e) => _overlay?.OnHoverLeave();
+    void OnHostMouseDown(object sender, MouseButtonEventArgs e) => _overlay?.OnLogoClick();
 
     sealed class FrozenLogoOverlay : FrameworkElement
     {
         const double BoxSize = 38.0;
         const double Bevel = 5.5;
+        const int SpeckPoolSize = 28;
+
+        struct Speck
+        {
+            public bool Active;
+            public double X;
+            public double Y;
+            public double Vx;
+            public double Vy;
+            public double Age;
+            public double Life;
+            public double Size;
+            public bool Gold;
+            public MatrixTransform Transform;
+        }
 
         static readonly Geometry BezelOuter = CreateFacetedBezel(-1.5, -1.5, BoxSize + 3.0, BoxSize + 3.0, Bevel + 1.0);
         static readonly Geometry BezelInner = CreateFacetedBezel(0.2, 0.2, BoxSize - 0.4, BoxSize - 0.4, Bevel - 0.2);
@@ -75,18 +138,31 @@ public sealed class ChristmasLogoEffect
         static readonly Geometry CornerNotches = CreateCornerNotches();
         static readonly Geometry GlareBands = CreateGlareBands();
 
+        readonly ScaleTransform _pulseTransform;
         readonly MatrixTransform _glareTransform = new();
         readonly MatrixTransform _glintTopTransform = new();
         readonly MatrixTransform _glintBottomTransform = new();
+        readonly Speck[] _specks = new Speck[SpeckPoolSize];
+        readonly Random _rng = new(12252026);
+        int _speckCursor;
 
         bool _active;
         bool _hooked;
+        bool _hovered;
+        double _hoverBlend;
+        double _hoverShiver;
+        double _clickPop;
+        double _clickFlash;
+        double _glareTimer = 1.05;
+        double _glareProgress = -1.0;
+        double _idleSpeckTimer = 1.4;
         double _time;
         TimeSpan? _lastRenderingTime;
 
         Brush _haloBrush = Brushes.Transparent;
         Brush _sheenBrush = Brushes.Transparent;
         Brush _glareBrush = Brushes.Transparent;
+        Brush _flashBrush = Brushes.Transparent;
         Pen _bezelOuterPen = new();
         Pen _bezelInnerPen = new();
         Pen _notchPen = new();
@@ -98,11 +174,14 @@ public sealed class ChristmasLogoEffect
         Pen _icicleEdgePen = new();
         Pen _icicleHighlightPen = new();
         Brush[] _glintBrushes = [];
+        Brush _goldGlintBrush = Brushes.Transparent;
+        Brush _speckIceBrush = Brushes.Transparent;
 
         static bool IsReducedMotion => Theme.Current.ReduceMotion || !SystemParameters.ClientAreaAnimation;
 
-        public FrozenLogoOverlay()
+        public FrozenLogoOverlay(ScaleTransform pulseTransform)
         {
+            _pulseTransform = pulseTransform;
             IsHitTestVisible = false;
             Focusable = false;
             ClipToBounds = false;
@@ -110,6 +189,9 @@ public sealed class ChristmasLogoEffect
             VerticalAlignment = VerticalAlignment.Stretch;
             Margin = new Thickness(0);
             Visibility = Visibility.Collapsed;
+
+            for (int i = 0; i < _specks.Length; i++)
+                _specks[i].Transform = new MatrixTransform();
 
             RefreshPalette();
 
@@ -124,6 +206,14 @@ public sealed class ChristmasLogoEffect
 
             if (!_active)
             {
+                _hovered = false;
+                _hoverBlend = 0;
+                _hoverShiver = 0;
+                _clickPop = 0;
+                _clickFlash = 0;
+                for (int i = 0; i < _specks.Length; i++) _specks[i].Active = false;
+                _pulseTransform.ScaleX = 1.0;
+                _pulseTransform.ScaleY = 1.0;
                 DetachRendering();
                 Visibility = Visibility.Collapsed;
                 InvalidateVisual();
@@ -133,9 +223,79 @@ public sealed class ChristmasLogoEffect
             if (_time <= 0)
                 _time = 1.1;
 
+            _glareProgress = 0.0;
             Visibility = Visibility.Visible;
             UpdateRenderingHook();
             InvalidateVisual();
+        }
+
+        public void OnHoverEnter()
+        {
+            _hovered = true;
+            if (!_active || IsReducedMotion) return;
+
+            _hoverShiver = 1.0;
+            _glareProgress = 0.0;
+            _glareTimer = 0.0;
+            SpawnSpeckBurst(count: 7, speedMin: 18, speedMax: 44, fromCap: true);
+        }
+
+        public void OnHoverLeave()
+        {
+            _hovered = false;
+        }
+
+        public void OnLogoClick()
+        {
+            if (!_active || IsReducedMotion) return;
+
+            _clickPop = 1.0;
+            _clickFlash = 1.0;
+            _glareProgress = 0.0;
+            _glareTimer = 0.0;
+            SpawnSpeckBurst(count: 11, speedMin: 26, speedMax: 68, fromCap: false);
+        }
+
+        void SpawnSpeckBurst(int count, double speedMin, double speedMax, bool fromCap)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                ref Speck s = ref _specks[_speckCursor];
+                _speckCursor = (_speckCursor + 1) % SpeckPoolSize;
+
+                double x = fromCap ? 2.0 + _rng.NextDouble() * (BoxSize - 4.0) : BoxSize * 0.5 + (_rng.NextDouble() - 0.5) * 20.0;
+                double y = fromCap ? -2.0 + _rng.NextDouble() * 6.5 : BoxSize * 0.45 + (_rng.NextDouble() - 0.5) * 18.0;
+                double angle = fromCap
+                    ? -Math.PI * 0.9 + _rng.NextDouble() * Math.PI * 0.8
+                    : _rng.NextDouble() * Math.PI * 2.0;
+                double spd = speedMin + _rng.NextDouble() * (speedMax - speedMin);
+
+                s.Active = true;
+                s.X = x;
+                s.Y = y;
+                s.Vx = Math.Cos(angle) * spd;
+                s.Vy = Math.Sin(angle) * spd - 8.0;
+                s.Age = 0;
+                s.Life = 0.55 + _rng.NextDouble() * 0.45;
+                s.Size = 1.6 + _rng.NextDouble() * 1.9;
+                s.Gold = _rng.NextDouble() < 0.36;
+            }
+        }
+
+        void SpawnIdleSpeck()
+        {
+            ref Speck s = ref _specks[_speckCursor];
+            _speckCursor = (_speckCursor + 1) % SpeckPoolSize;
+
+            s.Active = true;
+            s.X = 4.0 + _rng.NextDouble() * (BoxSize - 8.0);
+            s.Y = 2.0 + _rng.NextDouble() * 4.5;
+            s.Vx = (_rng.NextDouble() - 0.5) * 10.0;
+            s.Vy = 12.0 + _rng.NextDouble() * 10.0;
+            s.Age = 0;
+            s.Life = 1.15 + _rng.NextDouble() * 0.65;
+            s.Size = 1.3 + _rng.NextDouble() * 1.2;
+            s.Gold = _rng.NextDouble() < 0.3;
         }
 
         public void RefreshPalette()
@@ -145,8 +305,8 @@ public sealed class ChristmasLogoEffect
             if (dark)
             {
                 _haloBrush = FrozenRadial(
-                    Color.FromArgb(118, 130, 224, 255),
-                    Color.FromArgb(52, 86, 186, 240),
+                    Color.FromArgb(124, 130, 224, 255),
+                    Color.FromArgb(56, 86, 186, 240),
                     Color.FromArgb(0, 64, 150, 220));
 
                 _sheenBrush = FrozenDiagonal(
@@ -154,12 +314,16 @@ public sealed class ChristmasLogoEffect
                     Color.FromArgb(14, 128, 214, 255),
                     Color.FromArgb(34, 96, 186, 240));
 
-                _glareBrush = FrozenGlare(Color.FromArgb(104, 240, 251, 255));
+                _glareBrush = FrozenGlare(Color.FromArgb(116, 240, 251, 255));
+                _flashBrush = FrozenRadial(
+                    Color.FromArgb(156, 248, 254, 255),
+                    Color.FromArgb(88, 230, 188, 102),
+                    Color.FromArgb(0, 140, 224, 255));
 
-                _bezelOuterPen = FrozenPen(Color.FromArgb(182, 162, 228, 255), 1.35);
-                _bezelInnerPen = FrozenPen(Color.FromArgb(128, 240, 251, 255), 0.75);
-                _notchPen = FrozenPen(Color.FromArgb(204, 238, 250, 255), 0.9);
-                _crackPen = FrozenPen(Color.FromArgb(142, 214, 244, 255), 0.7);
+                _bezelOuterPen = FrozenPen(Color.FromArgb(192, 162, 228, 255), 1.35);
+                _bezelInnerPen = FrozenPen(Color.FromArgb(136, 240, 251, 255), 0.75);
+                _notchPen = FrozenPen(Color.FromArgb(212, 238, 250, 255), 0.9);
+                _crackPen = FrozenPen(Color.FromArgb(146, 214, 244, 255), 0.7);
 
                 _snowCapBrush = FrozenVertical(
                     Color.FromArgb(248, 248, 252, 255),
@@ -173,14 +337,16 @@ public sealed class ChristmasLogoEffect
                 _icicleEdgePen = FrozenPen(Color.FromArgb(170, 134, 212, 248), 0.55);
                 _icicleHighlightPen = FrozenPen(Color.FromArgb(220, 250, 254, 255), 0.55);
 
-                _glintBrushes = OpacityBrushes(Color.FromRgb(244, 252, 255), [92, 168, 240]);
+                _glintBrushes = OpacityBrushes(Color.FromRgb(244, 252, 255), [96, 174, 244]);
+                _goldGlintBrush = FrozenSolid(Color.FromArgb(236, 238, 196, 102));
+                _speckIceBrush = FrozenSolid(Color.FromArgb(232, 228, 248, 255));
             }
             else
             {
-                // Light sidebar (#E9EDF2): crisp slate-cyan rim and outline keep ice, snow cap and icicles distinct.
+                // Light Snowy Alpine theme: crisp evergreen-tinted sidebar underneath so bright frost & gold read sharply.
                 _haloBrush = FrozenRadial(
-                    Color.FromArgb(92, 92, 174, 224),
-                    Color.FromArgb(40, 118, 192, 234),
+                    Color.FromArgb(98, 104, 188, 232),
+                    Color.FromArgb(44, 128, 200, 238),
                     Color.FromArgb(0, 148, 208, 242));
 
                 _sheenBrush = FrozenDiagonal(
@@ -188,26 +354,32 @@ public sealed class ChristmasLogoEffect
                     Color.FromArgb(16, 108, 184, 228),
                     Color.FromArgb(32, 82, 152, 204));
 
-                _glareBrush = FrozenGlare(Color.FromArgb(118, 255, 255, 255));
+                _glareBrush = FrozenGlare(Color.FromArgb(128, 255, 255, 255));
+                _flashBrush = FrozenRadial(
+                    Color.FromArgb(148, 255, 255, 255),
+                    Color.FromArgb(78, 230, 186, 98),
+                    Color.FromArgb(0, 130, 206, 242));
 
-                _bezelOuterPen = FrozenPen(Color.FromArgb(212, 74, 144, 196), 1.4);
-                _bezelInnerPen = FrozenPen(Color.FromArgb(196, 244, 251, 255), 0.85);
-                _notchPen = FrozenPen(Color.FromArgb(224, 58, 124, 178), 0.9);
+                _bezelOuterPen = FrozenPen(Color.FromArgb(216, 150, 222, 252), 1.4);
+                _bezelInnerPen = FrozenPen(Color.FromArgb(204, 246, 252, 255), 0.85);
+                _notchPen = FrozenPen(Color.FromArgb(228, 240, 250, 255), 0.9);
                 _crackPen = FrozenPen(Color.FromArgb(170, 230, 246, 255), 0.75);
 
                 _snowCapBrush = FrozenVertical(
                     Color.FromArgb(252, 255, 255, 255),
                     Color.FromArgb(244, 206, 228, 246));
-                _snowCapOutlinePen = FrozenPen(Color.FromArgb(182, 102, 152, 196), 0.75);
+                _snowCapOutlinePen = FrozenPen(Color.FromArgb(178, 118, 174, 214), 0.75);
                 _snowCapRimPen = FrozenPen(Color.FromArgb(238, 255, 255, 255), 0.95);
 
                 _icicleBrush = FrozenVertical(
                     Color.FromArgb(220, 228, 245, 255),
-                    Color.FromArgb(186, 108, 178, 222));
-                _icicleEdgePen = FrozenPen(Color.FromArgb(192, 78, 138, 186), 0.6);
+                    Color.FromArgb(186, 128, 198, 236));
+                _icicleEdgePen = FrozenPen(Color.FromArgb(186, 110, 176, 218), 0.6);
                 _icicleHighlightPen = FrozenPen(Color.FromArgb(232, 255, 255, 255), 0.6);
 
-                _glintBrushes = OpacityBrushes(Color.FromRgb(76, 146, 200), [84, 148, 212]);
+                _glintBrushes = OpacityBrushes(Color.FromRgb(240, 250, 255), [98, 170, 240]);
+                _goldGlintBrush = FrozenSolid(Color.FromArgb(238, 242, 198, 96));
+                _speckIceBrush = FrozenSolid(Color.FromArgb(230, 228, 248, 255));
             }
 
             UpdateRenderingHook();
@@ -259,7 +431,67 @@ public sealed class ChristmasLogoEffect
                 _lastRenderingTime = args.RenderingTime;
             }
 
-            _time += Math.Clamp(dt, 0.0, 0.05);
+            dt = Math.Clamp(dt, 0.0, 0.05);
+            _time += dt;
+
+            // Smooth hover aura blend
+            double hoverTarget = _hovered ? 1.0 : 0.0;
+            _hoverBlend += (hoverTarget - _hoverBlend) * Math.Min(1.0, dt * 10.0);
+
+            // Hover micro-shiver & click joyful pop
+            _hoverShiver = Math.Max(0.0, _hoverShiver - dt * 2.6);
+            _clickPop = Math.Max(0.0, _clickPop - dt * 3.0);
+            _clickFlash = Math.Max(0.0, _clickFlash - dt * 2.8);
+
+            double scale = 1.0 + _hoverBlend * 0.035;
+            if (_hoverShiver > 0.0)
+                scale += Math.Sin(_hoverShiver * Math.PI * 3.5) * 0.025 * _hoverShiver;
+            if (_clickPop > 0.0)
+                scale += Math.Sin(_clickPop * Math.PI) * 0.095;
+            _pulseTransform.ScaleX = scale;
+            _pulseTransform.ScaleY = scale;
+
+            // Periodic glare sweep (and immediate sweep triggered on hover/click)
+            _glareTimer += dt;
+            if (_glareProgress >= 0.0)
+            {
+                _glareProgress += dt / (_hovered ? 0.92 : 1.3);
+                if (_glareProgress >= 1.0)
+                    _glareProgress = -1.0;
+            }
+            else if (_glareTimer >= 4.8)
+            {
+                _glareTimer = 0.0;
+                _glareProgress = 0.0;
+            }
+
+            // Lazy ambient sparkle specks drifting off the snow cap
+            _idleSpeckTimer -= dt;
+            if (_idleSpeckTimer <= 0.0)
+            {
+                _idleSpeckTimer = _hovered ? 0.45 + _rng.NextDouble() * 0.35 : 1.55 + _rng.NextDouble() * 1.1;
+                SpawnIdleSpeck();
+            }
+
+            double drag = Math.Exp(-1.8 * dt);
+            for (int i = 0; i < _specks.Length; i++)
+            {
+                ref Speck s = ref _specks[i];
+                if (!s.Active) continue;
+
+                s.Age += dt;
+                if (s.Age >= s.Life)
+                {
+                    s.Active = false;
+                    continue;
+                }
+
+                s.Vx *= drag;
+                s.Vy = s.Vy * drag + 32.0 * dt;
+                s.X += s.Vx * dt;
+                s.Y += s.Vy * dt;
+            }
+
             InvalidateVisual();
         }
 
@@ -275,8 +507,13 @@ public sealed class ChristmasLogoEffect
             if (Math.Abs(sx - 1.0) > 0.01 || Math.Abs(sy - 1.0) > 0.01)
                 dc.PushTransform(new ScaleTransform(sx, sy));
 
-            // 1. Painted icy cyan radial glow halo behind/around the emblem (no blur cost)
-            dc.DrawEllipse(_haloBrush, null, new Point(BoxSize * 0.5, BoxSize * 0.52), 26.5, 25.5);
+            // 1. Breathing icy cyan radial glow halo behind/around the emblem (brightens on hover/click)
+            double breath = IsReducedMotion ? 1.0 : 0.90 + 0.12 * Math.Sin(_time * 1.65);
+            double haloScale = breath + _hoverBlend * 0.16 + _clickFlash * 0.14;
+            double haloOpacity = Math.Clamp(0.88 + _hoverBlend * 0.25 + _clickFlash * 0.3, 0.0, 1.0);
+            dc.PushOpacity(haloOpacity);
+            dc.DrawEllipse(_haloBrush, null, new Point(BoxSize * 0.5, BoxSize * 0.52), 26.5 * haloScale, 25.5 * haloScale);
+            dc.Pop();
 
             // 2. Translucent glacial ice-glass sheen + animated diagonal glare streak clipped inside the emblem
             dc.PushClip(GlareClip);
@@ -287,12 +524,13 @@ public sealed class ChristmasLogoEffect
             {
                 glareOffset = -2.0;
             }
+            else if (_glareProgress >= 0.0)
+            {
+                glareOffset = -36.0 + EaseInOut(_glareProgress) * 76.0;
+            }
             else
             {
-                // Smooth sweep every 5.2 seconds
-                double cycle = _time % 5.2;
-                double progress = cycle < 1.35 ? cycle / 1.35 : -1.0;
-                glareOffset = progress >= 0 ? -36.0 + EaseInOut(progress) * 76.0 : -60.0;
+                glareOffset = -60.0;
             }
 
             if (glareOffset > -50.0)
@@ -303,12 +541,25 @@ public sealed class ChristmasLogoEffect
                 dc.Pop();
             }
 
+            if (_clickFlash > 0.02)
+            {
+                dc.PushOpacity(_clickFlash * _clickFlash * 0.85);
+                dc.DrawRectangle(_flashBrush, null, new Rect(0, 0, BoxSize, BoxSize));
+                dc.Pop();
+            }
+
             // 3. Delicate frost crack lines near corners
             dc.DrawGeometry(null, _crackPen, FrostCracks);
             dc.Pop(); // end clip
 
-            // 4. Faceted crystalline ice bezel framing the emblem
+            // 4. Faceted crystalline ice bezel framing the emblem (extra bright crisp pass on hover/click)
             dc.DrawGeometry(null, _bezelOuterPen, BezelOuter);
+            if (_hoverBlend > 0.03 || _clickFlash > 0.03)
+            {
+                dc.PushOpacity(Math.Clamp(_hoverBlend * 0.65 + _clickFlash * 0.7, 0.0, 1.0));
+                dc.DrawGeometry(null, _bezelInnerPen, BezelOuter);
+                dc.Pop();
+            }
             dc.DrawGeometry(null, _bezelInnerPen, BezelInner);
             dc.DrawGeometry(null, _notchPen, CornerNotches);
 
@@ -320,23 +571,54 @@ public sealed class ChristmasLogoEffect
             dc.DrawGeometry(_snowCapBrush, _snowCapOutlinePen, SnowCapBody);
             dc.DrawGeometry(null, _snowCapRimPen, SnowCapRim);
 
-            // 7. Two tiny twinkling crystal star glints
+            // 7. Two twinkling crystal star glints (accented warmly with champagne gold on the lower corner)
+            double boost = 1.0 + _hoverBlend * 0.45 + _clickFlash * 0.6;
             double p1 = IsReducedMotion ? 0.88 : 0.5 + 0.5 * Math.Sin(_time * 2.1);
-            double p2 = IsReducedMotion ? 0.72 : 0.5 + 0.5 * Math.Sin(_time * 2.6 + 2.3);
-            DrawGlint(dc, _glintTopTransform, 5.2, -2.5, 3.0 * (0.7 + 0.35 * p1), p1);
-            DrawGlint(dc, _glintBottomTransform, 36.2, 33.8, 2.8 * (0.7 + 0.35 * p2), p2);
+            double p2 = IsReducedMotion ? 0.78 : 0.5 + 0.5 * Math.Sin(_time * 2.6 + 2.3);
+            DrawGlint(dc, _glintTopTransform, 5.2, -2.5, 3.0 * (0.7 + 0.35 * p1) * boost, p1, gold: false);
+            DrawGlint(dc, _glintBottomTransform, 36.2, 33.8, 2.8 * (0.7 + 0.35 * p2) * boost, p2, gold: true);
+
+            // 8. Fluttering snow & champagne-gold sparkle specks
+            for (int i = 0; i < _specks.Length; i++)
+            {
+                ref Speck s = ref _specks[i];
+                if (!s.Active) continue;
+
+                double lifeT = 1.0 - s.Age / s.Life;
+                double alpha = lifeT * lifeT * 0.9;
+                if (alpha <= 0.02) continue;
+
+                double scale = s.Size * (0.55 + 0.5 * lifeT);
+                s.Transform.Matrix = new Matrix(scale, 0, 0, scale, s.X, s.Y);
+                dc.PushOpacity(alpha);
+                dc.PushTransform(s.Transform);
+                dc.DrawGeometry(s.Gold ? _goldGlintBrush : _speckIceBrush, null, GlintStar);
+                dc.Pop();
+                dc.Pop();
+            }
 
             if (Math.Abs(sx - 1.0) > 0.01 || Math.Abs(sy - 1.0) > 0.01)
                 dc.Pop();
         }
 
-        void DrawGlint(DrawingContext dc, MatrixTransform transform, double x, double y, double scale, double pulse)
+        void DrawGlint(DrawingContext dc, MatrixTransform transform, double x, double y, double scale, double pulse, bool gold)
         {
-            if (_glintBrushes.Length == 0 || pulse < 0.25) return;
-            int idx = Math.Clamp((int)((pulse - 0.25) / 0.75 * _glintBrushes.Length), 0, _glintBrushes.Length - 1);
+            if (pulse < 0.22) return;
+            Brush brush;
+            if (gold)
+            {
+                brush = _goldGlintBrush;
+            }
+            else
+            {
+                if (_glintBrushes.Length == 0) return;
+                int idx = Math.Clamp((int)((pulse - 0.22) / 0.78 * _glintBrushes.Length), 0, _glintBrushes.Length - 1);
+                brush = _glintBrushes[idx];
+            }
+
             transform.Matrix = new Matrix(scale, 0, 0, scale, x, y);
             dc.PushTransform(transform);
-            dc.DrawGeometry(_glintBrushes[idx], null, GlintStar);
+            dc.DrawGeometry(brush, null, GlintStar);
             dc.Pop();
         }
 
@@ -532,6 +814,13 @@ public sealed class ChristmasLogoEffect
                 list[i] = b;
             }
             return list;
+        }
+
+        static Brush FrozenSolid(Color color)
+        {
+            var b = new SolidColorBrush(color);
+            b.Freeze();
+            return b;
         }
 
         static Pen FrozenPen(Color color, double thickness)

@@ -30,8 +30,9 @@ static class Theme
         bool light = SystemLight, contrast = SystemParameters.HighContrast;
         IsDark = ThemePalette.IsDark(Current, light);
         var resources = Application.Current.Resources;
-        var palette = ThemePalette.Build(Current, light);
-        var shell = ThemePalette.Shell(palette, Current, IsDark);
+        bool christmas = ChristmasTheme.IsEnabled && !contrast;
+        var palette = christmas ? ChristmasPalette.Build(Current, IsDark) : ThemePalette.Build(Current, light);
+        var shell = christmas ? ChristmasPalette.Shell(palette, Current, IsDark) : ThemePalette.Shell(palette, Current, IsDark);
         foreach (var (key, color) in palette.Concat(shell)) resources[key] = Frozen(color);
         if (contrast) UseSystemColors(resources);
 
@@ -62,6 +63,12 @@ static class Theme
     /// <summary>The emblem: the unchanged artwork on the default scheme, recoloured to the scheme's accent on the others.</summary>
     static void Brand(ResourceDictionary resources, Dictionary<string, Color> palette, bool contrast)
     {
+        if (ChristmasTheme.IsEnabled && !contrast)
+        {
+            var (logoSurface, logoDetail, logoInk) = ChristmasPalette.LogoColors(palette, IsDark);
+            resources["BrandArtwork"] = WaypointArtwork.Create(logoSurface, logoDetail, logoInk, false, Current.IncreaseContrast);
+            return;
+        }
         if (!contrast && Current.Scheme == ThemePalette.DefaultScheme && !Current.IncreaseContrast)
         {
             resources["BrandArtwork"] = WaypointArtwork.Original;

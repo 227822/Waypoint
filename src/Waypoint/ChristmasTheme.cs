@@ -1,32 +1,44 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Waypoint;
 
 /// <summary>
-/// Coordinates Waypoint's purely visual, toggleable Christmas overlay effects (window-wide snowfall,
-/// frosted sidebar emblem, icy button hover glaze, snow-capped cards, and header fairy lights).
-/// Never modifies <see cref="AppearanceSettings"/> or replaces <c>Shell.*</c> resources.
+/// Coordinates Waypoint's toggleable Christmas theme: swaps in <see cref="ChristmasPalette"/> via
+/// <see cref="Theme.Apply"/> (restoring the user's exact saved theme when turned off), drives snowfall,
+/// frosted sidebar emblem, icy button hover glaze, snow-capped cards, and header fairy lights, and
+/// forwards passive pointer events for interactive winter physics without swallowing any input.
 /// </summary>
 public static class ChristmasTheme
 {
+    static readonly Stopwatch PointerClock = Stopwatch.StartNew();
+
     static MainWindow? _window;
     static Grid? _snowOverlayHost;
     static ChristmasSnowOverlay? _snowOverlay;
     static ChristmasLogoEffect? _logoEffect;
     static ChristmasFrostOverlay? _frostOverlay;
+    static MouseEventHandler? _mouseMoveHandler;
+    static MouseButtonEventHandler? _mouseDownHandler;
+    static MouseEventHandler? _mouseLeaveHandler;
+    static Point _lastPointerPos;
+    static double _lastPointerTime;
+    static bool _hasLastPointer;
     static bool _isEnabled;
     static bool _subscribedToTheme;
+    static bool _applyingTheme;
 
-    /// <summary>Whether the Christmas visual overlay is currently enabled.</summary>
+    /// <summary>Whether the Christmas theme is currently enabled.</summary>
     public static bool IsEnabled => _isEnabled;
 
     /// <summary>Raised whenever <see cref="IsEnabled"/> changes.</summary>
     public static event EventHandler<bool>? EnabledChanged;
 
     /// <summary>
-    /// Attaches the Christmas overlay layers to <paramref name="window"/> without altering existing
-    /// control templates, layout, input handling, or theme resources.
+    /// Attaches the Christmas overlay layers and passive pointer listeners to <paramref name="window"/>
+    /// without altering existing control templates, layout, or input handling.
     /// </summary>
     public static void Attach(MainWindow window, Grid snowOverlayHost, Grid logoHost)
     {
@@ -58,6 +70,13 @@ public static class ChristmasTheme
         frost.Attach(window);
         _frostOverlay = frost;
 
+        _mouseMoveHandler = OnPreviewMouseMove;
+        _mouseDownHandler = OnPreviewMouseLeftButtonDown;
+        _mouseLeaveHandler = OnMouseLeave;
+        window.AddHandler(UIElement.PreviewMouseMoveEvent, _mouseMoveHandler, handledEventsToo: true);
+        window.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent, _mouseDownHandler, handledEventsToo: true);
+        window.AddHandler(UIElement.MouseLeaveEvent, _mouseLeaveHandler, handledEventsToo: true);
+
         if (!_subscribedToTheme)
         {
             Theme.Changed += OnThemeChanged;
@@ -87,6 +106,18 @@ public static class ChristmasTheme
 
         window.Closed -= OnWindowClosed;
 
+        if (_mouseMoveHandler is not null)
+            window.RemoveHandler(UIElement.PreviewMouseMoveEvent, _mouseMoveHandler);
+        if (_mouseDownHandler is not null)
+            window.RemoveHandler(UIElement.PreviewMouseLeftButtonDownEvent, _mouseDownHandler);
+        if (_mouseLeaveHandler is not null)
+            window.RemoveHandler(UIElement.MouseLeaveEvent, _mouseLeaveHandler);
+
+        _mouseMoveHandler = null;
+        _mouseDownHandler = null;
+        _mouseLeaveHandler = null;
+        _hasLastPointer = false;
+
         if (_subscribedToTheme)
         {
             Theme.Changed -= OnThemeChanged;
@@ -109,23 +140,37 @@ public static class ChristmasTheme
         _window = null;
     }
 
-    /// <summary>Toggles the Christmas visual overlay on or off and returns the new state.</summary>
+    /// <summary>Toggles the Christmas theme on or off and returns the new state.</summary>
     public static bool Toggle()
     {
         SetEnabled(!_isEnabled);
         return _isEnabled;
     }
 
-    /// <summary>Enables or disables the Christmas visual overlay with zero idle overhead when disabled.</summary>
+    /// <summary>Enables or disables the Christmas theme, swapping the full holiday palette and overlays cleanly.</summary>
     public static void SetEnabled(bool enabled)
     {
         if (_isEnabled == enabled)
             return;
 
         _isEnabled = enabled;
+        _hasLastPointer = false;
 
         RunOnUi(() =>
         {
+            if (!_applyingTheme)
+            {
+                _applyingTheme = true;
+                try
+                {
+                    Theme.Apply(Theme.Current);
+                }
+                finally
+                {
+                    _applyingTheme = false;
+                }
+            }
+
             if (enabled)
             {
                 RefreshPaletteCore();
@@ -146,7 +191,60 @@ public static class ChristmasTheme
         RunOnUi(RefreshPaletteCore);
     }
 
-    static void OnThemeChanged() => RefreshPalette();
+    static void OnThemeChanged()
+    {
+        if (_applyingTheme)
+            return;
+        RefreshPalette();
+    }
+
+    static void OnPreviewMouseMove(object sender, MouseEventArgs e)
+    {
+        if (!_isEnabled || _snowOverlay is null || _window is null)
+            return;
+
+        Point pos = e.GetPosition(_snowOverlay);
+        double now = PointerClock.Elapsed.TotalSeconds;
+        Vector velocity = default;
+
+        if (_hasLastPointer)
+        {
+            double dt = now - _lastPointerTime;
+            if (dt > 0.002 && dt < 0.25)
+            {
+                double vx = Math.Clamp((pos.X - _lastPointerPos.X) / dt, -2400.0, 2400.0);
+                double vy = Math.Clamp((pos.Y - _lastPointerPos.Y) / dt, -2400.0, 2400.0);
+                velocity = new Vector(vx, vy);
+            }
+        }
+
+        _lastPointerPos = pos;
+        _lastPointerTime = now;
+        _hasLastPointer = true;
+
+        _snowOverlay.NotifyPointerMove(pos, velocity);
+        _frostOverlay?.NotifyPointerMove(pos, velocity);
+    }
+
+    static void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (!_isEnabled || _snowOverlay is null)
+            return;
+
+        Point pos = e.GetPosition(_snowOverlay);
+        _snowOverlay.NotifyClick(pos);
+        _frostOverlay?.NotifyClick(pos);
+    }
+
+    static void OnMouseLeave(object sender, MouseEventArgs e)
+    {
+        if (!_isEnabled || !ReferenceEquals(e.OriginalSource, _window))
+            return;
+
+        _hasLastPointer = false;
+        _snowOverlay?.NotifyPointerLeave();
+        _frostOverlay?.NotifyPointerLeave();
+    }
 
     static void OnWindowClosed(object? sender, EventArgs e)
     {
