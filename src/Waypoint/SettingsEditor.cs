@@ -133,7 +133,7 @@ sealed class SettingsEditor : StackPanel
     /// the choice also replaces the state the search would restore, so clearing it keeps what the player asked for.</summary>
     void ExpandAll(bool expanded)
     {
-        _choice = expanded;
+        _choice = _query.Length > 0 ? expanded : null;
         Visit(_roots);
         void Visit(List<SettingNode> nodes)
         {

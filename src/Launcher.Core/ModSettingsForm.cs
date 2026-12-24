@@ -308,8 +308,9 @@ public sealed class ModSettingsForm
     static string[] Words(string query) => query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
 
     /// <summary>Whether two queries match the same settings: the same words, whatever their case, order and spacing.</summary>
-    public static bool SameSearch(string a, string b) =>
-        Words(a).ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Words(b));
+    public static bool SameSearch(string? a, string? b) =>
+        string.Equals(a, b, StringComparison.OrdinalIgnoreCase)
+        || Words(a ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Words(b ?? ""));
 
     /// <summary>Whether <paramref name="setting"/> matches every whitespace-separated search token across its key,
     /// title, description, unit, option labels/values, and localized forms.</summary>

@@ -316,6 +316,8 @@ public class SettingsFormTests : IDisposable
         var tools = Tools(editor);
         var search = SearchBox(editor);
         var expanders = Walk(editor).OfType<Expander>().ToArray();
+        int edits = 0;
+        editor.Edited += () => edits++;
 
         Click(editor, "Expand all");
         Assert.All(expanders, e => Assert.True(e.IsExpanded));
@@ -343,20 +345,23 @@ public class SettingsFormTests : IDisposable
         search.Text = "";
         Assert.All(expanders, e => Assert.True(e.IsExpanded));
         Assert.False(editor.Dirty);
+        Assert.Equal(0, edits);
     });
 
     [Theory]
-    [InlineData("ACTIVE", false)]
-    [InlineData("  active ", false)]
-    [InlineData("active active", false)]
-    [InlineData("activ", true)]
-    public void Only_another_search_opens_a_group_closed_by_its_header(string next, bool opens) => OnSta(() =>
+    [InlineData("active", "ACTIVE", false)]
+    [InlineData("active", "  active ", false)]
+    [InlineData("active", "active active", false)]
+    [InlineData("act ive", "ive act", false)]
+    [InlineData("active", "activ", true)]
+    [InlineData("act ive", "ive", true)]
+    public void Only_another_search_opens_a_group_closed_by_its_header(string first, string next, bool opens) => OnSta(() =>
     {
         var editor = new SettingsEditor(Load());
         Tools(editor).Children.OfType<CheckBox>().Single().IsChecked = true;
         var search = SearchBox(editor);
         var nested = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
-        search.Text = "active";
+        search.Text = first;
         Assert.True(nested.IsExpanded);
         nested.IsExpanded = false;
         search.Text = next;
@@ -370,6 +375,10 @@ public class SettingsFormTests : IDisposable
         Assert.True(ModSettingsForm.SameSearch("", "  "));
         Assert.False(ModSettingsForm.SameSearch("mode b", "mode"));
         Assert.False(ModSettingsForm.SameSearch("mode b", "modeb"));
+        Assert.True(ModSettingsForm.SameSearch(null, null));
+        Assert.True(ModSettingsForm.SameSearch(null, " "));
+        Assert.False(ModSettingsForm.SameSearch(null, "mode"));
+        Assert.False(ModSettingsForm.SameSearch("mode", null));
     }
 
     [Fact]
@@ -410,6 +419,7 @@ public class SettingsFormTests : IDisposable
         Gap(advanced, buttons[0]);
         // One to a row.
         Lay(editor, Math.Max(a, Math.Max(b, c)) + 1);
+        Assert.Equal(4, Top(advanced), 3);
         Gap(advanced, buttons[0]);
         Gap(buttons[0], buttons[1]);
     });
@@ -420,6 +430,8 @@ public class SettingsFormTests : IDisposable
     [InlineData("choices", "Collapse all", false)]
     [InlineData("group", "Collapse all", false)]
     [InlineData("list", "Expand all", true)]
+    [InlineData("map", "Expand all", true)]
+    [InlineData("choices", "Expand all", true)]
     [InlineData("group", "Expand all", true)]
     public void An_entry_added_during_a_search_follows_the_last_button(string type, string button, bool expanded) => OnSta(() =>
     {
@@ -469,12 +481,18 @@ public class SettingsFormTests : IDisposable
 
     [Theory]
     [InlineData("group", "Collapse all", true)]
+    [InlineData("advanced group", "Expand all", false)]
     [InlineData("list", "Expand all", false)]
     public void An_entry_added_outside_a_search_starts_as_usual(string type, string button, bool open) => OnSta(() =>
     {
-        string rest = type == "group" ? """ "settings":{"x":{"type":"number","default":1}} """ : """ "default":[],"item":{"type":"number","default":1} """;
+        string rest = type switch
+        {
+            "group" => """ "settings":{"x":{"type":"number","default":1}} """,
+            "advanced group" => """ "advanced":true,"settings":{"x":{"type":"number","default":1}} """,
+            _ => """ "default":[],"item":{"type":"number","default":1} """,
+        };
         var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"outer":{"type":"list","default":[],"item":{"type":"TYPE",REST}},"other":{"type":"list","default":[],"item":{"type":"number","default":1}}}}"""
-            .Replace("TYPE", type).Replace("REST", rest)));
+            .Replace("TYPE", type.Split(' ')[^1]).Replace("REST", rest)));
         Click(editor, button);
         var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
         Click(outer, "Add entry");
