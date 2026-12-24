@@ -28,13 +28,13 @@ public static class ChristmasPalette
                 ["Background"] = Parse("#0E1718"),
                 ["Surface"] = Parse("#152325"),
                 ["Sidebar"] = Parse("#0F2B24"),
-                ["Text"] = Parse("#F2F5F4"),
-                ["Muted"] = Parse("#9EB6B3"),
+                ["Text"] = Parse("#F5F7F6"),
+                ["Muted"] = Parse("#B6CBC8"),
                 ["ControlSurface"] = Parse("#1C2F32"),
                 ["InputSurface"] = Parse("#0E1718"),
                 ["HoverSurface"] = Parse("#223B3E"),
                 ["SelectedSurface"] = Parse("#1E463C"),
-                ["SelectedText"] = Parse("#F2F5F4"),
+                ["SelectedText"] = Parse("#F5F7F6"),
                 ["Outline"] = Parse("#4B6D70"),
                 ["Accent"] = Parse("#E6B655"),
                 ["PrimaryFill"] = Parse("#C83242"),
@@ -43,11 +43,11 @@ public static class ChristmasPalette
                 ["AccentSurface"] = Parse("#16362E"),
                 ["StatusSurface"] = Parse("#142B2E"),
                 ["BadgeSurface"] = Parse("#1D3739"),
-                ["BadgeText"] = Parse("#E6F2EE"),
+                ["BadgeText"] = Parse("#E8F3F0"),
                 ["Success"] = Parse("#4CC38A"),
                 ["Warning"] = Parse("#F0B24C"),
                 ["Error"] = Parse("#F05C68"),
-                ["CaptionIcon"] = Parse("#9EB6B3"),
+                ["CaptionIcon"] = Parse("#B6CBC8"),
                 ["ScrollThumb"] = Parse("#3B5A5D"),
                 ["CheckMark"] = black,
                 ["CloseHover"] = Parse("#C83242"),
@@ -55,31 +55,31 @@ public static class ChristmasPalette
             }
             : new Dictionary<string, Color>
             {
-                // Snowy Alpine Cabin & Holly
+                // Snowy Alpine Cabin & Holly (high-contrast dark pine typography on crisp snow)
                 ["Background"] = Parse("#F7F9F7"),
                 ["Surface"] = Parse("#FFFFFF"),
                 ["Sidebar"] = Parse("#184D3D"),
-                ["Text"] = Parse("#1A2624"),
-                ["Muted"] = Parse("#506662"),
+                ["Text"] = Parse("#0F1A17"),
+                ["Muted"] = Parse("#2D3F3B"),
                 ["ControlSurface"] = Parse("#EBF1EE"),
                 ["InputSurface"] = Parse("#FFFFFF"),
-                ["HoverSurface"] = Parse("#E0ECE7"),
-                ["SelectedSurface"] = Parse("#D4E7DF"),
-                ["SelectedText"] = Parse("#1A2624"),
-                ["Outline"] = Parse("#7E968D"),
-                ["Accent"] = Parse("#1D6E52"),
+                ["HoverSurface"] = Parse("#DCE8E2"),
+                ["SelectedSurface"] = Parse("#CFE3DA"),
+                ["SelectedText"] = Parse("#0F1A17"),
+                ["Outline"] = Parse("#6D877D"),
+                ["Accent"] = Parse("#165E46"),
                 ["PrimaryFill"] = Parse("#B82635"),
                 ["AccentText"] = white,
                 ["Focus"] = Parse("#9B6A10"),
                 ["AccentSurface"] = Parse("#E2EFE9"),
                 ["StatusSurface"] = Parse("#E6F0EC"),
-                ["BadgeSurface"] = Parse("#E3ECE8"),
-                ["BadgeText"] = Parse("#1C4538"),
-                ["Success"] = Parse("#1E7F4F"),
-                ["Warning"] = Parse("#A86200"),
-                ["Error"] = Parse("#B82635"),
-                ["CaptionIcon"] = Parse("#506662"),
-                ["ScrollThumb"] = Parse("#8AA299"),
+                ["BadgeSurface"] = Parse("#E1ECE7"),
+                ["BadgeText"] = Parse("#122621"),
+                ["Success"] = Parse("#176B44"),
+                ["Warning"] = Parse("#8C5000"),
+                ["Error"] = Parse("#A8202E"),
+                ["CaptionIcon"] = Parse("#2D3F3B"),
+                ["ScrollThumb"] = Parse("#7C978C"),
                 ["CheckMark"] = white,
                 ["CloseHover"] = Parse("#B82635"),
                 ["CloseText"] = white,
@@ -140,7 +140,8 @@ public static class ChristmasPalette
         Color sidebar = palette["Sidebar"];
         Color selected = isDark ? Parse("#1D5442") : Parse("#246B54");
         Color sidebarText = isDark ? Parse("#F0F6F3") : Parse("#ECF6F1");
-        Color border = isDark ? Parse("#2A4346") : Parse("#D5E0DB");
+        Color border = isDark ? Parse("#2A4346") : Parse("#B8C9C2");
+        Color idle = isDark ? Parse("#A4BAB6") : Parse("#3E524D");
 
         if (settings.Vision == "Grayscale")
         {
@@ -150,6 +151,8 @@ public static class ChristmasPalette
             sidebarText = Color.FromRgb(gText, gText, gText);
             byte gBorder = Gray(border);
             border = Color.FromRgb(gBorder, gBorder, gBorder);
+            byte gIdle = Gray(idle);
+            idle = Color.FromRgb(gIdle, gIdle, gIdle);
         }
 
         Color strong = Colors.White;
@@ -182,7 +185,7 @@ public static class ChristmasPalette
             ["Shell.Good"] = good,
             ["Shell.Warning"] = palette["Warning"],
             ["Shell.Error"] = palette["Error"],
-            ["Shell.Idle"] = Mix(palette["Muted"], page, 0.25),
+            ["Shell.Idle"] = idle,
             ["Shell.UpdateBack"] = Mix(page, good, isDark ? 0.16 : 0.12),
             ["Shell.UpdateBorder"] = Mix(page, good, 0.48),
             ["Shell.UpdateText"] = text,

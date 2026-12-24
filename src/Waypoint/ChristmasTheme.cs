@@ -178,7 +178,7 @@ public static class ChristmasTheme
 
             if (enabled)
             {
-                RefreshPaletteCore();
+                // SetActiveCore refreshes palettes lazily/idempotently once — avoids double sprite baking!
                 SetActiveCore(true);
             }
             else
@@ -239,7 +239,7 @@ public static class ChristmasTheme
         _hasLastPointer = true;
 
         _snowOverlay.NotifyPointerMove(pos, velocity);
-        _frostOverlay?.NotifyPointerMove(pos, velocity);
+        _frostOverlay?.NotifyPointerMove(pos, velocity, e.OriginalSource as DependencyObject);
     }
 
     static void OnPreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)

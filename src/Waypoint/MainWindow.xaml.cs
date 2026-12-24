@@ -245,7 +245,6 @@ public partial class MainWindow : Window
         L.Current.PropertyChanged += (_, _) => ShowLanguage();
         Theme.Changed += () =>
         {
-            ChristmasTheme.RefreshPalette();
             ShowTheme();
             ShowStatus(_shared.Monitor.Latest);
         };
@@ -396,7 +395,6 @@ public partial class MainWindow : Window
             _shared.Settings.Appearance = new AppearanceSettings();
             _shared.Settings.Save();
             Theme.Apply(_shared.Settings.Appearance);
-            ChristmasTheme.RefreshPalette();
             UpdateChristmasButton();
         }
         else return;
@@ -458,7 +456,6 @@ public partial class MainWindow : Window
         _shared.Settings.Appearance = Theme.Current with { Mode = next };
         _shared.Settings.Save();
         Theme.Apply(_shared.Settings.Appearance);
-        ChristmasTheme.RefreshPalette();
         UpdateChristmasButton();
     }
 

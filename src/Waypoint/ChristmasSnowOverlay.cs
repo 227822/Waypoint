@@ -1,26 +1,30 @@
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 
 namespace Waypoint;
 
 /// <summary>
-/// Purely visual, click-through layered snowfall overlay powered by pre-baked frozen <see cref="RenderTargetBitmap"/>
+/// Purely visual, click-through layered snowfall overlay powered by lazily baked frozen <see cref="RenderTargetBitmap"/>
 /// sprites for near-zero CPU/GPU cost (no per-frame gradients, geometries, <c>PushOpacity</c>, or <c>OpacityMask</c>).
-/// Throttles updates to ~36 FPS, fades flakes cleanly near the bottom edge, and collapses with zero idle cost when inactive.
+/// Driven by a background <see cref="DispatcherTimer"/> (~25 FPS idle, ~30 FPS during bursts) with zero VSync spinning
+/// and zero startup/idle cost when inactive.
 /// </summary>
 public sealed class ChristmasSnowOverlay : FrameworkElement
 {
-    const int BokehCount = 26;
-    const int MediumCount = 32;
-    const int ForegroundCount = 10;
+    const int BokehCount = 22;
+    const int MediumCount = 26;
+    const int ForegroundCount = 8;
     const int TotalFlakes = BokehCount + MediumCount + ForegroundCount;
     const int TrailPoolSize = 48;
     const int BurstPoolSize = 40;
     const int OpacityLevels = 4;
     const int FlakeBuckets = 3;
     const double BottomFadeHeight = 52.0;
-    const double MinFrameInterval = 1.0 / 36.0;
+    const double IdleIntervalMs = 40.0;   // ~25 FPS idle
+    const double ActiveIntervalMs = 33.0; // ~30 FPS during active bursts/pointer wake
     const double CornerSpriteW = 190.0;
     const double CornerSpriteH = 115.0;
 
@@ -68,6 +72,8 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
     readonly Sparkle[] _trail = new Sparkle[TrailPoolSize];
     readonly Sparkle[] _burst = new Sparkle[BurstPoolSize];
     readonly Random _fxRng = new(20261224);
+    readonly Stopwatch _clock = new();
+    readonly DispatcherTimer _timer;
 
     int _trailCursor;
     int _burstCursor;
@@ -78,12 +84,13 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
     bool _pointerActive;
     Point _pointerPos;
     Vector _pointerVel;
+    double _activeFxCooldown;
+    bool _fastRate;
 
     bool _active;
-    bool _hooked;
-    bool _paletteReady;
+    bool? _bakedIsDark;
     double _time;
-    TimeSpan? _lastTickTime;
+    double _lastTickSec;
 
     // Pre-baked frozen texture sprites (rebuilt ONLY in RefreshPalette)
     BitmapSource[] _bokehSprites = [];
@@ -109,7 +116,12 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
 
         GenerateFlakes();
         InitSparklePools();
-        RefreshPalette();
+
+        _timer = new DispatcherTimer(DispatcherPriority.Background)
+        {
+            Interval = TimeSpan.FromMilliseconds(IdleIntervalMs),
+        };
+        _timer.Tick += OnTick;
 
         Loaded += OnLoaded;
         Unloaded += OnUnloaded;
@@ -119,40 +131,56 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
     {
         if (_active == active)
         {
-            UpdateRenderingHook();
+            UpdateTimerState();
             return;
         }
 
         _active = active;
-        _lastTickTime = null;
         _pointerActive = false;
         _hasLastTrailPos = false;
         _trailDistAccum = 0;
+        _activeFxCooldown = 0;
 
         if (!_active)
         {
-            DetachRendering();
+            StopTimer();
             ClearParticles();
             Visibility = Visibility.Collapsed;
             InvalidateVisual();
             return;
         }
 
-        if (!_paletteReady)
-            RefreshPalette();
+        EnsureSpritesBaked();
 
         if (_time <= 0)
             _time = 2.4;
 
         Visibility = Visibility.Visible;
-        UpdateRenderingHook();
+        UpdateTimerState();
         InvalidateVisual();
     }
 
     public void RefreshPalette()
     {
+        if (_active)
+        {
+            EnsureSpritesBaked();
+            UpdateTimerState();
+            InvalidateVisual();
+        }
+        else
+        {
+            UpdateTimerState();
+        }
+    }
+
+    void EnsureSpritesBaked()
+    {
         bool isDark = Theme.IsDark;
-        _paletteReady = true;
+        if (_bakedIsDark == isDark)
+            return;
+
+        _bakedIsDark = isDark;
 
         if (isDark)
         {
@@ -233,10 +261,6 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
                 Color.FromArgb(0, 188, 218, 244),
                 Color.FromArgb(52, 96, 148, 194));
         }
-
-        UpdateRenderingHook();
-        if (_active)
-            InvalidateVisual();
     }
 
     public void NotifyPointerMove(Point position, Vector velocity)
@@ -250,6 +274,7 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
         _pointerActive = true;
         _pointerPos = position;
         _pointerVel = velocity;
+        _activeFxCooldown = 0.55;
 
         if (!_hasLastTrailPos)
         {
@@ -329,6 +354,8 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
             byte kind = i % 2 == 0 ? (byte)2 : (byte)3;
             SpawnBurst(position, angle, spd, kind, kind == 2 ? 4.8 + _fxRng.NextDouble() * 2.0 : 3.8 + _fxRng.NextDouble() * 1.4, 0.62 + _fxRng.NextDouble() * 0.2);
         }
+
+        _activeFxCooldown = 0.85;
     }
 
     public void NotifyPointerLeave()
@@ -363,54 +390,49 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
         for (int i = 0; i < _burst.Length; i++) _burst[i].Active = false;
     }
 
-    void OnLoaded(object sender, RoutedEventArgs e) => UpdateRenderingHook();
-    void OnUnloaded(object sender, RoutedEventArgs e) => DetachRendering();
+    void OnLoaded(object sender, RoutedEventArgs e) => UpdateTimerState();
+    void OnUnloaded(object sender, RoutedEventArgs e) => StopTimer();
 
-    void UpdateRenderingHook()
+    void UpdateTimerState()
     {
         if (_active && IsLoaded && !IsReducedMotion)
         {
-            if (!_hooked)
+            if (!_timer.IsEnabled)
             {
-                _lastTickTime = null;
-                CompositionTarget.Rendering += OnRendering;
-                _hooked = true;
+                _clock.Restart();
+                _lastTickSec = 0;
+                _fastRate = false;
+                _timer.Interval = TimeSpan.FromMilliseconds(IdleIntervalMs);
+                _timer.Start();
             }
         }
         else
         {
-            DetachRendering();
+            StopTimer();
         }
     }
 
-    void DetachRendering()
+    void StopTimer()
     {
-        if (!_hooked) return;
-        CompositionTarget.Rendering -= OnRendering;
-        _hooked = false;
-        _lastTickTime = null;
+        if (_timer.IsEnabled)
+            _timer.Stop();
+        _clock.Reset();
+        _lastTickSec = 0;
+        _fastRate = false;
     }
 
-    void OnRendering(object? sender, EventArgs e)
+    void OnTick(object? sender, EventArgs e)
     {
         if (!_active || IsReducedMotion)
         {
-            DetachRendering();
+            StopTimer();
             return;
         }
 
-        double dt = MinFrameInterval;
-        if (e is RenderingEventArgs args)
-        {
-            if (_lastTickTime is TimeSpan prev)
-            {
-                double elapsed = (args.RenderingTime - prev).TotalSeconds;
-                if (elapsed < MinFrameInterval) return;
-                dt = elapsed;
-            }
-            _lastTickTime = args.RenderingTime;
-        }
-
+        double now = _clock.Elapsed.TotalSeconds;
+        double dt = now - _lastTickSec;
+        if (dt <= 0.0) return;
+        _lastTickSec = now;
         dt = Math.Clamp(dt, 0.0, 0.06);
         _time += dt;
 
@@ -480,15 +502,23 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
         }
 
         _pointerVel *= Math.Exp(-8.0 * dt);
+        _activeFxCooldown = Math.Max(0.0, _activeFxCooldown - dt);
 
-        UpdateSparklePool(_trail, dt, gravity: 28.0, drag: 2.2);
-        UpdateSparklePool(_burst, dt, gravity: 105.0, drag: 3.1);
+        bool anyTrail = UpdateSparklePool(_trail, dt, gravity: 28.0, drag: 2.2);
+        bool anyBurst = UpdateSparklePool(_burst, dt, gravity: 105.0, drag: 3.1);
+        bool wantFast = anyTrail || anyBurst || _activeFxCooldown > 0.0;
+        if (wantFast != _fastRate)
+        {
+            _fastRate = wantFast;
+            _timer.Interval = TimeSpan.FromMilliseconds(wantFast ? ActiveIntervalMs : IdleIntervalMs);
+        }
 
         InvalidateVisual();
     }
 
-    static void UpdateSparklePool(Sparkle[] pool, double dt, double gravity, double drag)
+    static bool UpdateSparklePool(Sparkle[] pool, double dt, double gravity, double drag)
     {
+        bool any = false;
         double k = Math.Exp(-drag * dt);
         for (int i = 0; i < pool.Length; i++)
         {
@@ -502,12 +532,14 @@ public sealed class ChristmasSnowOverlay : FrameworkElement
                 continue;
             }
 
+            any = true;
             s.Vx *= k;
             s.Vy = s.Vy * k + gravity * dt;
             s.X += s.Vx * dt;
             s.Y += s.Vy * dt;
             s.Angle += s.Spin * dt;
         }
+        return any;
     }
 
     protected override void OnRender(DrawingContext dc)
