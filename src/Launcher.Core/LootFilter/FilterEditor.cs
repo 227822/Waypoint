@@ -21,7 +21,7 @@ public sealed record EditorDrop(SimItem Item, bool Hidden, FilterLook Look, Edit
         { Class: "Divination Cards" } => new(14, 186, 255), _ when Item.Class.Contains("Currency", StringComparison.Ordinal) => new(170, 158, 130),
         _ when Item.Class.Contains("Gems", StringComparison.Ordinal) => new(27, 162, 155), _ => new(200, 200, 200),
     };
-    public string Label => Item.StackSize > 1 ? $"{Item.StackSize}x {Item.BaseType}" : Item.BaseType;
+    public string Label => Item.StackSize > 1 ? $"{Item.StackSize}x {L.Text(Item.BaseType)}" : L.Text(Item.BaseType);
 }
 
 /// <summary>An item the player copied in game: its facts, notes, the rules it passes and those that cannot be told.</summary>
@@ -257,9 +257,11 @@ public sealed partial class FilterEditor
         var words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         var rows = new List<object>();
         string? path = null;
-        foreach (var rule in Rules.Where(r => words.All(w => r.Title.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(w, StringComparison.OrdinalIgnoreCase)
+        foreach (var rule in Rules.Where(r => words.All(w => r.Title.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || L.Source(r.Title).Contains(w, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(w, StringComparison.OrdinalIgnoreCase)
             || r.Id.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Description?.Contains(w, StringComparison.OrdinalIgnoreCase) == true
-            || r.Items.Any(i => i.Contains(w, StringComparison.OrdinalIgnoreCase)))))
+            || (r.Description is { } d && L.Source(d).Contains(w, StringComparison.OrdinalIgnoreCase))
+            || r.Items.Any(i => i.Contains(w, StringComparison.OrdinalIgnoreCase) || L.Text(i).Contains(w, StringComparison.OrdinalIgnoreCase)))))
         {
             if (rule.Path != path) rows.Add(new EditorHeading(path = rule.Path));
             rows.Add(rule);
@@ -385,7 +387,7 @@ public sealed partial class FilterEditor
             facts.AddRange(item.Influences);
             facts.AddRange(item.Flags);
             if (item.ExplicitMods.Count > 0) facts.Add(L.Text("Mods: {0}", string.Join(", ", item.ExplicitMods)));
-            return new EditorItem(Drop(item, match, rules), (read.Name is { } name ? name + ", " : "") + item.BaseType + ": " + string.Join(" · ", facts),
+            return new EditorItem(Drop(item, match, rules), (read.Name is { } name ? name + ", " : "") + L.Text(item.BaseType) + ": " + string.Join(" · ", facts),
                 [.. read.Notes.Select(n => n.Arg is null ? L.Text(n.Text) : L.Text(n.Text, n.Arg))],
                 [.. match.Rules.Select(b => ((RuleOf(b, rules)?.Title ?? Describe(b)) + ": " + (b.Find("Continue") is not null ? L.Text("continues") : L.Text(b.Action == "Hide" ? "Hide" : "Show")), RuleOf(b, rules)))],
                 [.. match.Unsure.Select(b => RuleOf(b, rules)).OfType<EditorRule>().Distinct()]);

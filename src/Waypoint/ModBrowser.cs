@@ -1121,6 +1121,14 @@ sealed class ModBrowser(Shared shared) : IDisposable
     /// <summary>A mod's README: from its repository for a listed mod, from its folder (or source project) otherwise.</summary>
     public async Task<string> ReadmeAsync(BrowseItem? item, ModEntry? installed)
     {
+        // Local zh-Hans override: an installed mod's README.zh.md wins when the UI language is Chinese,
+        // so translated docs survive the repository's online (English) README for listed mods.
+        if (Launcher.Core.L.Current.Language is "zh-CN" or "zh-Hans" or "zh" && installed?.Folder is { Length: > 0 } zhFolder)
+        {
+            string zhFile = Path.Combine(zhFolder, "README.zh.md");
+            if (File.Exists(zhFile) && ModCatalog.Physical(zhFile) && new FileInfo(zhFile).Length < 256 * 1024)
+                return await File.ReadAllTextAsync(zhFile);
+        }
         if (item is not null)
         {
             try { if (await ModRepository.ReadmeAsync(_http, item.Canonical, item.Listing) is { Length: > 0 } text) return text; }

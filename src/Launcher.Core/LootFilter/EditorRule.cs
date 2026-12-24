@@ -105,8 +105,8 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
     public string? Line(string keyword) => Change is { } c && c.Lines.TryGetValue(keyword, out string? own) ? own : block.Find(keyword)?.Value;
 
     public FilterLook Look => _look ??= FilterLook.Of(Line);
-    /// <summary>The label a list shows: an item of the rule, else its name.</summary>
-    public string Sample => Items.FirstOrDefault() ?? Title;
+    /// <summary>The label a list shows: an item of the rule, else its name, in the player's language.</summary>
+    public string Sample => Items.FirstOrDefault() is { } first ? L.Text(first) : Title;
     public IReadOnlyList<string> Items => Change?.Items ?? _items;
     public IReadOnlyList<string> BaseItems => _items;
     public string Count => HasItems ? Items.Count.ToString(CultureInfo.CurrentCulture) : "";
