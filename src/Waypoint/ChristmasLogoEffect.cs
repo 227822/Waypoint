@@ -1,17 +1,15 @@
-using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.Windows.Threading;
 
 namespace Waypoint;
 
 /// <summary>
 /// Freezes the 38×38 sidebar Waypoint emblem using a lazily baked frozen <see cref="RenderTargetBitmap"/> layer for zero
-/// startup and idle CPU cost. Drives hover shimmer, click pop, glare sweep, and sparkle bursts with an auto-stopping
-/// 40 ms (~25 FPS) <see cref="DispatcherTimer"/> (never hooks <c>CompositionTarget.Rendering</c>).
+/// startup and idle CPU cost. Driven by <see cref="ChristmasTheme"/>'s unified VSync heartbeat via <see cref="StepFrame"/>
+/// with an O(1) early-out when idle.
 /// </summary>
 public sealed class ChristmasLogoEffect
 {
@@ -87,6 +85,11 @@ public sealed class ChristmasLogoEffect
         ApplyHostTransform();
     }
 
+    internal void StepFrame(double dtSeconds)
+    {
+        _overlay?.StepFrame(dtSeconds);
+    }
+
     void ApplyHostTransform()
     {
         if (_host is null) return;
@@ -116,7 +119,7 @@ public sealed class ChristmasLogoEffect
         const double SpriteSize = BoxSize + Pad * 2.0;
         const int SpeckPoolSize = 20;
         const int OpacityLevels = 4;
-        const double AnimIntervalMs = 40.0; // ~25 FPS while actively animating
+        const double IdleGlareIntervalSec = 5.0;
 
         struct Speck
         {
@@ -147,9 +150,6 @@ public sealed class ChristmasLogoEffect
         readonly ScaleTransform _pulseTransform;
         readonly MatrixTransform _glareTransform = new();
         readonly Speck[] _specks = new Speck[SpeckPoolSize];
-        readonly DispatcherTimer _idleTimer;
-        readonly DispatcherTimer _animTimer;
-        readonly Stopwatch _animClock = new();
         readonly Random _rng = new(12252026);
         int _speckCursor;
 
@@ -161,7 +161,7 @@ public sealed class ChristmasLogoEffect
         double _clickPop;
         double _clickFlash;
         double _glareProgress = -1.0;
-        double _lastTickSec;
+        double _glareCooldown = IdleGlareIntervalSec;
 
         // Pre-baked frozen bitmap sprites (zero vector/gradient rasterization per frame)
         BitmapSource? _staticSprite;
@@ -184,27 +184,6 @@ public sealed class ChristmasLogoEffect
             Margin = new Thickness(0);
             Visibility = Visibility.Collapsed;
             RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.Linear);
-
-            _idleTimer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromSeconds(5.0),
-            };
-            _idleTimer.Tick += (_, _) =>
-            {
-                if (!_active || !IsLoaded || IsReducedMotion) return;
-                _glareProgress = 0.0;
-                SpawnIdleSpeck();
-                EnsureAnimating();
-            };
-
-            _animTimer = new DispatcherTimer(DispatcherPriority.Background)
-            {
-                Interval = TimeSpan.FromMilliseconds(AnimIntervalMs),
-            };
-            _animTimer.Tick += OnAnimTick;
-
-            Loaded += (_, _) => UpdateTimers();
-            Unloaded += (_, _) => StopAll();
         }
 
         public void SetActive(bool active)
@@ -219,10 +198,10 @@ public sealed class ChristmasLogoEffect
                 _clickPop = 0;
                 _clickFlash = 0;
                 _glareProgress = -1.0;
+                _glareCooldown = IdleGlareIntervalSec;
                 for (int i = 0; i < _specks.Length; i++) _specks[i].Active = false;
                 _pulseTransform.ScaleX = 1.0;
                 _pulseTransform.ScaleY = 1.0;
-                StopAll();
                 Visibility = Visibility.Collapsed;
                 InvalidateVisual();
                 return;
@@ -230,11 +209,10 @@ public sealed class ChristmasLogoEffect
 
             EnsureSpritesBaked();
             Visibility = Visibility.Visible;
-            UpdateTimers();
             if (!IsReducedMotion)
             {
                 _glareProgress = 0.0;
-                EnsureAnimating();
+                _glareCooldown = IdleGlareIntervalSec;
             }
             InvalidateVisual();
         }
@@ -246,15 +224,13 @@ public sealed class ChristmasLogoEffect
 
             _hoverShiver = 1.0;
             _glareProgress = 0.0;
+            _glareCooldown = IdleGlareIntervalSec;
             SpawnSpeckBurst(count: 6, speedMin: 18, speedMax: 44, fromCap: true);
-            EnsureAnimating();
         }
 
         public void OnHoverLeave()
         {
             _hovered = false;
-            if (_active && !IsReducedMotion)
-                EnsureAnimating();
         }
 
         public void OnLogoClick()
@@ -264,8 +240,8 @@ public sealed class ChristmasLogoEffect
             _clickPop = 1.0;
             _clickFlash = 1.0;
             _glareProgress = 0.0;
+            _glareCooldown = IdleGlareIntervalSec;
             SpawnSpeckBurst(count: 10, speedMin: 26, speedMax: 68, fromCap: false);
-            EnsureAnimating();
         }
 
         void SpawnSpeckBurst(int count, double speedMin, double speedMax, bool fromCap)
@@ -312,16 +288,9 @@ public sealed class ChristmasLogoEffect
 
         public void RefreshPalette()
         {
-            if (_active)
-            {
-                EnsureSpritesBaked();
-                UpdateTimers();
-                InvalidateVisual();
-            }
-            else
-            {
-                UpdateTimers();
-            }
+            if (!_active) return;
+            EnsureSpritesBaked();
+            InvalidateVisual();
         }
 
         void EnsureSpritesBaked()
@@ -432,41 +401,6 @@ public sealed class ChristmasLogoEffect
             _goldStarSprites = BakeStarLevels(goldStarRgb, 236);
         }
 
-        void UpdateTimers()
-        {
-            if (_active && IsLoaded && !IsReducedMotion)
-            {
-                if (!_idleTimer.IsEnabled) _idleTimer.Start();
-                if (NeedsAnimationFrame()) EnsureAnimating();
-            }
-            else
-            {
-                StopAll();
-            }
-        }
-
-        void EnsureAnimating()
-        {
-            if (!_active || !IsLoaded || IsReducedMotion || _animTimer.IsEnabled) return;
-            _animClock.Restart();
-            _lastTickSec = 0;
-            _animTimer.Start();
-        }
-
-        void StopAll()
-        {
-            _idleTimer.Stop();
-            StopAnimTimer();
-        }
-
-        void StopAnimTimer()
-        {
-            if (_animTimer.IsEnabled)
-                _animTimer.Stop();
-            _animClock.Reset();
-            _lastTickSec = 0;
-        }
-
         bool NeedsAnimationFrame()
         {
             if (_hovered || _hoverBlend > 0.01 || _hoverShiver > 0.001 || _clickPop > 0.001 || _clickFlash > 0.001 || _glareProgress >= 0.0)
@@ -478,19 +412,24 @@ public sealed class ChristmasLogoEffect
             return false;
         }
 
-        void OnAnimTick(object? sender, EventArgs e)
+        internal void StepFrame(double dtSeconds)
         {
             if (!_active || IsReducedMotion)
-            {
-                StopAll();
                 return;
+
+            double dt = Math.Clamp(dtSeconds, 0.0, 0.05);
+            if (dt <= 0.0) return;
+
+            _glareCooldown -= dt;
+            if (_glareCooldown <= 0.0)
+            {
+                _glareCooldown = IdleGlareIntervalSec;
+                _glareProgress = 0.0;
+                SpawnIdleSpeck();
             }
 
-            double now = _animClock.Elapsed.TotalSeconds;
-            double dt = now - _lastTickSec;
-            if (dt <= 0.0) return;
-            _lastTickSec = now;
-            dt = Math.Clamp(dt, 0.0, 0.06);
+            if (!NeedsAnimationFrame())
+                return;
 
             double hoverTarget = _hovered ? 1.0 : 0.0;
             _hoverBlend += (hoverTarget - _hoverBlend) * Math.Min(1.0, dt * 10.0);
@@ -535,9 +474,6 @@ public sealed class ChristmasLogoEffect
             }
 
             InvalidateVisual();
-
-            if (!NeedsAnimationFrame())
-                StopAnimTimer();
         }
 
         protected override void OnRender(DrawingContext dc)

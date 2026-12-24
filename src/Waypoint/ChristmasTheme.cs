@@ -2,14 +2,16 @@ using System.Diagnostics;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Media;
 
 namespace Waypoint;
 
 /// <summary>
 /// Coordinates Waypoint's toggleable Christmas theme: swaps in <see cref="ChristmasPalette"/> via
-/// <see cref="Theme.Apply"/> (restoring the user's exact saved theme when turned off), drives snowfall,
-/// frosted sidebar emblem, icy button hover glaze, snow-capped cards, and header fairy lights, and
-/// forwards throttled passive pointer events for interactive winter physics without swallowing any input.
+/// <see cref="Theme.Apply"/> (restoring the user's exact saved theme when turned off), applies GPU
+/// <see cref="BitmapCache"/> on the static sidebar and sections host while active (with ClearType enabled
+/// and DPI/zoom scaling), drives ONE unified VSync-locked 60 FPS heartbeat for all retained overlays,
+/// and forwards coalesced passive pointer events without swallowing any input.
 /// </summary>
 public static class ChristmasTheme
 {
@@ -20,6 +22,8 @@ public static class ChristmasTheme
 
     static MainWindow? _window;
     static Grid? _snowOverlayHost;
+    static UIElement? _sidebarCacheTarget;
+    static UIElement? _sectionsCacheTarget;
     static ChristmasSnowOverlay? _snowOverlay;
     static ChristmasLogoEffect? _logoEffect;
     static ChristmasFrostOverlay? _frostOverlay;
@@ -34,6 +38,11 @@ public static class ChristmasTheme
     static bool _isEnabled;
     static bool _subscribedToTheme;
     static bool _applyingTheme;
+    static bool _renderingHooked;
+    static TimeSpan _lastRenderingTime = TimeSpan.MinValue;
+    static double _lastFrameSec;
+    static double _highRateUntilSec;
+    static int _idleFrameSkip;
 
     /// <summary>Whether the Christmas theme is currently enabled.</summary>
     public static bool IsEnabled => _isEnabled;
@@ -56,6 +65,7 @@ public static class ChristmasTheme
 
         _window = window;
         _snowOverlayHost = snowOverlayHost;
+        FindCacheTargets(window);
 
         var snow = new ChristmasSnowOverlay
         {
@@ -89,15 +99,21 @@ public static class ChristmasTheme
         }
 
         window.Closed += OnWindowClosed;
+        window.DpiChanged += OnWindowDpiChanged;
+        window.Loaded += OnWindowLoaded;
 
         if (_isEnabled)
         {
+            ApplyContentCache(true);
             RefreshPaletteCore();
             SetActiveCore(true);
+            UpdateRenderingLoop();
         }
         else
         {
+            ApplyContentCache(false);
             SetActiveCore(false);
+            UpdateRenderingLoop();
         }
     }
 
@@ -109,7 +125,12 @@ public static class ChristmasTheme
         if (_window is not null && !ReferenceEquals(_window, window))
             return;
 
+        UnhookRenderingLoop();
+
         window.Closed -= OnWindowClosed;
+        window.DpiChanged -= OnWindowDpiChanged;
+        window.Loaded -= OnWindowLoaded;
+        ApplyContentCache(false);
 
         if (_mouseMoveHandler is not null)
             window.RemoveHandler(UIElement.PreviewMouseMoveEvent, _mouseMoveHandler);
@@ -141,6 +162,8 @@ public static class ChristmasTheme
             _snowOverlayHost.Children.Remove(_snowOverlay);
         _snowOverlay = null;
 
+        _sidebarCacheTarget = null;
+        _sectionsCacheTarget = null;
         _snowOverlayHost = null;
         _window = null;
     }
@@ -178,13 +201,17 @@ public static class ChristmasTheme
 
             if (enabled)
             {
+                ApplyContentCache(true);
                 // SetActiveCore refreshes palettes lazily/idempotently once — avoids double sprite baking!
                 SetActiveCore(true);
             }
             else
             {
                 SetActiveCore(false);
+                ApplyContentCache(false);
             }
+
+            UpdateRenderingLoop();
         });
 
         EnabledChanged?.Invoke(null, _isEnabled);
@@ -193,14 +220,172 @@ public static class ChristmasTheme
     /// <summary>Refreshes cached overlay palettes to match the current light/dark mode and colour scheme.</summary>
     public static void RefreshPalette()
     {
-        RunOnUi(RefreshPaletteCore);
+        RunOnUi(() =>
+        {
+            if (_isEnabled)
+                ApplyContentCache(true);
+            RefreshPaletteCore();
+            UpdateRenderingLoop();
+        });
+    }
+
+    static void UpdateRenderingLoop()
+    {
+        bool shouldRun = _isEnabled &&
+                         _window is { IsLoaded: true } &&
+                         !Theme.Current.ReduceMotion &&
+                         SystemParameters.ClientAreaAnimation;
+
+        if (shouldRun && !_renderingHooked)
+        {
+            _lastRenderingTime = TimeSpan.MinValue;
+            _lastFrameSec = PointerClock.Elapsed.TotalSeconds;
+            CompositionTarget.Rendering += OnRendering;
+            _renderingHooked = true;
+        }
+        else if (!shouldRun && _renderingHooked)
+        {
+            UnhookRenderingLoop();
+        }
+    }
+
+    static void UnhookRenderingLoop()
+    {
+        if (!_renderingHooked)
+            return;
+        CompositionTarget.Rendering -= OnRendering;
+        _renderingHooked = false;
+        _lastRenderingTime = TimeSpan.MinValue;
+    }
+
+    static void OnRendering(object? sender, EventArgs e)
+    {
+        if (!_isEnabled || _window is null || !_window.IsVisible || _window.WindowState == WindowState.Minimized)
+            return;
+
+        // Guard against duplicate CompositionTarget.Rendering notifications for the same frame.
+        if (e is RenderingEventArgs rea)
+        {
+            if (rea.RenderingTime == _lastRenderingTime)
+                return;
+            _lastRenderingTime = rea.RenderingTime;
+        }
+
+        double now = PointerClock.Elapsed.TotalSeconds;
+        // Adaptive VSync: locked 60 FPS while active/interacting, exact VSync-locked 30 FPS at idle (zero jitter!).
+        bool highRate = now < _highRateUntilSec || _frostOverlay?.HasActiveInteraction == true;
+        if (!highRate)
+        {
+            _idleFrameSkip ^= 1;
+            if (_idleFrameSkip == 1)
+                return;
+        }
+        else
+        {
+            _idleFrameSkip = 0;
+        }
+
+        double dt = Math.Clamp(now - _lastFrameSec, 0.001, 0.05);
+        _lastFrameSec = now;
+
+        _snowOverlay?.StepFrame(dt);
+        _frostOverlay?.StepFrame(dt);
+        _logoEffect?.StepFrame(dt);
     }
 
     static void OnThemeChanged()
     {
+        if (_isEnabled)
+            ApplyContentCache(true);
         if (_applyingTheme)
             return;
         RefreshPalette();
+    }
+
+    static void OnWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_isEnabled)
+            ApplyContentCache(true);
+        UpdateRenderingLoop();
+    }
+
+    static void OnWindowDpiChanged(object sender, DpiChangedEventArgs e)
+    {
+        if (_isEnabled)
+            ApplyContentCache(true);
+    }
+
+    static void FindCacheTargets(MainWindow window)
+    {
+        _sidebarCacheTarget = null;
+        _sectionsCacheTarget = null;
+
+        if (window.FindName("WindowLayout") is not Grid layout)
+            return;
+
+        foreach (UIElement child in layout.Children)
+        {
+            if (_sidebarCacheTarget is null && child is Border && Grid.GetColumn(child) == 0)
+            {
+                // Cache Sections ListBox below LogoHost so LogoHost's 5s glare sweep never busts the sidebar cache!
+                _sidebarCacheTarget = window.FindName("Sections") as UIElement ?? child;
+            }
+            else if (_sectionsCacheTarget is null && child is DockPanel dock && Grid.GetColumn(child) == 1)
+            {
+                foreach (UIElement dockChild in dock.Children)
+                {
+                    if (dockChild is Grid sections && sections.Children.Count > 5)
+                    {
+                        _sectionsCacheTarget = sections;
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    static void ApplyContentCache(bool enabled)
+    {
+        if (!enabled || _window is null)
+        {
+            if (_sidebarCacheTarget is not null)
+                _sidebarCacheTarget.CacheMode = null;
+            if (_sectionsCacheTarget is not null)
+                _sectionsCacheTarget.CacheMode = null;
+            return;
+        }
+
+        if (_sidebarCacheTarget is null || _sectionsCacheTarget is null)
+            FindCacheTargets(_window);
+
+        var dpi = VisualTreeHelper.GetDpi(_window);
+        double scale = Math.Max(1.0, Math.Max(dpi.DpiScaleX, dpi.DpiScaleY) * Theme.Zoom);
+
+        static void UpdateCache(UIElement? target, double renderScale)
+        {
+            if (target is null)
+                return;
+            if (target.CacheMode is BitmapCache existing)
+            {
+                if (Math.Abs(existing.RenderAtScale - renderScale) > 0.01)
+                    existing.RenderAtScale = renderScale;
+                if (!existing.EnableClearType)
+                    existing.EnableClearType = true;
+                if (!existing.SnapsToDevicePixels)
+                    existing.SnapsToDevicePixels = true;
+            }
+            else
+            {
+                target.CacheMode = new BitmapCache(renderScale)
+                {
+                    EnableClearType = true,
+                    SnapsToDevicePixels = true,
+                };
+            }
+        }
+
+        UpdateCache(_sidebarCacheTarget, scale);
+        UpdateCache(_sectionsCacheTarget, scale);
     }
 
     static void OnPreviewMouseMove(object sender, MouseEventArgs e)
@@ -236,6 +421,7 @@ public static class ChristmasTheme
         _lastPointerTime = now;
         _lastForwardPos = pos;
         _lastForwardTime = now;
+        _highRateUntilSec = now + 0.75;
         _hasLastPointer = true;
 
         _snowOverlay.NotifyPointerMove(pos, velocity);
@@ -247,6 +433,7 @@ public static class ChristmasTheme
         if (!_isEnabled || _snowOverlay is null)
             return;
 
+        _highRateUntilSec = PointerClock.Elapsed.TotalSeconds + 0.75;
         Point pos = e.GetPosition(_snowOverlay);
         _snowOverlay.NotifyClick(pos);
         _frostOverlay?.NotifyClick(pos);
