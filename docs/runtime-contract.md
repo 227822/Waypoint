@@ -59,7 +59,8 @@ reuses the same check for retained league names across characters, stashes and `
 transaction, rechecks the selected account revision, validates names/destinations and commits all related row changes
 together (across the two split files, each commits on its own: the backup before covers both). Unknown layouts or
 pending legacy migrations are read-only or rejected for direct writes, while `CanRegister` stays true for LocalExile's
-own registration workflow whenever `auth.db` is valid and no legacy account import is pending.
+own registration workflow whenever `auth.db` (or the single database) is valid, its `updates_verified` table
+included, and no legacy account import is pending.
 Password/copy operations additionally recognize the selected checkout's verifier format. LocalExile source and DLLs
 remain independent of the distributable launcher. Registration retains the upstream temporary-service workflow and
 now follows the same backup and account runtime gates.

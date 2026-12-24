@@ -639,7 +639,7 @@ public static class AccountStore
             "The account storage layout is not supported.");
 
         bool ok = schemas.All(s => KnownUpdatesVerified(db, s, tables[s]));
-        // Only from the database split on: a single saves.db never had it.
+        // Only from the database split on: a single JSON saves.db never had it.
         if (isSplit) foreach (string s in schemas) tables[s].Remove("updates_verified");
         ok &= expectedLayout.All(kv => tables[kv.Key].SetEquals(kv.Value.Keys));
         foreach (var (schemaName, expectedTables) in expectedLayout)
