@@ -13841,7 +13841,7 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
     <value>爆破法杖</value>
   </data>
   <data name="Text_7eb29fbdb840" xml:space="preserve">
-    <value>此规则检测带 3 个深渊插槽的无光之衣变体</value>
+    <value>此规则检测带 3 个深渊插槽的无光之衣变体 </value>
   </data>
   <data name="Text_7eb87fb6cfd1" xml:space="preserve">
     <value>通货与奖励</value>

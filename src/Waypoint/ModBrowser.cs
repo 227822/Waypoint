@@ -1146,9 +1146,12 @@ sealed class ModBrowser(Shared shared) : IDisposable
     /// A missing or unreadable file falls through to the next candidate instead of throwing.</summary>
     static async Task<string?> ReadLocalDocAsync(string folder, IReadOnlyList<string> names)
     {
-        if (!ModCatalog.Physical(folder)) return null;
         string[] files;
-        try { files = Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).Equals(".md", StringComparison.OrdinalIgnoreCase)).ToArray(); }
+        try
+        {
+            if (!ModCatalog.Physical(folder)) return null;
+            files = Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).Equals(".md", StringComparison.OrdinalIgnoreCase)).ToArray();
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         foreach (string name in names)
             foreach (string file in files)

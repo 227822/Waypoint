@@ -36,6 +36,7 @@ partial class ModsTab : UserControl
     readonly Dictionary<string, bool> _versionExpanded = new(StringComparer.Ordinal);
     IReadOnlyList<ModCommand> _pageCommands = [];
     int _pageGeneration;
+    int _readmeGeneration;
     int _browseGeneration;
     ModSettingsForm? _form;
     SettingsEditor? _settingsEditor;
@@ -77,7 +78,7 @@ partial class ModsTab : UserControl
             Dispatcher.UIThread.Post(() =>
             {
                 FillSources();
-                _pageGeneration++;
+                _readmeGeneration++;
                 _pageReadme = "";
                 Render();
                 if (PageOpen && (_pageItem is not null || _pageEntry is not null))
@@ -1199,9 +1200,10 @@ partial class ModsTab : UserControl
     async Task LoadReadmeAsync(BrowseItem? item, ModEntry? entry)
     {
         int generation = _pageGeneration;
+        int readmeGeneration = _readmeGeneration;
         string text = await _browser.ReadmeAsync(item, entry);
         // The player may have opened another mod or switched language while it was read.
-        if (generation != _pageGeneration) return;
+        if (generation != _pageGeneration || readmeGeneration != _readmeGeneration) return;
         _pageReadme = text;
         ShowOverview(text.Length > 0 ? text : PageDescription.Text ?? "");
     }

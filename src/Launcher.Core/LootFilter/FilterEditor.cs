@@ -349,6 +349,8 @@ public sealed partial class FilterEditor
     /// <summary>The items whose names hold the text, each as a plain drop, with the rule that decides it.</summary>
     public Task<IReadOnlyList<EditorDrop>> LookupAsync(string text, int areaLevel)
     {
+        text = text.Trim();
+        if (text.Length == 0) return Task.FromResult<IReadOnlyList<EditorDrop>>([]);
         var custom = Snapshot();
         return Drops(custom, areaLevel, (_, catalog) => DropSimulation.Named(catalog.ByName.Values
             .Where(i => i.BaseType.Contains(text, StringComparison.OrdinalIgnoreCase) || L.Text(i.BaseType).Contains(text, StringComparison.OrdinalIgnoreCase))
