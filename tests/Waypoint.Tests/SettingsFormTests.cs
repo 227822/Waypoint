@@ -28,10 +28,10 @@ public class SettingsFormTests : IDisposable
           }}
         }}
         """;
-    ModSettingsForm Load(string? user = null)
+    ModSettingsForm Load(string? user = null, string schema = Schema)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "settings.json"), Schema);
+        File.WriteAllText(Path.Combine(_root, "settings.json"), schema);
         if (user is not null)
         {
             Directory.CreateDirectory(Path.Combine(_root, "data", "modules"));
@@ -171,16 +171,10 @@ public class SettingsFormTests : IDisposable
                 var editor = new SettingsEditor(Load());
                 var row = Walk(editor).OfType<System.Windows.Controls.Grid>().First();
                 var control = row.Children.OfType<System.Windows.Controls.StackPanel>().Last();
-                void Lay(double width)
-                {
-                    editor.Measure(new System.Windows.Size(width, 5000));
-                    editor.Arrange(new System.Windows.Rect(0, 0, width, 5000));
-                    editor.UpdateLayout();
-                }
-                Lay(400);
+                Lay(editor, 400);
                 Assert.Equal((1, 0), (System.Windows.Controls.Grid.GetRow(control), System.Windows.Controls.Grid.GetColumn(control)));
                 Assert.True(double.IsNaN(control.Width));
-                Lay(900);
+                Lay(editor, 900);
                 Assert.Equal((0, 1), (System.Windows.Controls.Grid.GetRow(control), System.Windows.Controls.Grid.GetColumn(control)));
                 Assert.False(double.IsNaN(control.Width));
             }
@@ -233,6 +227,27 @@ public class SettingsFormTests : IDisposable
         foreach (var child in LogicalTreeHelper.GetChildren(root).OfType<DependencyObject>())
             foreach (var nested in Walk(child)) yield return nested;
     }
+    /// <summary>Whether it or anything it sits in is collapsed.</summary>
+    static bool Hidden(DependencyObject? element)
+    {
+        for (; element is not null; element = LogicalTreeHelper.GetParent(element))
+            if (element is UIElement { Visibility: Visibility.Collapsed }) return true;
+        return false;
+    }
+    static TextBox SearchBox(SettingsEditor editor) => editor.Children.OfType<DockPanel>().Single().Children.OfType<TextBox>().Single();
+    /// <summary>The row of the advanced switch, Expand all and Collapse all.</summary>
+    static WrapPanel Tools(SettingsEditor editor) => editor.Children.OfType<WrapPanel>().Single();
+    static void Lay(SettingsEditor editor, double width)
+    {
+        editor.Measure(new Size(width, 5000));
+        editor.Arrange(new Rect(0, 0, width, 5000));
+        editor.UpdateLayout();
+    }
+    static void Click(DependencyObject root, string name, bool last = false)
+    {
+        var buttons = Walk(root).OfType<Button>().Where(b => Equals(b.Content, L.Text(name)));
+        (last ? buttons.Last() : buttons.Single()).RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Primitives.ButtonBase.ClickEvent));
+    }
     static void OnSta(Action test)
     {
         Exception? failure = null;
@@ -256,7 +271,7 @@ public class SettingsFormTests : IDisposable
         var clear = bar.Children.OfType<Button>().Single();
         var count = bar.Children.OfType<TextBlock>().Single();
         var note = editor.Children.OfType<TextBlock>().Single();
-        var advanced = editor.Children.OfType<CheckBox>().Single();
+        var advanced = Tools(editor).Children.OfType<CheckBox>().Single();
         var group = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
         var nested = Walk(group).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
         var rate = editor.Children.OfType<StackPanel>().First(p => Walk(p).OfType<Slider>().Any());
@@ -292,6 +307,392 @@ public class SettingsFormTests : IDisposable
         Assert.True(nested.IsExpanded);
         Assert.False(editor.Dirty);
         Assert.Equal(0, edits);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_reach_every_group_and_survive_a_search() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = Tools(editor);
+        var search = SearchBox(editor);
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        int edits = 0;
+        editor.Edited += () => edits++;
+
+        Click(editor, "Expand all");
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
+        Click(editor, "Collapse all");
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
+
+        // A search opens what it shows; what is clicked during it is what clearing the search restores.
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        advanced.IsChecked = true;
+        var matched = expanders.Where(e => Equals(e.Header, "advanced") || Equals(e.Header, "nested")).ToArray();
+        Assert.Equal(2, matched.Length);
+
+        Click(editor, "Expand all");
+        search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+        Click(editor, "Collapse all");
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
+        search.Text = "";
+        Assert.All(expanders, e => Assert.False(e.IsExpanded));
+
+        search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+        Click(editor, "Expand all");
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
+        search.Text = "";
+        Assert.All(expanders, e => Assert.True(e.IsExpanded));
+        Assert.False(editor.Dirty);
+        Assert.Equal(0, edits);
+    });
+
+    [Theory]
+    [InlineData("active", "ACTIVE", false)]
+    [InlineData("active", "  active ", false)]
+    [InlineData("active", "active active", false)]
+    [InlineData("act ive", "ive act", false)]
+    [InlineData("active", "activ", true)]
+    [InlineData("act ive", "ive", true)]
+    public void Only_another_search_opens_a_group_closed_by_its_header(string first, string next, bool opens) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        Tools(editor).Children.OfType<CheckBox>().Single().IsChecked = true;
+        var search = SearchBox(editor);
+        var nested = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
+        search.Text = first;
+        Assert.True(nested.IsExpanded);
+        nested.IsExpanded = false;
+        search.Text = next;
+        Assert.Equal(opens, nested.IsExpanded);
+    });
+
+    [Fact]
+    public void SameSearch_ignores_case_order_and_spacing()
+    {
+        Assert.True(ModSettingsForm.SameSearch("mode b", " B\t MODE  b"));
+        Assert.True(ModSettingsForm.SameSearch("", "  "));
+        Assert.False(ModSettingsForm.SameSearch("mode b", "mode"));
+        Assert.False(ModSettingsForm.SameSearch("mode b", "modeb"));
+        Assert.True(ModSettingsForm.SameSearch(null, null));
+        Assert.True(ModSettingsForm.SameSearch(null, " "));
+        Assert.False(ModSettingsForm.SameSearch(null, "mode"));
+        Assert.False(ModSettingsForm.SameSearch("mode", null));
+    }
+
+    [Fact]
+    public void Escape_clears_a_search_and_keeps_Collapse_all() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var search = SearchBox(editor);
+        search.Text = "speed";
+        Click(editor, "Collapse all");
+        using var source = new System.Windows.Interop.HwndSource(0, 0, 0, 0, 0, "", IntPtr.Zero);
+        var escape = new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice, source, 0, System.Windows.Input.Key.Escape)
+            { RoutedEvent = System.Windows.Input.Keyboard.KeyDownEvent };
+        search.RaiseEvent(escape);
+        Assert.True(escape.Handled);
+        Assert.Equal("", search.Text);
+        Assert.All(Walk(editor).OfType<Expander>(), e => Assert.False(e.IsExpanded));
+    });
+
+    [Fact]
+    public void Wrapped_rows_of_the_tools_keep_an_even_gap() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = Tools(editor);
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        var buttons = tools.Children.OfType<Button>().ToArray();
+        double Top(FrameworkElement e) => e.TranslatePoint(new Point(), tools).Y;
+        void Gap(FrameworkElement above, FrameworkElement below) => Assert.Equal(8, Top(below) - Top(above) - above.ActualHeight, 3);
+
+        Lay(editor, 2000);
+        double a = advanced.DesiredSize.Width, b = buttons[0].DesiredSize.Width, c = buttons[1].DesiredSize.Width;
+        Assert.Equal(Top(buttons[0]), Top(buttons[1]), 3);
+        // The switch and Expand all, then Collapse all.
+        Lay(editor, a + b + 1);
+        Gap(buttons[0], buttons[1]);
+        // The switch, then both buttons.
+        Lay(editor, Math.Max(a, b + c) + 1);
+        Assert.Equal(Top(buttons[0]), Top(buttons[1]), 3);
+        Gap(advanced, buttons[0]);
+        // One to a row.
+        Lay(editor, Math.Max(a, Math.Max(b, c)) + 1);
+        Assert.Equal(4, Top(advanced), 3);
+        Gap(advanced, buttons[0]);
+        Gap(buttons[0], buttons[1]);
+    });
+
+    [Theory]
+    [InlineData("list", "Collapse all", false)]
+    [InlineData("map", "Collapse all", false)]
+    [InlineData("choices", "Collapse all", false)]
+    [InlineData("group", "Collapse all", false)]
+    [InlineData("list", "Expand all", true)]
+    [InlineData("map", "Expand all", true)]
+    [InlineData("choices", "Expand all", true)]
+    [InlineData("group", "Expand all", true)]
+    public void An_entry_added_during_a_search_follows_the_last_button(string type, string button, bool expanded) => OnSta(() =>
+    {
+        string item = type switch
+        {
+            "list" => """{"type":"list","label":"inner","default":[],"item":{"type":"number","default":1}}""",
+            "map" => """{"type":"map","label":"inner","default":{},"value":{"type":"number","default":1}}""",
+            "group" => """{"type":"group","label":"inner","settings":{"y":{"type":"number","default":1}}}""",
+            _ => """{"type":"choices","label":"inner","default":[],"source":"area"}""",
+        };
+        var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"g":{"type":"group","settings":{"x":{"type":"number","default":1}}},"outer":{"type":"list","default":[],"item":ITEM}}}"""
+                .Replace("ITEM", item)));
+        SearchBox(editor).Text = "outer";
+        Click(editor, button);
+        var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
+        Click(outer, "Add entry");
+        var added = Assert.Single(Walk(outer).OfType<Expander>(), e => !ReferenceEquals(e, outer));
+        Assert.Equal(expanded, added.IsExpanded);
+        Assert.Equal(expanded, outer.IsExpanded);
+        SearchBox(editor).Text = "";
+        Assert.Equal(expanded, added.IsExpanded);
+        Assert.Equal(expanded, outer.IsExpanded);
+    });
+
+    [Theory]
+    [InlineData("Collapse all", false)]
+    [InlineData("Expand all", true)]
+    public void Parts_of_an_added_entry_that_a_search_leaves_out_follow_the_last_button_too(string button, bool expanded) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load(schema: """
+            {"version":1,"settings":{"other":{"type":"bool","default":false},"outer":{"type":"list","default":[{"on":true}],"item":{"type":"group","settings":{
+             "on":{"type":"bool","default":false},
+             "speed":{"type":"number","default":1,"when":{"on":true}},
+             "ingroup":{"type":"group","settings":{"x":{"type":"number","default":1}}},
+             "inlist":{"type":"list","default":[],"item":{"type":"number","default":1}}}}}}}
+            """));
+        int before = Walk(editor).OfType<Expander>().Count();
+        // The condition keeps all of the new entry out of the search.
+        SearchBox(editor).Text = "speed";
+        Click(editor, button);
+        Click(editor, "Add entry", last: true);
+        SearchBox(editor).Text = "";
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        Assert.Equal(before + 3, expanders.Length);
+        Assert.All(expanders, e => Assert.Equal(expanded, e.IsExpanded));
+    });
+
+    [Theory]
+    [InlineData("group", "Collapse all", true)]
+    [InlineData("advanced group", "Expand all", false)]
+    [InlineData("list", "Expand all", false)]
+    public void An_entry_added_outside_a_search_starts_as_usual(string type, string button, bool open) => OnSta(() =>
+    {
+        string rest = type switch
+        {
+            "group" => """ "settings":{"x":{"type":"number","default":1}} """,
+            "advanced group" => """ "advanced":true,"settings":{"x":{"type":"number","default":1}} """,
+            _ => """ "default":[],"item":{"type":"number","default":1} """,
+        };
+        var editor = new SettingsEditor(Load(schema: """{"version":1,"settings":{"outer":{"type":"list","default":[],"item":{"type":"TYPE",REST}},"other":{"type":"list","default":[],"item":{"type":"number","default":1}}}}"""
+            .Replace("TYPE", type.Split(' ')[^1]).Replace("REST", rest)));
+        // What the buttons chose counts only in a search, also after one.
+        SearchBox(editor).Text = "outer";
+        SearchBox(editor).Text = "";
+        Click(editor, button);
+        var outer = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "outer"));
+        Click(outer, "Add entry");
+        Assert.Equal(open, Assert.Single(Walk(outer).OfType<Expander>(), e => !ReferenceEquals(e, outer)).IsExpanded);
+    });
+
+    [Theory]
+    [InlineData("active")] // opened by the search
+    [InlineData("")] // opened by Expand all
+    public void An_edit_keeps_a_group_closed_by_its_header_closed(string query) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = Tools(editor);
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        var nested = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
+        if (query.Length > 0) SearchBox(editor).Text = query;
+        else Click(editor, "Expand all");
+        Assert.True(nested.IsExpanded);
+
+        nested.IsExpanded = false;
+        var edited = Walk(nested).OfType<CheckBox>().Single();
+        edited.IsChecked = edited.IsChecked != true;
+        Assert.True(editor.Dirty);
+        Assert.False(nested.IsExpanded);
+    });
+
+    [Theory]
+    [InlineData("Collapse all", false)]
+    [InlineData("Expand all", true)]
+    public void Clearing_a_search_restores_the_choice_for_a_group_shown_later(string button, bool expanded) => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = Tools(editor);
+        var search = SearchBox(editor);
+        var later = Walk(editor).OfType<Expander>().Single(e => Equals(e.Header, "advanced"));
+        var nested = Walk(later).OfType<Expander>().Single(e => Equals(e.Header, "nested"));
+        search.Text = "active";
+        Click(editor, button);
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        Assert.Equal(expanded, later.IsExpanded);
+        Assert.Equal(expanded, nested.IsExpanded);
+
+        later.IsExpanded = !expanded;
+        search.Text = "";
+        Assert.Equal(expanded, later.IsExpanded);
+    });
+
+    [Fact]
+    public void An_edit_during_a_search_keeps_what_was_closed_closed() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var tools = Tools(editor);
+        tools.Children.OfType<CheckBox>().Single().IsChecked = true;
+        var search = SearchBox(editor);
+        var matched = Walk(editor).OfType<Expander>()
+            .Where(e => Equals(e.Header, "advanced") || Equals(e.Header, "nested")).ToArray();
+        Assert.Equal(2, matched.Length);
+
+        search.Text = "active";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+        Click(editor, "Collapse all");
+        // Matching ignores case: this is the same search.
+        search.Text = "Active";
+        Assert.All(matched, e => Assert.False(e.IsExpanded));
+        var edited = Walk(matched[^1]).OfType<CheckBox>().Single();
+        edited.IsChecked = edited.IsChecked != true;
+        Assert.True(editor.Dirty);
+        Assert.All(matched, e => Assert.False(e.IsExpanded));
+
+        // Another query is another search: it opens what it shows, also what shows only later.
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        advanced.IsChecked = false;
+        search.Text = "activ";
+        advanced.IsChecked = true;
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+
+        // So is an earlier query typed again after one that hid them.
+        Click(editor, "Collapse all");
+        search.Text = "activx";
+        search.Text = "activ";
+        Assert.All(matched, e => Assert.True(e.IsExpanded));
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_follow_added_and_removed_entries() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load(schema: """
+            {"version":1,"settings":{"profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
+            """));
+        var tools = Tools(editor);
+
+        Assert.Equal(Visibility.Collapsed, tools.Visibility);
+        Click(editor, "Add entry");
+        Assert.Equal(Visibility.Visible, tools.Visibility);
+        Assert.All(tools.Children.OfType<Button>(), b => Assert.Equal(Visibility.Visible, b.Visibility));
+        Click(editor, "Expand all");
+        Assert.All(Walk(editor).OfType<Expander>(), e => Assert.True(e.IsExpanded));
+        Click(editor, "Remove");
+        Assert.Equal(Visibility.Collapsed, tools.Visibility);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_come_and_go_beside_the_advanced_switch() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load(schema: """
+            {"version":1,"settings":{"extra":{"type":"number","default":1,"advanced":true},
+             "profiles":{"type":"map","default":{},"value":{"type":"group","settings":{"speed":{"type":"number","default":2}}}}}}
+            """));
+        var tools = Tools(editor);
+        void Shown(bool shown)
+        {
+            Assert.Equal(Visibility.Visible, tools.Visibility);
+            Assert.All(tools.Children.OfType<Button>(), b => Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, b.Visibility));
+            // The gap below the row is the same with and without them.
+            Assert.All(tools.Children.OfType<FrameworkElement>(), e => Assert.Equal(16, tools.Margin.Bottom + e.Margin.Bottom));
+        }
+
+        Shown(false);
+        Click(editor, "Add entry");
+        Shown(true);
+        Click(editor, "Remove");
+        Shown(false);
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_count_source_choices_and_reach_what_a_condition_hides() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load(schema: """
+            {"version":1,"settings":{"on":{"type":"bool","default":false},
+             "a":{"type":"group","settings":{"x":{"type":"number","default":2}}},
+             "areas":{"type":"choices","default":[],"source":"area"},
+             "hidden":{"type":"group","when":{"on":true},"settings":{"y":{"type":"number","default":2}}}}}
+            """));
+        var buttons = Tools(editor).Children.OfType<Button>().ToArray();
+        var expanders = Walk(editor).OfType<Expander>().ToArray();
+        Assert.Equal(3, expanders.Length);
+        Assert.True(Hidden(expanders.Single(e => Equals(e.Header, "hidden"))));
+        Assert.False(Hidden(expanders.Single(e => Equals(e.Header, "a"))));
+        // One group and the source-based choices are the two that can be opened.
+        Assert.All(buttons, b => Assert.Equal(Visibility.Visible, b.Visibility));
+        foreach (bool expanded in new[] { true, false })
+        {
+            Click(editor, expanded ? "Expand all" : "Collapse all");
+            Assert.All(expanders, e => Assert.Equal(expanded, e.IsExpanded));
+        }
+    });
+
+    [Fact]
+    public void Collapse_all_inside_league_settings_leaves_them_open() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load());
+        var settings = new StackPanel();
+        settings.Children.Add(editor);
+        var tab = new GameSystemsTab();
+        var league = tab.LeagueSettings(settings);
+        // What the tab shows after a refresh or for another league: a new expander, as this one was left.
+        bool Reopens() => tab.LeagueSettings(new StackPanel()).IsExpanded;
+
+        Click(editor, "Expand all");
+        Assert.False(Reopens());
+        league.IsExpanded = true;
+        Assert.True(Reopens());
+        Click(editor, "Collapse all");
+        Assert.True(Reopens());
+        league.IsExpanded = false;
+        Assert.False(Reopens());
+
+        // The groups in one the tab no longer shows say nothing about the current one.
+        tab.LeagueSettings(new StackPanel()).IsExpanded = true;
+        Click(editor, "Expand all");
+        Assert.True(Reopens());
+    });
+
+    [Fact]
+    public void Expand_all_and_collapse_all_show_only_with_something_to_open() => OnSta(() =>
+    {
+        var editor = new SettingsEditor(Load(schema: """
+            {"version":1,"settings":{"on":{"type":"bool","default":true},
+             "a":{"type":"group","advanced":true,"when":{"on":true},"settings":{"x":{"type":"number","default":2}}},
+             "b":{"type":"group","advanced":true,"settings":{"y":{"type":"number","default":2}}}}}
+            """));
+        var tools = Tools(editor);
+        var advanced = tools.Children.OfType<CheckBox>().Single();
+        void Shown(bool shown) => Assert.All(tools.Children.OfType<Button>(),
+            b => Assert.Equal(shown ? Visibility.Visible : Visibility.Collapsed, b.Visibility));
+
+        Shown(false);
+        Assert.Equal(Visibility.Visible, tools.Visibility);
+        advanced.IsChecked = true;
+        Shown(true);
+        var search = SearchBox(editor);
+        search.Text = "nothing";
+        Shown(true);
+        search.Text = "";
+        var on = Walk(editor).OfType<CheckBox>().Single(c => !ReferenceEquals(c, advanced));
+        on.IsChecked = false;
+        Shown(false);
     });
 
     [Fact]

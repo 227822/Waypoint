@@ -2718,6 +2718,9 @@
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>这个 LocalExile 没有列出可下载的版本。LocalExile v0.5.0-beta 及更高版本才会列出。</value>
   </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>全部折叠</value>
+  </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>正在创建一致的 SQLite 快照并检查其完整性。</value>
   </data>
@@ -11352,6 +11355,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>在这台电脑上找到了 Path of Exile {0}。Waypoint 可以把它复制过来替换你当前的客户端。</value>
+  </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>全部展开</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>正在此电脑上查找游戏客户端…</value>

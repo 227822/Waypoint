@@ -32,6 +32,8 @@ sealed class SettingsEditor : StackPanel
         public Func<bool> WhenSatisfied { get; } = whenSatisfied;
         public List<SettingNode> Children { get; } = [];
         public bool? PreSearchExpanded { get; set; }
+        /// <summary>The search (<see cref="_searchCount"/>) that last opened or closed the expander: each does so only once.</summary>
+        public int SetIn { get; set; }
     }
 
     const double ControlWidth = 280;
@@ -40,9 +42,17 @@ sealed class SettingsEditor : StackPanel
     readonly ModSettingsForm _form;
     readonly Dictionary<string, Func<JsonNode?>> _read = new(StringComparer.Ordinal);
     readonly List<SettingNode> _roots = [];
-    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 0, 0, 16) };
+    readonly CheckBox _advanced = new() { Content = L.Text("Show advanced settings"), Margin = new Thickness(0, 4, 16, 4), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBox _search = new() { VerticalAlignment = VerticalAlignment.Center };
-    readonly Button _clear;
+    readonly Button _clear, _expandAll, _collapseAll;
+    string _query = "";
+    int _searchCount;
+    /// <summary>What Expand all or Collapse all last chose in this search: what it shows later and entries added since
+    /// follow it.</summary>
+    bool? _choice;
+    readonly bool _hasAdvanced;
+    // With the margins of what is in it: 8 between wrapped rows, 16 below the last.
+    readonly WrapPanel _tools = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 12) };
     readonly TextBlock _matchCount = Note("");
     readonly TextBlock _empty = Note("");
     bool _building = true;
@@ -101,8 +111,13 @@ sealed class SettingsEditor : StackPanel
 
         bool HasAdvanced(IEnumerable<ModSetting> settings) => settings.Any(s => s.Advanced || HasAdvanced(s.Children ?? [])
             || s.Item is { } item && HasAdvanced([item]) || s.Value is { } value && HasAdvanced([value]));
-        if (HasAdvanced(form.Settings)) Children.Add(_advanced);
+        // Show advanced settings and the expand/collapse buttons share one row, which wraps in narrow panels.
+        _hasAdvanced = HasAdvanced(form.Settings);
+        if (_hasAdvanced) _tools.Children.Add(_advanced);
         CheckChanged(_advanced, UpdateConditions);
+        _tools.Children.Add(_expandAll = Button(L.Text("Expand all"), () => ExpandAll(true)));
+        _tools.Children.Add(_collapseAll = Button(L.Text("Collapse all"), () => ExpandAll(false)));
+        Children.Add(_tools);
         BuildGroup(this, form.Settings, s => form.Current(s), _read, _roots);
 
         Themed(_empty, TextBlock.ForegroundProperty, "Shell.TextSecondary");
@@ -113,6 +128,25 @@ sealed class SettingsEditor : StackPanel
 
         _building = false;
         UpdateConditions();
+    }
+    /// <summary>Opens or closes every group, list, map and source-based choices setting, hidden ones included. During a search
+    /// the choice also replaces the state the search would restore, so clearing it keeps what the player asked for.</summary>
+    void ExpandAll(bool expanded)
+    {
+        _choice = _query.Length > 0 ? expanded : null;
+        Visit(_roots);
+        void Visit(List<SettingNode> nodes)
+        {
+            foreach (var node in nodes)
+            {
+                if (node.Expander is { } expander)
+                {
+                    expander.IsExpanded = expanded;
+                    if (_query.Length > 0) node.PreSearchExpanded = expanded;
+                }
+                Visit(node.Children);
+            }
+        }
     }
     void Change()
     {
@@ -125,8 +159,11 @@ sealed class SettingsEditor : StackPanel
     {
         string query = (_search.Text ?? "").Trim();
         bool searching = query.Length > 0;
+        if (!ModSettingsForm.SameSearch(query, _query)) (_searchCount, _choice) = (_searchCount + 1, null);
+        _query = query;
         bool showAdvanced = _advanced.IsChecked == true;
         bool hiddenMatch = false;
+        int expanders = 0;
 
         // Visit even hidden groups so clearing the filter restores every expander, including groups
         // that changed visibility during the search. A failed condition also rules out the advanced hint.
@@ -146,10 +183,17 @@ sealed class SettingsEditor : StackPanel
             Show(node.Holder, visible);
             if (node.Expander is { } expander)
             {
-                if (searching && visible)
+                // What the search leaves out still counts: the buttons do not come and go while typing.
+                if (allowed && !advanced) expanders++;
+                if (searching && (visible || _choice is not null))
                 {
-                    node.PreSearchExpanded ??= expander.IsExpanded;
-                    expander.IsExpanded = true;
+                    // Once per search: an edit during it leaves what the player closed since closed.
+                    if (node.SetIn != _searchCount)
+                    {
+                        node.PreSearchExpanded ??= _choice ?? expander.IsExpanded;
+                        node.SetIn = _searchCount;
+                        expander.IsExpanded = _choice ?? true;
+                    }
                 }
                 else if (!searching && node.PreSearchExpanded is bool previous)
                 {
@@ -164,6 +208,11 @@ sealed class SettingsEditor : StackPanel
         int totalMatched = 0;
         foreach (var root in _roots)
             totalMatched += Evaluate(root, ancestorMatched: false, allowed: true, advanced: false);
+
+        // Entries, conditions and the advanced ones change how many there are to open.
+        Show(_expandAll, expanders >= 2);
+        Show(_collapseAll, expanders >= 2);
+        Show(_tools, expanders >= 2 || _hasAdvanced);
 
         Show(_clear, searching);
         _matchCount.Text = searching ? L.Text("{0} matching", totalMatched) : "";
@@ -225,7 +274,8 @@ sealed class SettingsEditor : StackPanel
         {
             var inner = new StackPanel { Margin = new Thickness(14, 0, 14, 6) };
             // The card is its frame: the expander's own bar and padding would be a second one inside it.
-            var expander = new Expander { Header = L.Text(setting.Title), Content = inner, IsExpanded = setting.Type == "group" && !setting.Advanced, Background = null };
+            var expander = new Expander { Header = L.Text(setting.Title), Content = inner, IsExpanded = setting.Type == "group" && !setting.Advanced, Background = null,
+                HorizontalAlignment = HorizontalAlignment.Stretch }; // Avalonia's is only as wide as its content.
 #if WINDOWS
             MaterialDesignThemes.Wpf.ExpanderAssist.SetHorizontalHeaderPadding(expander, new Thickness(14, 10, 14, 10));
 #endif

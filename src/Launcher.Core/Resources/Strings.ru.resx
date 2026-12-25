@@ -2718,6 +2718,9 @@
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>Этот LocalExile не сообщает версий для загрузки. Это умеет LocalExile v0.5.0-beta и новее.</value>
   </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>Свернуть все</value>
+  </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>Создание согласованного снимка SQLite и проверка его целостности.</value>
   </data>
@@ -11352,6 +11355,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>На этом ПК найден Path of Exile {0}. Waypoint может скопировать его поверх вашего текущего клиента.</value>
+  </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>Развернуть все</value>
   </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>Поиск игрового клиента на этом ПК…</value>
