@@ -70,10 +70,19 @@ public partial class ModsTab : UserControl
             _busy = running;
             Render();
         });
-        L.Current.PropertyChanged += (_, _) =>
+        L.Current.PropertyChanged += (_, e) =>
         {
-            FillSources();
-            Render();
+            if (e.PropertyName != nameof(L.Language)) return;
+            Dispatcher.BeginInvoke(() =>
+            {
+                FillSources();
+                Render();
+                if (PageOpen && (_pageItem is not null || _pageEntry is not null))
+                {
+                    _pageReadme = "";
+                    _ = LoadReadmeAsync(_pageItem, _pageEntry);
+                }
+            });
         };
         IsVisibleChanged += async (_, e) =>
         {

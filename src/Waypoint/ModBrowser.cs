@@ -1118,28 +1118,49 @@ sealed class ModBrowser(Shared shared) : IDisposable
         items.Where(i => i.Installed is not null && i.Trust == ModTrust.Ready)
             .DistinctBy(i => i.Listing.Id).ToDictionary(i => i.Listing.Id, StringComparer.Ordinal);
 
-    /// <summary>A mod's README: from its repository for a listed mod, from its folder (or source project) otherwise.</summary>
+    /// <summary>A mod's README: a language-specific local doc for the current language, from its repository for a listed
+    /// mod, then the local English README (installed folder or source project).</summary>
     public async Task<string> ReadmeAsync(BrowseItem? item, ModEntry? installed)
     {
-        // Local zh-Hans override: an installed mod's README.zh.md wins when the UI language is Chinese,
-        // so translated docs survive the repository's online (English) README for listed mods.
-        if (Launcher.Core.L.Current.Language is "zh-CN" or "zh-Hans" or "zh" && installed?.Folder is { Length: > 0 } zhFolder)
+        string[] folders = [.. new[]
         {
-            string zhFile = Path.Combine(zhFolder, "README.zh.md");
-            if (File.Exists(zhFile) && ModCatalog.Physical(zhFile) && new FileInfo(zhFile).Length < 256 * 1024)
-                return await File.ReadAllTextAsync(zhFile);
-        }
+            installed?.Folder ?? "",
+            installed?.Project is { Length: > 0 } p && shared.Workspace.Latest is { } state ? ModCatalog.SourceModRoot(state.Root, p) : "",
+        }.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        // Language-specific docs win over the online README so a translated doc survives a listed mod's English repository.
+        string[] localized = [.. Launcher.Core.L.LocalizedDocNames("README").SkipLast(1)];
+        foreach (string folder in folders)
+            if (await ReadLocalDocAsync(folder, localized) is { Length: > 0 } text) return text;
         if (item is not null)
         {
             try { if (await ModRepository.ReadmeAsync(_http, item.Canonical, item.Listing) is { Length: > 0 } text) return text; }
             catch (Exception e) when (e is HttpRequestException or TaskCanceledException) { }
         }
-        foreach (string folder in new[] { installed?.Folder ?? "", installed?.Project is { Length: > 0 } p && shared.Workspace.Latest is { } state ? ModCatalog.SourceModRoot(state.Root, p) : "" })
-        {
-            string file = Path.Combine(folder, "README.md");
-            if (folder.Length > 0 && File.Exists(file) && ModCatalog.Physical(file) && new FileInfo(file).Length < 256 * 1024) return await File.ReadAllTextAsync(file);
-        }
+        foreach (string folder in folders)
+            if (await ReadLocalDocAsync(folder, ["README.md"]) is { Length: > 0 } text) return text;
         return "";
+    }
+
+    /// <summary>Reads the first non-empty, physical, reasonably sized doc whose name matches case-insensitively on Linux too.
+    /// A missing or unreadable file falls through to the next candidate instead of throwing.</summary>
+    static async Task<string?> ReadLocalDocAsync(string folder, IReadOnlyList<string> names)
+    {
+        string[] files;
+        try { files = Directory.EnumerateFiles(folder, "*.md").ToArray(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        foreach (string name in names)
+            foreach (string file in files)
+            {
+                if (!Path.GetFileName(file).Equals(name, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    if (!ModCatalog.Physical(file) || new FileInfo(file).Length >= 256 * 1024) continue;
+                    string text = await File.ReadAllTextAsync(file);
+                    if (text.Trim().Length > 0) return text;
+                }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+            }
+        return null;
     }
 
     /// <summary>A mod's CHANGELOG.md: from its repository for a listed mod, from its folder (or source project) otherwise.</summary>

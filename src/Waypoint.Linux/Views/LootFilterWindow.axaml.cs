@@ -32,6 +32,7 @@ partial class LootFilterWindow : FormWindow
     readonly DispatcherTimer _save = new() { Interval = TimeSpan.FromMilliseconds(500) }, _search = new() { Interval = TimeSpan.FromMilliseconds(150) },
         _refresh = new() { Interval = TimeSpan.FromMilliseconds(200) }, _pasted = new() { Interval = TimeSpan.FromMilliseconds(250) };
     EditorRule? _rule;
+    IReadOnlyList<string> _suggested = [];
     // While controls are being filled their events change nothing.
     bool _filling;
     int _busy, _searches, _previews, _checks, _soundRun;
@@ -675,12 +676,12 @@ partial class LootFilterWindow : FormWindow
     {
         if (_rule is not { HasItems: true } rule) return;
         ItemList.Tag = rule.Items;
-        ItemList.ItemsSource = rule.Items.ToList();
+        ItemList.ItemsSource = rule.Items.Select(i => new ItemChoice(i, L.Text(i))).ToList();
         ItemsHeading.Text = L.Text("{0} items", rule.Items.Count);
         ItemsChosen(this, null);
     }
 
-    List<string> Chosen => [.. ItemList.SelectedItems!.Cast<string>()];
+    List<string> Chosen => [.. ItemList.SelectedItems?.Cast<ItemChoice>().Select(c => c.Original) ?? []];
 
     void ItemsChosen(object? sender, SelectionChangedEventArgs? e) =>
         RemoveButton.IsEnabled = MoveBox.IsEnabled = ItemList.SelectedItems?.Count > 0;
@@ -714,14 +715,21 @@ partial class LootFilterWindow : FormWindow
     void AddTyped(object? sender, TextChangedEventArgs e)
     {
         AddProblem.IsVisible = false;
-        var names = _rule is { HasItems: true } rule && AddBox.Text is { Length: > 1 } text ? _editor.Suggest(rule, text) : [];
-        Suggestions.ItemsSource = names;
-        Suggestions.IsVisible = names.Count > 0;
+        _suggested = _rule is { HasItems: true } rule && AddBox.Text?.Trim().Length > 1 ? _editor.Suggest(rule, AddBox.Text) : [];
+        Suggestions.ItemsSource = _suggested.Select(n => new ItemChoice(n, L.Text(n))).ToList();
+        Suggestions.IsVisible = _suggested.Count > 0;
+    }
+
+    /// <summary>Resolve typed text (English or shown) to a canonical name without borrowing a highlighted suggestion.</summary>
+    string ResolveTyped(string typed)
+    {
+        string text = typed.Trim();
+        return _suggested.FirstOrDefault(n => L.Text(n).Equals(text, StringComparison.OrdinalIgnoreCase)) ?? L.Source(text);
     }
 
     void AddKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter) Add(Suggestions.SelectedItem as string ?? AddBox.Text ?? "");
+        if (e.Key == Key.Enter) Add(Suggestions.SelectedItem is ItemChoice chosen ? chosen.Original : ResolveTyped(AddBox.Text ?? ""));
         else if (e.Key is Key.Down or Key.Up && Suggestions.ItemCount > 0)
             Suggestions.SelectedIndex = Math.Clamp(Suggestions.SelectedIndex + (e.Key == Key.Down ? 1 : -1), 0, Suggestions.ItemCount - 1);
         else if (e.Key == Key.Escape && AddBox.Text?.Length > 0) AddBox.Text = "";
@@ -731,10 +739,10 @@ partial class LootFilterWindow : FormWindow
 
     void SuggestionClicked(object? sender, PointerReleasedEventArgs e)
     {
-        if (Suggestions.SelectedItem is string name) Add(name);
+        if (Suggestions.SelectedItem is ItemChoice name) Add(name.Original);
     }
 
-    void AddClicked(object? sender, RoutedEventArgs e) => Add(AddBox.Text ?? "");
+    void AddClicked(object? sender, RoutedEventArgs e) => Add(ResolveTyped(AddBox.Text ?? ""));
 
     void Add(string text)
     {
@@ -749,7 +757,7 @@ partial class LootFilterWindow : FormWindow
         rule.AddItem(item);
         AddBox.Text = "";
         AddBox.Focus();
-        ItemList.ScrollIntoView(item);
+        ItemList.ScrollIntoView(new ItemChoice(item, L.Text(item)));
     }
 
     // ---- Drop preview ----------------------------------------------------------------------------------------------
@@ -924,14 +932,24 @@ partial class LootFilterWindow : FormWindow
 
     // ---- Language --------------------------------------------------------------------------------------------------
 
-    void LanguageChanged(object? sender, PropertyChangedEventArgs e) => Dispatcher.UIThread.Post(() =>
+    void LanguageChanged(object? sender, PropertyChangedEventArgs e)
     {
-        ShowTexts();
-        ShowTop();
-        if (_rule is not null) Choose(_rule);
-        if (_page == "preview" && _preset is not null) _ = PreviewAsync();
-        if (_page == "check") _ = CheckItemAsync();
-    });
+        if (e.PropertyName != nameof(L.Language)) return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            string typed = AddBox.Text ?? "";
+            int suggested = Suggestions.SelectedIndex;
+            var chosen = Chosen.ToHashSet(StringComparer.OrdinalIgnoreCase);
+            string? section = (SectionList.SelectedItem as EditorSection)?.Title;
+            ShowTexts();
+            ShowFilter(section, _rule?.Id);
+            if (ItemList.ItemsSource is IEnumerable<ItemChoice> items)
+                foreach (var c in items) if (chosen.Contains(c.Original)) ItemList.SelectedItems?.Add(c);
+            AddBox.Text = typed;
+            Suggestions.ItemsSource = _suggested.Select(n => new ItemChoice(n, L.Text(n))).ToList();
+            Suggestions.SelectedIndex = Math.Clamp(suggested, -1, Suggestions.ItemCount - 1);
+        });
+    }
 
     void ShowTexts()
     {

@@ -60,20 +60,10 @@ public static class OptionFile
             if (command.Name != "Chapter") continue;
             var children = Build(command.Body ?? [], scopes, []);
             string title = children.OfType<OptionText>().FirstOrDefault(t => t.Kind == "SectionTitle")?.Text ?? "";
-            chapters.Add(new OptionChapter(L.Text(title), Localize(children).Where(c => c is not OptionText { Kind: "SectionTitle" }).ToList()));
+            chapters.Add(new OptionChapter(title, children.Where(c => c is not OptionText { Kind: "SectionTitle" }).ToList()));
         }
         return chapters;
     }
-
-    /// <summary>Translates only the presentation strings of parsed option nodes; ids, keys, tiers and controls stay English.</summary>
-    static List<OptionNode> Localize(IReadOnlyList<OptionNode> nodes) => nodes.Select(n => n switch
-    {
-        OptionChapter c => new OptionChapter(L.Text(c.Title), Localize(c.Children)),
-        OptionSection s => new OptionSection(L.Text(s.Title), s.Icon, Localize(s.Children)),
-        OptionText t => new OptionText(t.Kind, L.Text(t.Text), t.Details is { } d ? L.Text(d) : null),
-        OptionRule r => r with { Title = L.Text(r.Title), Description = r.Description is { } d ? L.Text(d) : null },
-        _ => n,
-    }).ToList();
 
     /// <summary>Every rule under these nodes, in order.</summary>
     public static IEnumerable<OptionRule> Rules(IEnumerable<OptionNode> nodes)

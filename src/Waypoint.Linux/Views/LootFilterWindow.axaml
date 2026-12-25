@@ -88,11 +88,11 @@
   </l:FormWindow.Styles>
   <l:FormWindow.DataTemplates>
     <DataTemplate DataType="f:EditorHeading">
-      <TextBlock Text="{Binding Text}" Height="30" Padding="0,12,0,0" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
+      <TextBlock Text="{Binding DisplayText}" Height="30" Padding="0,12,0,0" FontSize="11.5" FontWeight="SemiBold" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis"
                  Foreground="{DynamicResource Shell.TextSecondary}" />
     </DataTemplate>
     <DataTemplate DataType="f:EditorSection">
-      <TextBlock Text="{Binding Title}" Height="28" Padding="0,5,0,0" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+      <TextBlock Text="{Binding DisplayTitle}" Height="28" Padding="0,5,0,0" FontSize="12.5" TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding DisplayTitle}" />
     </DataTemplate>
     <DataTemplate DataType="f:EditorRule">
       <Grid Height="38" Classes="filterRow" Classes.hidden="{Binding IsHidden}" Classes.off="{Binding IsOff}" ColumnDefinitions="5*,5*,Auto,Auto">

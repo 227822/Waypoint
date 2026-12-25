@@ -29,20 +29,34 @@ public sealed class L : INotifyPropertyChanged
     ];
     public static L Current { get; } = new();
     public CultureInfo Culture { get; private set; } = CultureInfo.GetCultureInfo("en");
+    static volatile string _language = "en";
     /// <summary>The shown language's tag, one of <see cref="Languages"/>.</summary>
-    public string Language { get; private set; } = "en";
+    public string Language => _language;
     public event PropertyChangedEventHandler? PropertyChanged;
     public string this[string key] => Resources.GetString(key, Culture) ?? key;
     public static string ResourceKey(string source) => "Text_" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(source.ReplaceLineEndings("\n"))))[..12];
+    // One lookup per (language, source): callers such as the filter search translate the same names on every keystroke,
+    // and hashing them each time would dominate the search. Cleared together on a language switch.
+    static readonly object _cacheLock = new();
+    static Dictionary<(string Language, string Source), string?> _textCache = [];
+    static string? CachedText(string source)
+    {
+        var key = (_language, source);
+        lock (_cacheLock)
+            if (_textCache.TryGetValue(key, out string? cached)) return cached;
+        string? found = Resources.GetString(ResourceKey(source), CultureInfo.GetCultureInfo(_language));
+        lock (_cacheLock) _textCache[key] = found;
+        return found;
+    }
     public static string Text(string source, params object?[] arguments)
     {
-        string? format = Resources.GetString(ResourceKey(source), Current.Culture);
-        if (format is not null) return arguments.Length == 0 ? format : string.Format(Current.Culture, format, arguments);
+        if (CachedText(source) is { } format)
+            return arguments.Length == 0 ? format : string.Format(Current.Culture, format, arguments);
         // External labels can contain literal braces. Catalogs escape them for CompositeFormat validation.
         if (arguments.Length == 0 && source.AsSpan().ContainsAny('{', '}'))
         {
             string escaped = source.Replace("{", "{{").Replace("}", "}}");
-            if (Resources.GetString(ResourceKey(escaped), Current.Culture) is { } literal)
+            if (CachedText(escaped) is { } literal)
                 return string.Format(Current.Culture, literal, arguments);
         }
         return arguments.Length == 0 ? source : string.Format(Current.Culture, source, arguments);
@@ -54,18 +68,33 @@ public sealed class L : INotifyPropertyChanged
         if (shown == source) return source;
         if (source.Length > 0 && shown == Text(source)) return source;
         if (Current.Language == "en") return shown;
-        return Shown.TryGetValue(shown, out var original) ? original : shown;
+        return Sources(shown).FirstOrDefault() ?? shown;
     }
-    static volatile Dictionary<string, string>? _shownCache;
-    static Dictionary<string, string> Shown => _shownCache ??= BuildShown();
-    static Dictionary<string, string> BuildShown()
+    /// <summary>Every canonical source that can be shown as <paramref name="shown"/>. Distinct English base types can share a
+    /// translation, so reversing the catalog is a set, never a single first hit.</summary>
+    public static IReadOnlyList<string> Sources(string shown) =>
+        _shownCache.TryGetValue(shown, out var found) ? found : [shown];
+    static volatile Dictionary<string, string[]> _shownCache = new(StringComparer.Ordinal);
+    static Dictionary<string, string[]> BuildShown(string language)
     {
-        var found = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (Resources.GetResourceSet(CultureInfo.InvariantCulture, true, false) is not { } english) return found;
+        var found = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var culture = CultureInfo.GetCultureInfo(language);
+        if (Resources.GetResourceSet(CultureInfo.InvariantCulture, true, false) is not { } english) return [];
         foreach (System.Collections.DictionaryEntry entry in english)
-            if (entry.Key is string name && entry.Value is string source && Resources.GetString(name, Current.Culture) is { } shown)
-                found.TryAdd(shown, source);
-        return found;
+            if (entry.Key is string name && entry.Value is string source && Resources.GetString(name, culture) is { } shown)
+            {
+                if (!found.TryGetValue(shown, out var list)) found[shown] = list = [];
+                if (!list.Contains(source, StringComparer.Ordinal)) list.Add(source);
+            }
+        return found.ToDictionary(g => g.Key, g => g.Value.ToArray(), StringComparer.Ordinal);
+    }
+    /// <summary>Language-tagged candidates for a localizable document (e.g. README.zh-CN.md, README.zh-Hans.md,
+    /// README.zh.md, README.md), in the same culture order as the resource catalogs. The last one is the English default.</summary>
+    public static IEnumerable<string> LocalizedDocNames(string stem)
+    {
+        for (var culture = Current.Culture; culture.Name.Length > 0; culture = culture.Parent)
+            yield return $"{stem}.{culture.Name}.md";
+        yield return $"{stem}.md";
     }
     // These are presentation wrappers around the adapter's stable English contract. Captured
     // paths, process IDs, mod IDs and raw compiler/runtime diagnostics are never rewritten.
@@ -132,12 +161,15 @@ public sealed class L : INotifyPropertyChanged
     public void SetLanguage(string? language)
     {
         string selected = Choose(language, SystemCulture.Name);
-        Culture = CultureInfo.GetCultureInfo(selected);
-        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = Culture;
-        if (Language == selected) return;
-        Language = selected;
-        _shownCache = null;
-        PropertyChanged?.Invoke(this, new("Item[]"));
-        PropertyChanged?.Invoke(this, new(nameof(Language)));
+        var culture = CultureInfo.GetCultureInfo(selected);
+        if (Language == selected) { Culture = culture; return; }
+        // Build the new reverse lookup before publishing the language, so a reader never sees a half-switched cache.
+        var shown = BuildShown(selected);
+        lock (_cacheLock) _textCache.Clear();
+        _shownCache = shown;
+        _language = selected;
+        Culture = culture;
+        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
     }
 }

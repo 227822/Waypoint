@@ -4,11 +4,19 @@ using System.Text.RegularExpressions;
 
 namespace Launcher.Core.LootFilter;
 
-/// <summary>A heading between rules in a section's list.</summary>
-public sealed record EditorHeading(string Text);
+/// <summary>A heading between rules in a section's list. <see cref="Text"/> stays the canonical English source;
+/// <see cref="DisplayText"/> is what the window shows in the current language.</summary>
+public sealed record EditorHeading(string Text)
+{
+    public string DisplayText => L.Text(Text);
+}
 
 /// <summary>An entry of the editor's left list: one section of a chapter, with its headings and rules in order.</summary>
-public sealed record EditorSection(string Chapter, string Title, IReadOnlyList<object> Rows);
+public sealed record EditorSection(string Chapter, string Title, IReadOnlyList<object> Rows)
+{
+    public string DisplayChapter => L.Text(Chapter);
+    public string DisplayTitle => L.Text(Title);
+}
 
 /// <summary>An item and what the filter does with it. <see cref="Rule"/> is the rule that decides it, null when that is one the
 /// editor does not show; <see cref="Why"/> says so in words.</summary>
@@ -258,9 +266,9 @@ public sealed partial class FilterEditor
         var rows = new List<object>();
         string? path = null;
         foreach (var rule in Rules.Where(r => words.All(w => r.Title.Contains(w, StringComparison.OrdinalIgnoreCase)
-            || L.Source(r.Title).Contains(w, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || r.CanonicalTitle.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(w, StringComparison.OrdinalIgnoreCase)
             || r.Id.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Description?.Contains(w, StringComparison.OrdinalIgnoreCase) == true
-            || (r.Description is { } d && L.Source(d).Contains(w, StringComparison.OrdinalIgnoreCase))
+            || r.Option.Description?.Contains(w, StringComparison.OrdinalIgnoreCase) == true
             || r.Items.Any(i => i.Contains(w, StringComparison.OrdinalIgnoreCase) || L.Text(i).Contains(w, StringComparison.OrdinalIgnoreCase)))))
         {
             if (rule.Path != path) rows.Add(new EditorHeading(path = rule.Path));
@@ -282,14 +290,19 @@ public sealed partial class FilterEditor
         return _itemNames;
     }
 
-    /// <summary>The first names that fit what is typed: those that start with it, then those that hold it.</summary>
+    /// <summary>The first names that fit what is typed, in English or in the player's language: those that start with it,
+    /// then those that hold it. Returns canonical English names.</summary>
     public IReadOnlyList<string> Suggest(EditorRule rule, string text, int count = 8)
     {
         text = text.Trim();
         if (text.Length == 0) return [];
         var names = NamesFor(rule);
-        return [.. names.Where(n => n.StartsWith(text, StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.Length)
-            .Concat(names.Where(n => !n.StartsWith(text, StringComparison.OrdinalIgnoreCase) && n.Contains(text, StringComparison.OrdinalIgnoreCase))).Take(count)];
+        bool Starts(string n) => n.StartsWith(text, StringComparison.OrdinalIgnoreCase)
+            || L.Text(n).StartsWith(text, StringComparison.OrdinalIgnoreCase);
+        bool Fits(string n) => n.Contains(text, StringComparison.OrdinalIgnoreCase)
+            || L.Text(n).Contains(text, StringComparison.OrdinalIgnoreCase);
+        return [.. names.Where(Starts).OrderBy(n => n.Length)
+            .Concat(names.Where(n => !Starts(n) && Fits(n))).Take(count)];
     }
 
     /// <summary>The item as the game spells it, or why it cannot be added.</summary>
@@ -298,6 +311,10 @@ public sealed partial class FilterEditor
         text = text.Trim();
         var names = NamesFor(rule);
         if (names.FirstOrDefault(n => n.Equals(text, StringComparison.OrdinalIgnoreCase)) is { } exact) return (exact, null);
+        // A shown name may be typed straight in; reverse it to a canonical English name in this rule's list.
+        foreach (var canonical in L.Sources(text))
+            if (canonical != text && names.FirstOrDefault(n => n.Equals(canonical, StringComparison.OrdinalIgnoreCase)) is { } reverse)
+                return (reverse, null);
         if (rule.Option.TierStat == "SocketGroup" && SocketGroup().IsMatch(text)) return (text.ToUpperInvariant(), null);
         if (rule.Option.TierStat == "BaseType" && !rule.Option.TierFlags.Contains('O') && _names?.Names is { Read: true } known && known.Has(FilterNames.BaseType, text, false)) return (text, null);
         string problem = L.Text("The game has no item called \"{0}\".", text);
@@ -331,7 +348,8 @@ public sealed partial class FilterEditor
     public Task<IReadOnlyList<EditorDrop>> LookupAsync(string text, int areaLevel)
     {
         var custom = Snapshot();
-        return Drops(custom, areaLevel, (_, catalog) => DropSimulation.Named(catalog.ByName.Values.Where(i => i.BaseType.Contains(text, StringComparison.OrdinalIgnoreCase))
+        return Drops(custom, areaLevel, (_, catalog) => DropSimulation.Named(catalog.ByName.Values
+            .Where(i => i.BaseType.Contains(text, StringComparison.OrdinalIgnoreCase) || L.Text(i.BaseType).Contains(text, StringComparison.OrdinalIgnoreCase))
             .OrderBy(i => i.BaseType.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(i => i.BaseType.Length).Take(6).Select(i => i.BaseType), areaLevel, catalog));
     }
 
@@ -374,7 +392,7 @@ public sealed partial class FilterEditor
             var read = ItemText.Parse(text, ModFilters.Catalog(await CatalogAsync(), mods));
             var item = read.Item;
             var match = FilterMatcher.Match(await AppliedAsync(custom, edit, mods), item, areaLevel);
-            var facts = new List<string> { item.Class, item.Rarity };
+            var facts = new List<string> { L.Text(item.Class), L.Text(item.Rarity) };
             if (item.ItemLevel > 1) facts.Add(L.Text("Item level {0}", item.ItemLevel));
             if (item.StackSize > 1) facts.Add(L.Text("Stack {0}", item.StackSize));
             if (item.Quality > 0) facts.Add(L.Text("Quality {0}", item.Quality));
@@ -384,8 +402,8 @@ public sealed partial class FilterEditor
             if (!item.Identified) facts.Add(L.Text("Unidentified"));
             if (item.Corrupted) facts.Add(L.Text("Corrupted"));
             if (item.Mirrored) facts.Add(L.Text("Mirrored"));
-            facts.AddRange(item.Influences);
-            facts.AddRange(item.Flags);
+            facts.AddRange(item.Influences.Select(s => L.Text(s)));
+            facts.AddRange(item.Flags.Select(s => L.Text(s)));
             if (item.ExplicitMods.Count > 0) facts.Add(L.Text("Mods: {0}", string.Join(", ", item.ExplicitMods)));
             return new EditorItem(Drop(item, match, rules), (read.Name is { } name ? name + ", " : "") + L.Text(item.BaseType) + ": " + string.Join(" · ", facts),
                 [.. read.Notes.Select(n => n.Arg is null ? L.Text(n.Text) : L.Text(n.Text, n.Arg))],
