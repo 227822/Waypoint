@@ -309,6 +309,9 @@
   <data name="Text_02a2840b598b" xml:space="preserve">
     <value>立即备份</value>
   </data>
+  <data name="Text_02be8eb1163e" xml:space="preserve">
+    <value>地面光柱</value>
+  </data>
   <data name="Text_02cdaabfca80" xml:space="preserve">
     <value>创建副本</value>
   </data>
@@ -445,6 +448,12 @@
   </data>
   <data name="Text_041bc3ecf7c1" xml:space="preserve">
     <value>改造石碎片</value>
+  </data>
+  <data name="Text_04243558e3c4" xml:space="preserve">
+    <value>提高财富、先知、圣甲虫、群怪、金币和知识愿望的百分比效果。地图属性 map_mirage_wish_effect_+% 会进一步提高效果。</value>
+  </data>
+  <data name="Text_04277e14431e" xml:space="preserve">
+    <value>开启小地图图标</value>
   </data>
   <data name="Text_042dd744403d" xml:space="preserve">
     <value>疑惑之咆哮精华</value>
@@ -1535,6 +1544,9 @@
   <data name="Text_0e23f575981d" xml:space="preserve">
     <value>无法读取命令列表。你仍可输入命令并复制。</value>
   </data>
+  <data name="Text_0e2962810e12" xml:space="preserve">
+    <value>「重置」会为每件掉落装备在指定范围内重新生成插槽数量。「仅保底」只提高低于下限的数量。「仅封顶」只降低高于上限的数量。「仅重置连接」保留插槽数量和颜色，只重新生成连接。</value>
+  </data>
   <data name="Text_0e2a0f489dd2" xml:space="preserve">
     <value>结束并继续</value>
   </data>
@@ -1855,6 +1867,9 @@
   </data>
   <data name="Text_10e08b1d0cae" xml:space="preserve">
     <value>地平石改为同阶其他地图，神谕石使地图提升一阶，玷污的神话石将已腐化稀有物品转为已腐化传奇，玷污的神圣泪珠使已腐化物品的一条词缀改变一阶，支配之玉提升势力词缀。</value>
+  </data>
+  <data name="Text_10e22da1fbcf" xml:space="preserve">
+    <value>迷宫石</value>
   </data>
   <data name="Text_10ee94005bb9" xml:space="preserve">
     <value>配色方案</value>
@@ -2434,6 +2449,9 @@
   </data>
   <data name="Text_1600160452d4" xml:space="preserve">
     <value>源码无效</value>
+  </data>
+  <data name="Text_1601d912fdeb" xml:space="preserve">
+    <value>仅重置连接（保留插槽数量和颜色）</value>
   </data>
   <data name="Text_1614ceeec50a" xml:space="preserve">
     <value>永恒军团</value>
@@ -3285,6 +3303,9 @@
   <data name="Text_1e5de3c0931a" xml:space="preserve">
     <value>盾牌 能量护盾</value>
   </data>
+  <data name="Text_1e690b5815be" xml:space="preserve">
+    <value>无连接</value>
+  </data>
   <data name="Text_1e6e04fa8a3c" xml:space="preserve">
     <value>无法移动文件，未做任何更改：{0}</value>
   </data>
@@ -3849,6 +3870,12 @@
   <data name="Text_2356b1c2b6ca" xml:space="preserve">
     <value>词缀权重取拥有该词缀的最常见传奇物品的掉落权重，包含 NoMoreT0 的调整。关闭后所有词缀等概率。</value>
   </data>
+  <data name="Text_23692cec52ca" xml:space="preserve">
+    <value>每当尚未收藏的传奇物品掉落时，在聊天栏发送提醒。</value>
+  </data>
+  <data name="Text_236d2c0e04fe" xml:space="preserve">
+    <value>尚未收藏的传奇物品掉落时，在地面显示光柱，拾取后消失。无需修改物品过滤器。</value>
+  </data>
   <data name="Text_236e3338110d" xml:space="preserve">
     <value>{0}：不匹配</value>
   </data>
@@ -3875,6 +3902,9 @@
   </data>
   <data name="Text_23a11899a374" xml:space="preserve">
     <value>强化石也可强化灾魇词缀</value>
+  </data>
+  <data name="Text_23a17a811af1" xml:space="preserve">
+    <value>迷宫石最低掉落区域等级</value>
   </data>
   <data name="Text_23a7fbf942ec" xml:space="preserve">
     <value>该更新未成功，因此你仍在使用之前的版本。</value>
@@ -4032,6 +4062,9 @@
   <data name="Text_252885bfd920" xml:space="preserve">
     <value>雷暴地雷</value>
   </data>
+  <data name="Text_253432cccc40" xml:space="preserve">
+    <value>菱盾形</value>
+  </data>
   <data name="Text_253a6e5a66fa" xml:space="preserve">
     <value>正在下载 {0}…</value>
   </data>
@@ -4058,6 +4091,9 @@
   </data>
   <data name="Text_2561011346a3" xml:space="preserve">
     <value>首领伏击几率</value>
+  </data>
+  <data name="Text_2562f8bfd5f7" xml:space="preserve">
+    <value>开启光柱</value>
   </data>
   <data name="Text_2568f6e6326b" xml:space="preserve">
     <value>其他文件夹</value>
@@ -4130,6 +4166,9 @@
   </data>
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>这个 LocalExile 没有列出可下载的版本。LocalExile v0.5.0-beta 及更高版本才会列出。</value>
+  </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>全部折叠</value>
   </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>正在创建一致的 SQLite 快照并检查其完整性。</value>
@@ -4318,6 +4357,9 @@
   <data name="Text_277db01efc29" xml:space="preserve">
     <value>这两个文件夹中一个位于另一个之内：{0}，{1}。</value>
   </data>
+  <data name="Text_278831905b1a" xml:space="preserve">
+    <value>选择检查哪些仓库页以及是否检查背包，以判断掉落的传奇物品是否已收藏。</value>
+  </data>
   <data name="Text_278c98f757be" xml:space="preserve">
     <value>不支持重定向的模块路径。</value>
   </data>
@@ -4341,6 +4383,9 @@
   </data>
   <data name="Text_27e46a585756" xml:space="preserve">
     <value>多条优质词缀混合</value>
+  </data>
+  <data name="Text_27e48baaeca6" xml:space="preserve">
+    <value>菱形</value>
   </data>
   <data name="Text_27e6ed25bcfa" xml:space="preserve">
     <value>请先选择并检查安装。</value>
@@ -4377,6 +4422,9 @@
   </data>
   <data name="Text_2810e56a442d" xml:space="preserve">
     <value>部分旧文件仍留在原处</value>
+  </data>
+  <data name="Text_281c90b6b26e" xml:space="preserve">
+    <value>青色</value>
   </data>
   <data name="Text_2820a4305e74" xml:space="preserve">
     <value>旗帜默认模式</value>
@@ -4665,6 +4713,9 @@
   </data>
   <data name="Text_2ab98e761489" xml:space="preserve">
     <value>未找到兼容的 {0} 客户端。已忽略不支持的安装（例如 3.30）。</value>
+  </data>
+  <data name="Text_2ad114cefe89" xml:space="preserve">
+    <value>至少为稀有</value>
   </data>
   <data name="Text_2ad287b34774" xml:space="preserve">
     <value>钢影护手</value>
@@ -5188,6 +5239,9 @@
   <data name="Text_2f5ca4b733a1" xml:space="preserve">
     <value>退出 Waypoint</value>
   </data>
+  <data name="Text_2f6a1a9abf92" xml:space="preserve">
+    <value>三角形</value>
+  </data>
   <data name="Text_2f6a2e837148" xml:space="preserve">
     <value>从源码构建</value>
   </data>
@@ -5511,6 +5565,9 @@
   </data>
   <data name="Text_324b134f57c7" xml:space="preserve">
     <value>预览</value>
+  </data>
+  <data name="Text_324b78587435" xml:space="preserve">
+    <value>小</value>
   </data>
   <data name="Text_324d186ebdb1" xml:space="preserve">
     <value>星空石英</value>
@@ -6046,6 +6103,9 @@
   </data>
   <data name="Text_36f3a6809445" xml:space="preserve">
     <value>查找模块</value>
+  </data>
+  <data name="Text_36f7750ab123" xml:space="preserve">
+    <value>强化石：允许重新选择强化词缀</value>
   </data>
   <data name="Text_36fbca681a67" xml:space="preserve">
     <value>天堂之石</value>
@@ -6759,6 +6819,9 @@
   <data name="Text_3d6775df2a3f" xml:space="preserve">
     <value>冰电奔涌（辅）</value>
   </data>
+  <data name="Text_3d86cdd5b76b" xml:space="preserve">
+    <value>可强化的词缀数量上限，包含「惊喜装备」强化的词缀。达到上限后可选择是否允许重掷。</value>
+  </data>
   <data name="Text_3d8a30e8a0ee" xml:space="preserve">
     <value>凛冬之眼</value>
   </data>
@@ -7116,6 +7179,9 @@
   <data name="Text_411aa8a7f208" xml:space="preserve">
     <value>LocalExile 需要这些端口，而 Windows 本身正在使用其中一个，因此 Waypoint 不会结束它。请查看是什么在使用该端口，释放端口后重试。</value>
   </data>
+  <data name="Text_4121a29eae79" xml:space="preserve">
+    <value>红色</value>
+  </data>
   <data name="Text_412c83682fe2" xml:space="preserve">
     <value>残次古灵之目</value>
   </data>
@@ -7452,6 +7518,9 @@
   <data name="Text_4406ed643196" xml:space="preserve">
     <value>{0} 的副本名称：</value>
   </data>
+  <data name="Text_440d21e0c11b" xml:space="preserve">
+    <value>中文</value>
+  </data>
   <data name="Text_44230bab1210" xml:space="preserve">
     <value>鲜血大军</value>
   </data>
@@ -7605,6 +7674,9 @@
   <data name="Text_45afac004fa5" xml:space="preserve">
     <value>全局模组</value>
   </data>
+  <data name="Text_45bbe2938c80" xml:space="preserve">
+    <value>倒置房屋</value>
+  </data>
   <data name="Text_45bc9c20deca" xml:space="preserve">
     <value>奇异：深渊插槽</value>
   </data>
@@ -7676,6 +7748,9 @@
   </data>
   <data name="Text_46124e023603" xml:space="preserve">
     <value>声音</value>
+  </data>
+  <data name="Text_461b5989d384" xml:space="preserve">
+    <value>最大连孔数</value>
   </data>
   <data name="Text_462e3498d66f" xml:space="preserve">
     <value>已关闭</value>
@@ -7904,6 +7979,9 @@
   </data>
   <data name="Text_482e7662e079" xml:space="preserve">
     <value>在个人仓库中用 Ctrl+单击或 Ctrl+Shift+单击时，将已注册的通货直接存入扩展通货页。</value>
+  </data>
+  <data name="Text_482f181ae71c" xml:space="preserve">
+    <value>设置无尽岩滩窗口、抬头显示（HUD）及消息的语言。需要 LECE 客户端插件。</value>
   </data>
   <data name="Text_483311b94b04" xml:space="preserve">
     <value>水晶法杖</value>
@@ -8364,6 +8442,9 @@
   <data name="Text_4c9e6a2c6d56" xml:space="preserve">
     <value>查找图标</value>
   </data>
+  <data name="Text_4ca3a34d8a1e" xml:space="preserve">
+    <value>英文</value>
+  </data>
   <data name="Text_4cafacf6f10e" xml:space="preserve">
     <value>制图师摆锤：异界核心天赋最高额外效果（%）</value>
   </data>
@@ -8783,6 +8864,9 @@
   </data>
   <data name="Text_509c517ede79" xml:space="preserve">
     <value>视野缩放</value>
+  </data>
+  <data name="Text_509d90ea6c2f" xml:space="preserve">
+    <value>圣诞主题：已开启（点击关闭）</value>
   </data>
   <data name="Text_50a9c84e108e" xml:space="preserve">
     <value>神秘孕育赠礼</value>
@@ -9204,6 +9288,9 @@
   <data name="Text_5463f08b672e" xml:space="preserve">
     <value>无自身权重的物品权重（关闭上项时用于全部物品）</value>
   </data>
+  <data name="Text_54690b4fc368" xml:space="preserve">
+    <value>允许掉落和使用。为头盔、手套、鞋子或腰带随机赋予一条迷宫附魔（伊泽洛的神圣之泉），替换此前由迷宫石赋予的附魔。</value>
+  </data>
   <data name="Text_546ad4e108c4" xml:space="preserve">
     <value>在所选的源码副本中打开 Agents/GettingStarted.md。使用受支持的上游启动脚本以及标准的客户端/构建路径。然后点击“重新检查”。</value>
   </data>
@@ -9300,6 +9387,9 @@
   <data name="Text_5543a365d0d7" xml:space="preserve">
     <value>每个角色独立</value>
   </data>
+  <data name="Text_5544a2a16435" xml:space="preserve">
+    <value>灰色</value>
+  </data>
   <data name="Text_554c97a70e15" xml:space="preserve">
     <value>按护甲类型隐藏物品</value>
   </data>
@@ -9320,6 +9410,9 @@
   </data>
   <data name="Text_55880f0e7438" xml:space="preserve">
     <value>操作输出</value>
+  </data>
+  <data name="Text_5588b8e36857" xml:space="preserve">
+    <value>全白孔</value>
   </data>
   <data name="Text_558ecd46b695" xml:space="preserve">
     <value>秘术手套</value>
@@ -9362,6 +9455,9 @@
   </data>
   <data name="Text_55d4ce48215d" xml:space="preserve">
     <value>LECE 启动前检查失败。</value>
+  </data>
+  <data name="Text_55e57fee6575" xml:space="preserve">
+    <value>水滴</value>
   </data>
   <data name="Text_55ec1f12cc7f" xml:space="preserve">
     <value>朽木法杖</value>
@@ -9546,6 +9642,9 @@
   <data name="Text_579119ffeb50" xml:space="preserve">
     <value>在聊天中公布随机天气</value>
   </data>
+  <data name="Text_57acd201b767" xml:space="preserve">
+    <value>星形</value>
+  </data>
   <data name="Text_57b4aae82bc2" xml:space="preserve">
     <value>暴击时施放（辅）</value>
   </data>
@@ -9608,6 +9707,9 @@
   <data name="Text_587cfbbbcd42" xml:space="preserve">
     <value>爪</value>
   </data>
+  <data name="Text_587d939f3ffd" xml:space="preserve">
+    <value>瓦拉煞可满足的愿望数量。每次许愿后都会打开新窗口，已选的愿望不再出现。所有已选愿望都会在幻境中生效。地图属性 map_mirage_additional_wishes 会增加许愿次数。</value>
+  </data>
   <data name="Text_587ee8684984" xml:space="preserve">
     <value>新联盟初期昂贵或有趣，但贬值极快！新联盟前几天过后此阶保持为空</value>
   </data>
@@ -9661,6 +9763,9 @@
   </data>
   <data name="Text_58f0f81b9885" xml:space="preserve">
     <value>B+C 阶</value>
+  </data>
+  <data name="Text_58f4c37302ee" xml:space="preserve">
+    <value>月亮</value>
   </data>
   <data name="Text_58fc561ca474" xml:space="preserve">
     <value>安装解包依赖项</value>
@@ -9766,6 +9871,9 @@
   </data>
   <data name="Text_5a086f134592" xml:space="preserve">
     <value>世界与探索</value>
+  </data>
+  <data name="Text_5a17aebeaac4" xml:space="preserve">
+    <value>绿色</value>
   </data>
   <data name="Text_5a190ba3dc70" xml:space="preserve">
     <value>其中的分裂词缀数</value>
@@ -10225,6 +10333,9 @@
   </data>
   <data name="Text_5eb5a7c17429" xml:space="preserve">
     <value>第 1 阶，物品等级 84，2 个节点</value>
+  </data>
+  <data name="Text_5eb71ff25d79" xml:space="preserve">
+    <value>巨灵宝箱出现几率</value>
   </data>
   <data name="Text_5ec5925ab4c7" xml:space="preserve">
     <value>神圣宗派（辅）</value>
@@ -11107,6 +11218,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6610ae5315d0" xml:space="preserve">
     <value>自定义连孔物品规则</value>
   </data>
+  <data name="Text_6612937d3c91" xml:space="preserve">
+    <value>十字形</value>
+  </data>
   <data name="Text_661ced1ed9f6" xml:space="preserve">
     <value>指向你旧的 {0} 客户端的链接已移除；那个文件夹保持不变。</value>
   </data>
@@ -11704,6 +11818,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6be75605dc98" xml:space="preserve">
     <value>补给</value>
   </data>
+  <data name="Text_6bed9d29d783" xml:space="preserve">
+    <value>大</value>
+  </data>
   <data name="Text_6bf4202db973" xml:space="preserve">
     <value>圣战者物品</value>
   </data>
@@ -11872,6 +11989,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_6d9280f203c2" xml:space="preserve">
     <value>瓦尔面向与终极项链碎片</value>
   </data>
+  <data name="Text_6d9c8f479184" xml:space="preserve">
+    <value>迷宫石不会赋予的迷宫附魔（填写 Mods 表中的 ID）。</value>
+  </data>
   <data name="Text_6da4f4d72938" xml:space="preserve">
     <value>未启动：游戏客户端与此 LocalExile 不匹配。</value>
   </data>
@@ -11940,6 +12060,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_6e2bd3d0e2c3" xml:space="preserve">
     <value>恢复：Escape 取消此预览。Ctrl+R 重置此窗口。在主窗口中，Ctrl+Shift+R 恢复默认外观，不会更改你的源码副本或存档。</value>
+  </data>
+  <data name="Text_6e3066f0a2af" xml:space="preserve">
+    <value>插槽模式</value>
   </data>
   <data name="Text_6e31f8f514fd" xml:space="preserve">
     <value>这是本地采用的近似系数。实际概率为增益初始概率 ÷（1 + 本区域成功升级次数 × 此值 ÷ 10000）。刷新增益会保留累计次数。</value>
@@ -12169,6 +12292,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7041902da299" xml:space="preserve">
     <value>设置采集</value>
   </data>
+  <data name="Text_70575c9189d5" xml:space="preserve">
+    <value>显示传奇物品名称</value>
+  </data>
   <data name="Text_7063e226c881" xml:space="preserve">
     <value>退出时停止服务</value>
   </data>
@@ -12222,6 +12348,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_70ba26ab66d9" xml:space="preserve">
     <value>角斗重铠</value>
+  </data>
+  <data name="Text_70c708362b0a" xml:space="preserve">
+    <value>打破锁链获得的宝箱数</value>
   </data>
   <data name="Text_70dbcfcec0c8" xml:space="preserve">
     <value>卸载 {0}</value>
@@ -12577,11 +12706,20 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7432384d695e" xml:space="preserve">
     <value>{0} 中的副本比此发布版更新，或位于此发布版不包含的分支上。等更新的发布版推出后，其中的角色才能转移：届时请更新 LocalExile 并重试。</value>
   </data>
+  <data name="Text_7438888aa4db" xml:space="preserve">
+    <value>粉色</value>
+  </data>
   <data name="Text_7449e55272e4" xml:space="preserve">
     <value>工艺与交易</value>
   </data>
+  <data name="Text_745d0c6d27f1" xml:space="preserve">
+    <value>消灭守卫后，星界锁链旁出现的巨灵宝箱数量。地图属性 map_mirage_additional_chain_caches 会增加宝箱数量。</value>
+  </data>
   <data name="Text_7473d47ea4dc" xml:space="preserve">
     <value>远征护盾基底</value>
+  </data>
+  <data name="Text_74783034b6e6" xml:space="preserve">
+    <value>重置（在范围内随机）</value>
   </data>
   <data name="Text_74808fa741c1" xml:space="preserve">
     <value>残次血咒恶魔</value>
@@ -12910,6 +13048,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_779a193c6fad" xml:space="preserve">
     <value>Waypoint 无法写入 {0}：{1}</value>
   </data>
+  <data name="Text_779feb38da50" xml:space="preserve">
+    <value>即使传奇物品尚未鉴定，也显示其名称。关闭后只显示物品基底名称。</value>
+  </data>
   <data name="Text_77a53d9641e6" xml:space="preserve">
     <value>从列表中移除</value>
   </data>
@@ -13056,6 +13197,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_79092d757898" xml:space="preserve">
     <value>晕眩时施放（辅）</value>
+  </data>
+  <data name="Text_790ba4e3a7f7" xml:space="preserve">
+    <value>仅封顶（高于上限时降低）</value>
   </data>
   <data name="Text_7918073db288" xml:space="preserve">
     <value>裂风雷球</value>
@@ -13369,6 +13513,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_7c161387718b" xml:space="preserve">
     <value>冰凝戒指</value>
   </data>
+  <data name="Text_7c1ef43449fe" xml:space="preserve">
+    <value>小地图图标</value>
+  </data>
   <data name="Text_7c2543131bce" xml:space="preserve">
     <value>遗产词缀</value>
   </data>
@@ -13572,6 +13719,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_7ddb44d8a533" xml:space="preserve">
     <value>刚刚</value>
+  </data>
+  <data name="Text_7ddb8c1e5712" xml:space="preserve">
+    <value>掉落装备的插槽数</value>
   </data>
   <data name="Text_7dddde67af5a" xml:space="preserve">
     <value>所有尸体均可召为幽魂，包括 GGG 禁止召唤的怪物。</value>
@@ -14227,6 +14377,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_839e88e8238a" xml:space="preserve">
     <value>神圣石</value>
   </data>
+  <data name="Text_83a0dc28541c" xml:space="preserve">
+    <value>连接模式</value>
+  </data>
   <data name="Text_83a2d45ab081" xml:space="preserve">
     <value>泪腺坏死</value>
   </data>
@@ -14571,6 +14724,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_874b6b48bf5f" xml:space="preserve">
     <value>请输入有效的角色名称（3-23 个字母、数字、_ 或 -）。</value>
+  </data>
+  <data name="Text_87513a4c489c" xml:space="preserve">
+    <value>「随机最大连孔数」使用下方的连孔数范围。「游戏默认连接几率」按游戏原有规则生成连接。「全连」将全部插槽连成一组。「无连接」使每个插槽相互独立。</value>
   </data>
   <data name="Text_8759f7ab443a" xml:space="preserve">
     <value>微小堆叠</value>
@@ -15070,6 +15226,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8b7df2ff57b5" xml:space="preserve">
     <value>部分自定义文字/背景组合的对比度较低。请调整颜色或重置此方案。</value>
   </data>
+  <data name="Text_8b7ed259fbd5" xml:space="preserve">
+    <value>迷宫石掉落几率</value>
+  </data>
   <data name="Text_8b86333e4534" xml:space="preserve">
     <value>紫晶药剂</value>
   </data>
@@ -15328,6 +15487,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8db630167248" xml:space="preserve">
     <value>Dev host 未能启动：{0}</value>
   </data>
+  <data name="Text_8db71ed28b0f" xml:space="preserve">
+    <value>×</value>
+  </data>
   <data name="Text_8db991f463fe" xml:space="preserve">
     <value>{0} 最多只能有 {1} 个插槽</value>
   </data>
@@ -15442,8 +15604,14 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_8ec03b14103d" xml:space="preserve">
     <value>惊喜装备</value>
   </data>
+  <data name="Text_8ec323792672" xml:space="preserve">
+    <value>六边形</value>
+  </data>
   <data name="Text_8ec3f7b3561d" xml:space="preserve">
     <value>打开采集文件夹</value>
+  </data>
+  <data name="Text_8ec65ed2ce5a" xml:space="preserve">
+    <value>默认关闭，仅检查传奇仓库页。开启后检查当前联盟中所有可见的仓库页。</value>
   </data>
   <data name="Text_8ec90bb96bd0" xml:space="preserve">
     <value>裂隙攫取之衣</value>
@@ -15489,6 +15657,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_8f1ebfba27b1" xml:space="preserve">
     <value>此文件夹中保留了 {0:0.#} GB 未完成的下载。</value>
+  </data>
+  <data name="Text_8f2dbc590a97" xml:space="preserve">
+    <value>收藏判定范围</value>
   </data>
   <data name="Text_8f3bd2dddf93" xml:space="preserve">
     <value>设置区域采集</value>
@@ -15763,6 +15934,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_921ec68e61ef" xml:space="preserve">
     <value>无迹之海</value>
   </data>
+  <data name="Text_922e1104dc04" xml:space="preserve">
+    <value>仅保底（低于下限时提高）</value>
+  </data>
   <data name="Text_92340695899b" xml:space="preserve">
     <value>已启用</value>
   </data>
@@ -15795,6 +15969,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_92646da937a1" xml:space="preserve">
     <value>开启“行走地图”时，随“开始游戏”或“启动服务器”一起启动</value>
+  </data>
+  <data name="Text_926652a50f83" xml:space="preserve">
+    <value>掉落装备的插槽数量范围。上下限相同即可固定数量，例如都设为 6 即固定为 6 孔。仍受物品类别和占格大小限制，宽度为一格的长杖、单手武器和盾牌最多有 3 个插槽。</value>
   </data>
   <data name="Text_926e9f198627" xml:space="preserve">
     <value>通过需认证的本机 MCP 接口，控制玩家带领队伍中的机器人。</value>
@@ -15979,6 +16156,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9405f22c1a59" xml:space="preserve">
     <value>允许自然掉落</value>
+  </data>
+  <data name="Text_94102a7b76c1" xml:space="preserve">
+    <value>愿望效果提高</value>
   </data>
   <data name="Text_9411c675ea29" xml:space="preserve">
     <value>正在将 LECE 更新至 {0}…</value>
@@ -16461,6 +16641,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_97d4be896069" xml:space="preserve">
     <value>条件</value>
   </data>
+  <data name="Text_97eb00efdf52" xml:space="preserve">
+    <value>开启后，角色背包中尚未存入仓库的传奇物品也会视为已收藏，不再重复提醒。</value>
+  </data>
   <data name="Text_97eef83c1427" xml:space="preserve">
     <value>默认与第 1 至第 0 阶珍稀传奇（猎首、魔血、侍从、比诺的厨刀）掉率相当，兼容惊喜装备掉落效果。</value>
   </data>
@@ -16670,6 +16853,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_99bbf3e21306" xml:space="preserve">
     <value>十三大忌</value>
+  </data>
+  <data name="Text_99bf8f151db6" xml:space="preserve">
+    <value>「全白孔」使所有插槽变为白色，可放入任意颜色的宝石。「按属性」根据物品基底的力量、敏捷和智慧需求，按权重随机生成红、绿、蓝色插槽。</value>
   </data>
   <data name="Text_99c163a1c8f9" xml:space="preserve">
     <value>破风之靴</value>
@@ -16905,6 +17091,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9c053fc7efb6" xml:space="preserve">
     <value>游戏共有六阶。超过第六阶后，每超出一阶，固定词缀改为增强此百分比。</value>
+  </data>
+  <data name="Text_9c08d9a3473e" xml:space="preserve">
+    <value>图标大小</value>
   </data>
   <data name="Text_9c0a55369f3f" xml:space="preserve">
     <value>所有可堆叠通货</value>
@@ -17146,6 +17335,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_9df4f4d7fd9d" xml:space="preserve">
     <value>选择另一个 LocalExile 服务器源码副本；Waypoint 将以它重新启动</value>
   </data>
+  <data name="Text_9df83d9de6d2" xml:space="preserve">
+    <value>聊天提醒和 /uniques 命令的显示语言。选择自动检测时，根据系统语言或已提取的客户端文件判断是否使用中文。</value>
+  </data>
   <data name="Text_9dfa60121aa0" xml:space="preserve">
     <value>腐蚀（辅）</value>
   </data>
@@ -17259,6 +17451,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_9f19fe134b71" xml:space="preserve">
     <value>严格模式</value>
+  </data>
+  <data name="Text_9f212bd282d0" xml:space="preserve">
+    <value>还原原有数值，再随机强化一条符合条件的词缀。可能再次选中同一条词缀。每次成功重掷消耗一颗新的强化石。</value>
   </data>
   <data name="Text_9f2e5342ce05" xml:space="preserve">
     <value>鲜肉（辅）</value>
@@ -17458,6 +17653,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a0c561f9ecd0" xml:space="preserve">
     <value>正在打开游戏</value>
   </data>
+  <data name="Text_a0c84556f3c1" xml:space="preserve">
+    <value>全连</value>
+  </data>
   <data name="Text_a0cdb7305ada" xml:space="preserve">
     <value>击杀怪物</value>
   </data>
@@ -17508,6 +17706,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a14dc1e3b9dc" xml:space="preserve">
     <value>死亡之弓</value>
+  </data>
+  <data name="Text_a150ed71676a" xml:space="preserve">
+    <value>包含当前角色背包</value>
   </data>
   <data name="Text_a155aea27415" xml:space="preserve">
     <value>符合映射条件的稀有戒指和项链中，每 N 件有 1 件为映像迷雾生成的镜像半体，部分词缀增强，部分为负值。0 表示关闭。</value>
@@ -17782,6 +17983,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>在这台电脑上找到了 Path of Exile {0}。Waypoint 可以把它复制过来替换你当前的客户端。</value>
   </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>全部展开</value>
+  </data>
   <data name="Text_a3ebb075c802" xml:space="preserve">
     <value>Rank C - 影响力</value>
   </data>
@@ -17850,6 +18054,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>下载的 {0} 与其 SHA-256 不匹配；未做任何更改</value>
+  </data>
+  <data name="Text_a499d6c383ca" xml:space="preserve">
+    <value>圣诞主题</value>
   </data>
   <data name="Text_a49c20fbcf06" xml:space="preserve">
     <value>在服务端实装宝藏室宝箱前使用。</value>
@@ -18322,6 +18529,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_a8aefbf4fc38" xml:space="preserve">
     <value>无限制模式按词缀自身权重选择，可用于该词缀能生效的任意装备</value>
   </data>
+  <data name="Text_a8b15f6aac72" xml:space="preserve">
+    <value>物品稀有度</value>
+  </data>
   <data name="Text_a8c0220e381c" xml:space="preserve">
     <value>掉落宝石的品质</value>
   </data>
@@ -18330,6 +18540,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a8c7b962ccef" xml:space="preserve">
     <value>终局 - 特殊基底与制作</value>
+  </data>
+  <data name="Text_a8d04b1ba88b" xml:space="preserve">
+    <value>异常现象产生的怪物的最低稀有度。地图属性 map_mirage_astral_anomaly_monsters_are_at_least_magic（或 _rare）会提高下限。</value>
   </data>
   <data name="Text_a8e176f580cf" xml:space="preserve">
     <value>请检查上方的账号名和密码要求。</value>
@@ -18345,6 +18558,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a8fb32a7665d" xml:space="preserve">
     <value>Rank D/未分阶</value>
+  </data>
+  <data name="Text_a8fbd0cdb100" xml:space="preserve">
+    <value>每个幻境中的异常现象数量。玩家靠近时，异常现象会激活并出现一群扎洛卡的怪物。干涉之愿额外增加 12 个，地图属性 map_mirage_astral_anomalies_+% 也会增加数量，上限为 40 个。</value>
   </data>
   <data name="Text_a90552592c67" xml:space="preserve">
     <value>魔法词缀（时空穿越）</value>
@@ -18405,6 +18621,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_a97dd771f506" xml:space="preserve">
     <value>使用生命药剂时</value>
+  </data>
+  <data name="Text_a982849dc080" xml:space="preserve">
+    <value>蓝色</value>
   </data>
   <data name="Text_a985a00c1923" xml:space="preserve">
     <value>腐化基底词缀</value>
@@ -18541,6 +18760,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_aacae569d226" xml:space="preserve">
     <value>残次飞棘魔</value>
   </data>
+  <data name="Text_aacf99f4b1c9" xml:space="preserve">
+    <value>选择要调整的物品稀有度。默认全选四种稀有度。全部取消勾选也会对所有稀有度生效。</value>
+  </data>
   <data name="Text_aad03e2b1c5c" xml:space="preserve">
     <value>自动备份已关闭。此更改不会创建用于恢复的备份。</value>
   </data>
@@ -18648,6 +18870,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   </data>
   <data name="Text_abbdbfa89cbe" xml:space="preserve">
     <value>附加闪电伤害（辅）</value>
+  </data>
+  <data name="Text_abbe098f8cec" xml:space="preserve">
+    <value>提示语言</value>
   </data>
   <data name="Text_abc3e63b5072" xml:space="preserve">
     <value>高物品等级</value>
@@ -18994,6 +19219,9 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
   <data name="Text_aee6b0a375df" xml:space="preserve">
     <value>调整消耗品（烟花、外观转移等）相对于装备、技能和传送门外观的抽取权重。0.1 表示几率降至十分之一，0 表示禁用。</value>
   </data>
+  <data name="Text_aee815777388" xml:space="preserve">
+    <value>每解救一个巨灵可许愿的次数</value>
+  </data>
   <data name="Text_aeed4d26bb5f" xml:space="preserve">
     <value>启动中</value>
   </data>
@@ -19250,6 +19478,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b12c093f6075" xml:space="preserve">
     <value>黑暗半面</value>
+  </data>
+  <data name="Text_b13566ca5683" xml:space="preserve">
+    <value>紫色</value>
   </data>
   <data name="Text_b13f0ebb42be" xml:space="preserve">
     <value>弄臣之面</value>
@@ -19662,6 +19893,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_b514afd8d166" xml:space="preserve">
     <value>{0} 需要 LECE SDK {1}，已安装的 LECE {2} 不满足此要求。请先在“设置”中更新 LECE。</value>
   </data>
+  <data name="Text_b5587718da5a" xml:space="preserve">
+    <value>尚未收藏的传奇物品掉落时，在小地图和大地图上显示图标，拾取后消失。</value>
+  </data>
   <data name="Text_b56248bed490" xml:space="preserve">
     <value>{0} 需要 LECE（LocalExile 客户端扩展），但它在“设置”中当前处于关闭状态。是否立即启用 LECE？</value>
   </data>
@@ -20069,6 +20303,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_b8af7bc35ab8" xml:space="preserve">
     <value>备份并导入</value>
+  </data>
+  <data name="Text_b8b1bbb65366" xml:space="preserve">
+    <value>每次许愿时可选的愿望数量。地图属性 map_mirage_additional_wish_choices 会增加选项，每个窗口最多显示三张卡。</value>
   </data>
   <data name="Text_b8c0cdbb8278" xml:space="preserve">
     <value>惊悸迷雾遭遇战及奖励。</value>
@@ -20634,11 +20871,17 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_bdc090ec61e3" xml:space="preserve">
     <value>重新加载</value>
   </data>
+  <data name="Text_bdc215e605ec" xml:space="preserve">
+    <value>圣诞主题：已关闭（点击开启）</value>
+  </data>
   <data name="Text_bdc26a2444e5" xml:space="preserve">
     <value>带腐化词缀 (T14+)</value>
   </data>
   <data name="Text_bdd254b65baa" xml:space="preserve">
     <value>构建</value>
+  </data>
+  <data name="Text_bdd7b10165da" xml:space="preserve">
+    <value>自动检测</value>
   </data>
   <data name="Text_bde3aff794d6" xml:space="preserve">
     <value>奇异：秽生传奇</value>
@@ -20870,6 +21113,9 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   </data>
   <data name="Text_bfe0c9bc6e4b" xml:space="preserve">
     <value>理性教义珠宝</value>
+  </data>
+  <data name="Text_bfe72aba438b" xml:space="preserve">
+    <value>检查全部仓库页</value>
   </data>
   <data name="Text_bfe9b09b6ce7" xml:space="preserve">
     <value>钩子</value>
@@ -21549,11 +21795,17 @@ Waypoint 会先创建存档备份，然后创建包含全部导入装备、药�
   <data name="Text_c69883335d5b" xml:space="preserve">
     <value>服务器已停止</value>
   </data>
+  <data name="Text_c6a9608fb99e" xml:space="preserve">
+    <value>橙色</value>
+  </data>
   <data name="Text_c6bc42bdfd71" xml:space="preserve">
     <value>每次掉落的金币数量在这两个值之间随机。</value>
   </data>
   <data name="Text_c6c20be1441a" xml:space="preserve">
     <value>服务器耗时</value>
+  </data>
+  <data name="Text_c6c7444056b3" xml:space="preserve">
+    <value>异常现象中的怪物</value>
   </data>
   <data name="Text_c6cafc353a87" xml:space="preserve">
     <value>每条强化词缀在此范围内随机取值。</value>
@@ -21639,6 +21891,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_c781dc3fd420" xml:space="preserve">
     <value>漆黑巨灵之币：稀有怪物掉率 1/N</value>
+  </data>
+  <data name="Text_c78fbd8a2e79" xml:space="preserve">
+    <value>中</value>
   </data>
   <data name="Text_c7917f64e350" xml:space="preserve">
     <value>包括已污染地图</value>
@@ -21915,6 +22170,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ca00d86aef99" xml:space="preserve">
     <value>几率点燃（辅）</value>
+  </data>
+  <data name="Text_ca09f276fb54" xml:space="preserve">
+    <value>聊天提醒</value>
   </data>
   <data name="Text_ca0a76c99b1e" xml:space="preserve">
     <value>安装向导会从源码新装一份 LocalExile。你现有的那份要如何处理？</value>
@@ -22227,6 +22485,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_cce3673c02b8" xml:space="preserve">
     <value>完美血魔</value>
   </data>
+  <data name="Text_cce42420960b" xml:space="preserve">
+    <value>白色</value>
+  </data>
   <data name="Text_cceb4de1240b" xml:space="preserve">
     <value>制图者的青睐</value>
   </data>
@@ -22247,6 +22508,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_cd227b054ca3" xml:space="preserve">
     <value>背叛者</value>
+  </data>
+  <data name="Text_cd23a594a92c" xml:space="preserve">
+    <value>正方形</value>
   </data>
   <data name="Text_cd27f46c485b" xml:space="preserve">
     <value>自定义颜色</value>
@@ -22656,6 +22920,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d11d98249a0a" xml:space="preserve">
     <value>幽魂领主 (4A)</value>
   </data>
+  <data name="Text_d12fa32a1f49" xml:space="preserve">
+    <value>迷宫石：排除的附魔</value>
+  </data>
   <data name="Text_d1345d5409c7" xml:space="preserve">
     <value>本分区基于经济数据生成（依据 poe.ninja 经济数据）。并不完美，隐藏通用分区请自行承担风险。</value>
   </data>
@@ -22938,6 +23205,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_d3ac46664ab8" xml:space="preserve">
     <value>关闭后其他阶级等概率。开启后与游戏生成词缀时一样，常见的低阶更容易出现。</value>
   </data>
+  <data name="Text_d3b053ea1531" xml:space="preserve">
+    <value>插槽颜色</value>
+  </data>
   <data name="Text_d3b65b039981" xml:space="preserve">
     <value>{0} 尚未构建：请先启动一次服务器（live.ps1 会构建它）</value>
   </data>
@@ -23138,6 +23408,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d5d260971210" xml:space="preserve">
     <value>史典长杖</value>
+  </data>
+  <data name="Text_d5d96e796298" xml:space="preserve">
+    <value>开启聊天提醒</value>
   </data>
   <data name="Text_d5dc583ac159" xml:space="preserve">
     <value>灵相魔盾</value>
@@ -23402,6 +23675,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_d82ec0ae713e" xml:space="preserve">
     <value>剧情：瓦尔宝石</value>
+  </data>
+  <data name="Text_d8328042d57c" xml:space="preserve">
+    <value>图标颜色</value>
   </data>
   <data name="Text_d83696c88df7" xml:space="preserve">
     <value>继续</value>
@@ -24143,6 +24419,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ded8e14ee8b0" xml:space="preserve">
     <value>正在向 Steam 查询 {0} 的大小…</value>
   </data>
+  <data name="Text_dee2c7e728d3" xml:space="preserve">
+    <value>按属性（红、绿、蓝）</value>
+  </data>
   <data name="Text_dee6315d03c2" xml:space="preserve">
     <value>每件物品的几率：1/N</value>
   </data>
@@ -24184,6 +24463,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_df59f9513289" xml:space="preserve">
     <value>物品稀有度增幅（辅）</value>
+  </data>
+  <data name="Text_df5edeb44db5" xml:space="preserve">
+    <value>最大连孔数的范围。上下限都设为 4 可保证四连，都设为 6 可保证六连。实际连孔数不会超过物品的插槽总数。</value>
   </data>
   <data name="Text_df6501915903" xml:space="preserve">
     <value>帝运</value>
@@ -24549,6 +24831,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e252d0b058d9" xml:space="preserve">
     <value>精华</value>
   </data>
+  <data name="Text_e25cbb45f121" xml:space="preserve">
+    <value>每次许愿的可选卡牌数</value>
+  </data>
   <data name="Text_e25f42ce196b" xml:space="preserve">
     <value>请关闭游戏并停止服务，以更改可用性。</value>
   </data>
@@ -24647,6 +24932,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_e34db8aeaaff" xml:space="preserve">
     <value>近战单手（进阶）</value>
+  </data>
+  <data name="Text_e34fcc9872e4" xml:space="preserve">
+    <value>简体中文</value>
   </data>
   <data name="Text_e354e675b803" xml:space="preserve">
     <value>找不到本机加载 DLL「{0}」。</value>
@@ -25041,6 +25329,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e6a37885feef" xml:space="preserve">
     <value>赛季怪物（永恒军团、裂隙、惊悸迷雾等）掉落几率倍率</value>
   </data>
+  <data name="Text_e6aa6bef2c16" xml:space="preserve">
+    <value>图标形状</value>
+  </data>
   <data name="Text_e6acd5da3a93" xml:space="preserve">
     <value>显示为以下联盟的模式：{0}</value>
   </data>
@@ -25317,6 +25608,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_e92daea24710" xml:space="preserve">
     <value>第 2/3 章</value>
   </data>
+  <data name="Text_e93add4ae802" xml:space="preserve">
+    <value>每个幻境中的扎洛卡异常现象数量</value>
+  </data>
   <data name="Text_e945c22b369d" xml:space="preserve">
     <value>机器人离开视野后完成任务的耗时，在此范围内随机选取。</value>
   </data>
@@ -25475,6 +25769,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_ea7d090c3be5" xml:space="preserve">
     <value>争用和异常</value>
+  </data>
+  <data name="Text_ea81bf0fd464" xml:space="preserve">
+    <value>俄语</value>
   </data>
   <data name="Text_ea93d6a262ec" xml:space="preserve">
     <value>工具</value>
@@ -25866,6 +26163,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ee5ece849c05" xml:space="preserve">
     <value>等级 84：法术武器与戒指</value>
   </data>
+  <data name="Text_ee6111efe5b2" xml:space="preserve">
+    <value>随机最大连孔数（在范围内）</value>
+  </data>
   <data name="Text_ee65e4a4507b" xml:space="preserve">
     <value>致疫打击</value>
   </data>
@@ -25917,6 +26217,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_eecd85f698cf" xml:space="preserve">
     <value>更改玩家账号前，请关闭游戏并停止 LocalExile 服务。</value>
   </data>
+  <data name="Text_eed280808c40" xml:space="preserve">
+    <value>光柱颜色</value>
+  </data>
   <data name="Text_eed88b3afe90" xml:space="preserve">
     <value>森林</value>
   </data>
@@ -25928,6 +26231,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_eede53d4d9c7" xml:space="preserve">
     <value>高阶分裂（辅）</value>
+  </data>
+  <data name="Text_eedebebe6004" xml:space="preserve">
+    <value>受困巨灵出现几率</value>
   </data>
   <data name="Text_eee01847b133" xml:space="preserve">
     <value>高阶影响力物品</value>
@@ -26450,6 +26756,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f39d01d1f135" xml:space="preserve">
     <value>成叠献祭碎片：</value>
   </data>
+  <data name="Text_f3ad5d58c3ca" xml:space="preserve">
+    <value>每个异常现象留下青铜、白银或黄金巨灵宝箱的几率。地图属性 map_mirage_djinn_cache_chance_+% 会提高此几率。</value>
+  </data>
   <data name="Text_f3b44e1249f7" xml:space="preserve">
     <value>可填任意传奇，包括正常掉落的传奇。</value>
   </data>
@@ -26573,6 +26882,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f4d39ea5f4c2" xml:space="preserve">
     <value>陷阱使用的特效</value>
+  </data>
+  <data name="Text_f4d4065e6f2a" xml:space="preserve">
+    <value>棕色</value>
   </data>
   <data name="Text_f4dedc222ab3" xml:space="preserve">
     <value>觉醒赋予、启蒙、增幅相对普通觉醒辅助宝石的权重。100% 为等概率，10% 为稀有 10 倍，0% 为排除。</value>
@@ -26733,6 +27045,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f5e34b00e30a" xml:space="preserve">
     <value>急冻（辅）</value>
   </data>
+  <data name="Text_f5f4a3778819" xml:space="preserve">
+    <value>五边形</value>
+  </data>
   <data name="Text_f5f5ed51a394" xml:space="preserve">
     <value>残次星界巫妖</value>
   </data>
@@ -26765,6 +27080,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f6388410aa5a" xml:space="preserve">
     <value> · 未检查工作区文件</value>
+  </data>
+  <data name="Text_f63913da9de9" xml:space="preserve">
+    <value>至少为魔法</value>
   </data>
   <data name="Text_f642d6515154" xml:space="preserve">
     <value>注意：遗憾的是无法按奖励、生命百分比、房间等条件筛选这些物品。</value>
@@ -26805,6 +27123,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_f69dee092bca" xml:space="preserve">
     <value>已准备的客户端</value>
   </data>
+  <data name="Text_f6a604c5e71e" xml:space="preserve">
+    <value>沿用怪群原有稀有度</value>
+  </data>
   <data name="Text_f6a8ae6db0ed" xml:space="preserve">
     <value>（无分支）</value>
   </data>
@@ -26834,6 +27155,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_f7109e217509" xml:space="preserve">
     <value>服务器强制限制每次触发可处理的地面物品实体数量。</value>
+  </data>
+  <data name="Text_f711de207948" xml:space="preserve">
+    <value>黄色</value>
   </data>
   <data name="Text_f7183ddc641c" xml:space="preserve">
     <value>死灵遗物</value>
@@ -27254,6 +27578,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fac215487bcb" xml:space="preserve">
     <value>隐藏到托盘</value>
+  </data>
+  <data name="Text_fac267dd4e02" xml:space="preserve">
+    <value>圆形</value>
   </data>
   <data name="Text_fac527da85f5" xml:space="preserve">
     <value>选择使用此模块的联盟</value>
@@ -27753,6 +28080,9 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   <data name="Text_ff0c3eb76981" xml:space="preserve">
     <value>夜风之鞋</value>
   </data>
+  <data name="Text_ff1cc2355d97" xml:space="preserve">
+    <value>游戏默认连接几率</value>
+  </data>
   <data name="Text_ff2429172023" xml:space="preserve">
     <value>第 4-6 章有大量致命火焰伤害来源。红玉戒指帮助很大。第 5 章后尽量保持高抗性，可考虑对这些戒指使用精华甚至点金石！</value>
   </data>
@@ -27846,320 +28176,5 @@ Gateway 最近报告的事件。打开 Gateway 输出查看详情。</value>
   </data>
   <data name="Text_fffb69df859b" xml:space="preserve">
     <value>异界六分仪词缀沿用旧权重（有翼圣甲虫 50，锈蚀圣甲虫 520），其他词缀按最常见的权重计算。关闭后等概率。</value>
-  </data>
-  <data name="Text_02be8eb1163e" xml:space="preserve">
-    <value>地面光柱</value>
-  </data>
-  <data name="Text_04243558e3c4" xml:space="preserve">
-    <value>提高财富、先知、圣甲虫、群怪、金币和知识愿望的百分比效果。地图属性 map_mirage_wish_effect_+% 会进一步提高效果。</value>
-  </data>
-  <data name="Text_04277e14431e" xml:space="preserve">
-    <value>开启小地图图标</value>
-  </data>
-  <data name="Text_0e2962810e12" xml:space="preserve">
-    <value>「重置」会为每件掉落装备在指定范围内重新生成插槽数量。「仅保底」只提高低于下限的数量。「仅封顶」只降低高于上限的数量。「仅重置连接」保留插槽数量和颜色，只重新生成连接。</value>
-  </data>
-  <data name="Text_10e22da1fbcf" xml:space="preserve">
-    <value>迷宫石</value>
-  </data>
-  <data name="Text_1601d912fdeb" xml:space="preserve">
-    <value>仅重置连接（保留插槽数量和颜色）</value>
-  </data>
-  <data name="Text_1e690b5815be" xml:space="preserve">
-    <value>无连接</value>
-  </data>
-  <data name="Text_23692cec52ca" xml:space="preserve">
-    <value>每当尚未收藏的传奇物品掉落时，在聊天栏发送提醒。</value>
-  </data>
-  <data name="Text_236d2c0e04fe" xml:space="preserve">
-    <value>尚未收藏的传奇物品掉落时，在地面显示光柱，拾取后消失。无需修改物品过滤器。</value>
-  </data>
-  <data name="Text_23a17a811af1" xml:space="preserve">
-    <value>迷宫石最低掉落区域等级</value>
-  </data>
-  <data name="Text_253432cccc40" xml:space="preserve">
-    <value>菱盾形</value>
-  </data>
-  <data name="Text_2562f8bfd5f7" xml:space="preserve">
-    <value>开启光柱</value>
-  </data>
-  <data name="Text_278831905b1a" xml:space="preserve">
-    <value>选择检查哪些仓库页以及是否检查背包，以判断掉落的传奇物品是否已收藏。</value>
-  </data>
-  <data name="Text_27e48baaeca6" xml:space="preserve">
-    <value>菱形</value>
-  </data>
-  <data name="Text_281c90b6b26e" xml:space="preserve">
-    <value>青色</value>
-  </data>
-  <data name="Text_2ad114cefe89" xml:space="preserve">
-    <value>至少为稀有</value>
-  </data>
-  <data name="Text_2f6a1a9abf92" xml:space="preserve">
-    <value>三角形</value>
-  </data>
-  <data name="Text_324b78587435" xml:space="preserve">
-    <value>小</value>
-  </data>
-  <data name="Text_36f7750ab123" xml:space="preserve">
-    <value>强化石：允许重新选择强化词缀</value>
-  </data>
-  <data name="Text_3d86cdd5b76b" xml:space="preserve">
-    <value>可强化的词缀数量上限，包含「惊喜装备」强化的词缀。达到上限后可选择是否允许重掷。</value>
-  </data>
-  <data name="Text_4121a29eae79" xml:space="preserve">
-    <value>红色</value>
-  </data>
-  <data name="Text_440d21e0c11b" xml:space="preserve">
-    <value>中文</value>
-  </data>
-  <data name="Text_45bbe2938c80" xml:space="preserve">
-    <value>倒置房屋</value>
-  </data>
-  <data name="Text_461b5989d384" xml:space="preserve">
-    <value>最大连孔数</value>
-  </data>
-  <data name="Text_482f181ae71c" xml:space="preserve">
-    <value>设置无尽岩滩窗口、抬头显示（HUD）及消息的语言。需要 LECE 客户端插件。</value>
-  </data>
-  <data name="Text_4ca3a34d8a1e" xml:space="preserve">
-    <value>英文</value>
-  </data>
-  <data name="Text_54690b4fc368" xml:space="preserve">
-    <value>允许掉落和使用。为头盔、手套、鞋子或腰带随机赋予一条迷宫附魔（伊泽洛的神圣之泉），替换此前由迷宫石赋予的附魔。</value>
-  </data>
-  <data name="Text_5544a2a16435" xml:space="preserve">
-    <value>灰色</value>
-  </data>
-  <data name="Text_5588b8e36857" xml:space="preserve">
-    <value>全白孔</value>
-  </data>
-  <data name="Text_55e57fee6575" xml:space="preserve">
-    <value>水滴</value>
-  </data>
-  <data name="Text_57acd201b767" xml:space="preserve">
-    <value>星形</value>
-  </data>
-  <data name="Text_587d939f3ffd" xml:space="preserve">
-    <value>瓦拉煞可满足的愿望数量。每次许愿后都会打开新窗口，已选的愿望不再出现。所有已选愿望都会在幻境中生效。地图属性 map_mirage_additional_wishes 会增加许愿次数。</value>
-  </data>
-  <data name="Text_58f4c37302ee" xml:space="preserve">
-    <value>月亮</value>
-  </data>
-  <data name="Text_5a17aebeaac4" xml:space="preserve">
-    <value>绿色</value>
-  </data>
-  <data name="Text_5eb71ff25d79" xml:space="preserve">
-    <value>巨灵宝箱出现几率</value>
-  </data>
-  <data name="Text_6612937d3c91" xml:space="preserve">
-    <value>十字形</value>
-  </data>
-  <data name="Text_6bed9d29d783" xml:space="preserve">
-    <value>大</value>
-  </data>
-  <data name="Text_6d9c8f479184" xml:space="preserve">
-    <value>迷宫石不会赋予的迷宫附魔（填写 Mods 表中的 ID）。</value>
-  </data>
-  <data name="Text_6e3066f0a2af" xml:space="preserve">
-    <value>插槽模式</value>
-  </data>
-  <data name="Text_70575c9189d5" xml:space="preserve">
-    <value>显示传奇物品名称</value>
-  </data>
-  <data name="Text_70c708362b0a" xml:space="preserve">
-    <value>打破锁链获得的宝箱数</value>
-  </data>
-  <data name="Text_7438888aa4db" xml:space="preserve">
-    <value>粉色</value>
-  </data>
-  <data name="Text_745d0c6d27f1" xml:space="preserve">
-    <value>消灭守卫后，星界锁链旁出现的巨灵宝箱数量。地图属性 map_mirage_additional_chain_caches 会增加宝箱数量。</value>
-  </data>
-  <data name="Text_74783034b6e6" xml:space="preserve">
-    <value>重置（在范围内随机）</value>
-  </data>
-  <data name="Text_779feb38da50" xml:space="preserve">
-    <value>即使传奇物品尚未鉴定，也显示其名称。关闭后只显示物品基底名称。</value>
-  </data>
-  <data name="Text_790ba4e3a7f7" xml:space="preserve">
-    <value>仅封顶（高于上限时降低）</value>
-  </data>
-  <data name="Text_7c1ef43449fe" xml:space="preserve">
-    <value>小地图图标</value>
-  </data>
-  <data name="Text_7ddb8c1e5712" xml:space="preserve">
-    <value>掉落装备的插槽数</value>
-  </data>
-  <data name="Text_83a0dc28541c" xml:space="preserve">
-    <value>连接模式</value>
-  </data>
-  <data name="Text_87513a4c489c" xml:space="preserve">
-    <value>「随机最大连孔数」使用下方的连孔数范围。「游戏默认连接几率」按游戏原有规则生成连接。「全连」将全部插槽连成一组。「无连接」使每个插槽相互独立。</value>
-  </data>
-  <data name="Text_8b7ed259fbd5" xml:space="preserve">
-    <value>迷宫石掉落几率</value>
-  </data>
-  <data name="Text_8db71ed28b0f" xml:space="preserve">
-    <value>×</value>
-  </data>
-  <data name="Text_8ec323792672" xml:space="preserve">
-    <value>六边形</value>
-  </data>
-  <data name="Text_8ec65ed2ce5a" xml:space="preserve">
-    <value>默认关闭，仅检查传奇仓库页。开启后检查当前联盟中所有可见的仓库页。</value>
-  </data>
-  <data name="Text_8f2dbc590a97" xml:space="preserve">
-    <value>收藏判定范围</value>
-  </data>
-  <data name="Text_922e1104dc04" xml:space="preserve">
-    <value>仅保底（低于下限时提高）</value>
-  </data>
-  <data name="Text_926652a50f83" xml:space="preserve">
-    <value>掉落装备的插槽数量范围。上下限相同即可固定数量，例如都设为 6 即固定为 6 孔。仍受物品类别和占格大小限制，宽度为一格的长杖、单手武器和盾牌最多有 3 个插槽。</value>
-  </data>
-  <data name="Text_94102a7b76c1" xml:space="preserve">
-    <value>愿望效果提高</value>
-  </data>
-  <data name="Text_97eb00efdf52" xml:space="preserve">
-    <value>开启后，角色背包中尚未存入仓库的传奇物品也会视为已收藏，不再重复提醒。</value>
-  </data>
-  <data name="Text_99bf8f151db6" xml:space="preserve">
-    <value>「全白孔」使所有插槽变为白色，可放入任意颜色的宝石。「按属性」根据物品基底的力量、敏捷和智慧需求，按权重随机生成红、绿、蓝色插槽。</value>
-  </data>
-  <data name="Text_9c08d9a3473e" xml:space="preserve">
-    <value>图标大小</value>
-  </data>
-  <data name="Text_9df83d9de6d2" xml:space="preserve">
-    <value>聊天提醒和 /uniques 命令的显示语言。选择自动检测时，根据系统语言或已提取的客户端文件判断是否使用中文。</value>
-  </data>
-  <data name="Text_9f212bd282d0" xml:space="preserve">
-    <value>还原原有数值，再随机强化一条符合条件的词缀。可能再次选中同一条词缀。每次成功重掷消耗一颗新的强化石。</value>
-  </data>
-  <data name="Text_a0c84556f3c1" xml:space="preserve">
-    <value>全连</value>
-  </data>
-  <data name="Text_a150ed71676a" xml:space="preserve">
-    <value>包含当前角色背包</value>
-  </data>
-  <data name="Text_a8b15f6aac72" xml:space="preserve">
-    <value>物品稀有度</value>
-  </data>
-  <data name="Text_a8d04b1ba88b" xml:space="preserve">
-    <value>异常现象产生的怪物的最低稀有度。地图属性 map_mirage_astral_anomaly_monsters_are_at_least_magic（或 _rare）会提高下限。</value>
-  </data>
-  <data name="Text_a8fbd0cdb100" xml:space="preserve">
-    <value>每个幻境中的异常现象数量。玩家靠近时，异常现象会激活并出现一群扎洛卡的怪物。干涉之愿额外增加 12 个，地图属性 map_mirage_astral_anomalies_+% 也会增加数量，上限为 40 个。</value>
-  </data>
-  <data name="Text_a982849dc080" xml:space="preserve">
-    <value>蓝色</value>
-  </data>
-  <data name="Text_aacf99f4b1c9" xml:space="preserve">
-    <value>选择要调整的物品稀有度。默认全选四种稀有度。全部取消勾选也会对所有稀有度生效。</value>
-  </data>
-  <data name="Text_abbe098f8cec" xml:space="preserve">
-    <value>提示语言</value>
-  </data>
-  <data name="Text_aee815777388" xml:space="preserve">
-    <value>每解救一个巨灵可许愿的次数</value>
-  </data>
-  <data name="Text_b13566ca5683" xml:space="preserve">
-    <value>紫色</value>
-  </data>
-  <data name="Text_b5587718da5a" xml:space="preserve">
-    <value>尚未收藏的传奇物品掉落时，在小地图和大地图上显示图标，拾取后消失。</value>
-  </data>
-  <data name="Text_b8b1bbb65366" xml:space="preserve">
-    <value>每次许愿时可选的愿望数量。地图属性 map_mirage_additional_wish_choices 会增加选项，每个窗口最多显示三张卡。</value>
-  </data>
-  <data name="Text_bdd7b10165da" xml:space="preserve">
-    <value>自动检测</value>
-  </data>
-  <data name="Text_bfe72aba438b" xml:space="preserve">
-    <value>检查全部仓库页</value>
-  </data>
-  <data name="Text_c6a9608fb99e" xml:space="preserve">
-    <value>橙色</value>
-  </data>
-  <data name="Text_c6c7444056b3" xml:space="preserve">
-    <value>异常现象中的怪物</value>
-  </data>
-  <data name="Text_c78fbd8a2e79" xml:space="preserve">
-    <value>中</value>
-  </data>
-  <data name="Text_ca09f276fb54" xml:space="preserve">
-    <value>聊天提醒</value>
-  </data>
-  <data name="Text_cce42420960b" xml:space="preserve">
-    <value>白色</value>
-  </data>
-  <data name="Text_cd23a594a92c" xml:space="preserve">
-    <value>正方形</value>
-  </data>
-  <data name="Text_d12fa32a1f49" xml:space="preserve">
-    <value>迷宫石：排除的附魔</value>
-  </data>
-  <data name="Text_d3b053ea1531" xml:space="preserve">
-    <value>插槽颜色</value>
-  </data>
-  <data name="Text_d5d96e796298" xml:space="preserve">
-    <value>开启聊天提醒</value>
-  </data>
-  <data name="Text_d8328042d57c" xml:space="preserve">
-    <value>图标颜色</value>
-  </data>
-  <data name="Text_dee2c7e728d3" xml:space="preserve">
-    <value>按属性（红、绿、蓝）</value>
-  </data>
-  <data name="Text_df5edeb44db5" xml:space="preserve">
-    <value>最大连孔数的范围。上下限都设为 4 可保证四连，都设为 6 可保证六连。实际连孔数不会超过物品的插槽总数。</value>
-  </data>
-  <data name="Text_e25cbb45f121" xml:space="preserve">
-    <value>每次许愿的可选卡牌数</value>
-  </data>
-  <data name="Text_e34fcc9872e4" xml:space="preserve">
-    <value>简体中文</value>
-  </data>
-  <data name="Text_e6aa6bef2c16" xml:space="preserve">
-    <value>图标形状</value>
-  </data>
-  <data name="Text_e93add4ae802" xml:space="preserve">
-    <value>每个幻境中的扎洛卡异常现象数量</value>
-  </data>
-  <data name="Text_ea81bf0fd464" xml:space="preserve">
-    <value>俄语</value>
-  </data>
-  <data name="Text_ee6111efe5b2" xml:space="preserve">
-    <value>随机最大连孔数（在范围内）</value>
-  </data>
-  <data name="Text_eed280808c40" xml:space="preserve">
-    <value>光柱颜色</value>
-  </data>
-  <data name="Text_eedebebe6004" xml:space="preserve">
-    <value>受困巨灵出现几率</value>
-  </data>
-  <data name="Text_f3ad5d58c3ca" xml:space="preserve">
-    <value>每个异常现象留下青铜、白银或黄金巨灵宝箱的几率。地图属性 map_mirage_djinn_cache_chance_+% 会提高此几率。</value>
-  </data>
-  <data name="Text_f4d4065e6f2a" xml:space="preserve">
-    <value>棕色</value>
-  </data>
-  <data name="Text_f5f4a3778819" xml:space="preserve">
-    <value>五边形</value>
-  </data>
-  <data name="Text_f63913da9de9" xml:space="preserve">
-    <value>至少为魔法</value>
-  </data>
-  <data name="Text_f6a604c5e71e" xml:space="preserve">
-    <value>沿用怪群原有稀有度</value>
-  </data>
-  <data name="Text_f711de207948" xml:space="preserve">
-    <value>黄色</value>
-  </data>
-  <data name="Text_fac267dd4e02" xml:space="preserve">
-    <value>圆形</value>
-  </data>
-  <data name="Text_ff1cc2355d97" xml:space="preserve">
-    <value>游戏默认连接几率</value>
   </data>
 </root>

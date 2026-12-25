@@ -4167,6 +4167,9 @@ Close the game and anything else using that folder, then try again.</value>
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>This LocalExile lists no versions to download. LocalExile v0.5.0-beta and later do.</value>
   </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>Collapse all</value>
+  </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>Creating a consistent SQLite snapshot and checking its integrity.</value>
   </data>
@@ -8861,6 +8864,9 @@ This checkout has modified tracked files.</value>
   </data>
   <data name="Text_509c517ede79" xml:space="preserve">
     <value>Zoom</value>
+  </data>
+  <data name="Text_509d90ea6c2f" xml:space="preserve">
+    <value>Christmas theme: on (click to turn off)</value>
   </data>
   <data name="Text_50a9c84e108e" xml:space="preserve">
     <value>Mysterious Wombgift</value>
@@ -17977,6 +17983,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>Path of Exile {0} was found on this PC. Waypoint can copy it over your current client.</value>
   </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>Expand all</value>
+  </data>
   <data name="Text_a3ebb075c802" xml:space="preserve">
     <value>Rank C - influenced</value>
   </data>
@@ -18045,6 +18054,9 @@ Owned servers will stop. Automatic backup is {2}. Source, client and login keys 
   </data>
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>the downloaded {0} does not match its SHA-256; nothing was changed</value>
+  </data>
+  <data name="Text_a499d6c383ca" xml:space="preserve">
+    <value>Christmas theme</value>
   </data>
   <data name="Text_a49c20fbcf06" xml:space="preserve">
     <value>Until the server has the treasure room's chests.</value>
@@ -20858,6 +20870,9 @@ Waypoint will create a save backup first, then create the character with all imp
   </data>
   <data name="Text_bdc090ec61e3" xml:space="preserve">
     <value>Reload</value>
+  </data>
+  <data name="Text_bdc215e605ec" xml:space="preserve">
+    <value>Christmas theme: off (click to turn on)</value>
   </data>
   <data name="Text_bdc26a2444e5" xml:space="preserve">
     <value>With corrupted mod (T14+)</value>

@@ -2718,6 +2718,9 @@
   <data name="Text_25f3f73bc5a3" xml:space="preserve">
     <value>Этот LocalExile не сообщает версий для загрузки. Это умеет LocalExile v0.5.0-beta и новее.</value>
   </data>
+  <data name="Text_25f7b3721119" xml:space="preserve">
+    <value>Свернуть все</value>
+  </data>
   <data name="Text_260a08977944" xml:space="preserve">
     <value>Создание согласованного снимка SQLite и проверка его целостности.</value>
   </data>
@@ -5636,6 +5639,9 @@
   </data>
   <data name="Text_509c517ede79" xml:space="preserve">
     <value>Масштаб камеры</value>
+  </data>
+  <data name="Text_509d90ea6c2f" xml:space="preserve">
+    <value>Рождественская тема: вкл. (нажмите, чтобы выключить)</value>
   </data>
   <data name="Text_50b691352507" xml:space="preserve">
     <value>Бесконечная серия карт взморья с 1-го по 100-й уровень. Из каждого босса выпадает сундук.</value>
@@ -11350,6 +11356,9 @@ Waypoint сначала создаст резервную копию. Экипи
   <data name="Text_a3e55e6e2d1c" xml:space="preserve">
     <value>На этом ПК найден Path of Exile {0}. Waypoint может скопировать его поверх вашего текущего клиента.</value>
   </data>
+  <data name="Text_a3e586be3eff" xml:space="preserve">
+    <value>Развернуть все</value>
+  </data>
   <data name="Text_a3ffee699add" xml:space="preserve">
     <value>Поиск игрового клиента на этом ПК…</value>
   </data>
@@ -11385,6 +11394,9 @@ Waypoint сначала создаст резервную копию. Экипи
   </data>
   <data name="Text_a49679d08a5c" xml:space="preserve">
     <value>загруженный {0} не совпадает со своим SHA-256; ничего не изменено</value>
+  </data>
+  <data name="Text_a499d6c383ca" xml:space="preserve">
+    <value>Рождественская тема</value>
   </data>
   <data name="Text_a49c20fbcf06" xml:space="preserve">
     <value>Пока на сервере нет сундуков сокровищницы.</value>
@@ -13166,6 +13178,9 @@ Waypoint сначала создаст резервную копию сохра�
   </data>
   <data name="Text_bdc090ec61e3" xml:space="preserve">
     <value>Обновить</value>
+  </data>
+  <data name="Text_bdc215e605ec" xml:space="preserve">
+    <value>Рождественская тема: выкл. (нажмите, чтобы включить)</value>
   </data>
   <data name="Text_bdd254b65baa" xml:space="preserve">
     <value>Сборка</value>

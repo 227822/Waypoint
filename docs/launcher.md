@@ -385,7 +385,10 @@ The emblem is the artwork as painted on the default scheme, and recoloured with 
 (`WaypointArtwork.cs`). Windows High Contrast takes over from every palette.
 
 The theme button in the header goes Light → Dark → System. System follows the Windows app theme, also when it changes
-while Waypoint runs. The choice is saved. The branch is read from the checkout's `.git/HEAD` (a short commit when detached); clicking it opens the
+while Waypoint runs. The choice is saved. On Windows, the snowflake button beside it toggles a Christmas theme (custom
+**Midnight Evergreen** dark and **Snowy Alpine** light palettes, falling snow, icy hover effects, snow caps, fairy lights and
+a frozen emblem) without changing your saved appearance settings; it starts off and is off again after a restart, with a
+one-time red `!` badge until clicked once. The branch is read from the checkout's `.git/HEAD` (a short commit when detached); clicking it opens the
 Versions section. The settings button opens the Settings section.
 
 The interface is in English, Russian or Simplified Chinese (**Settings → Language**, at once; until one is picked it
@@ -1555,6 +1558,14 @@ matching list or map once. Conditions still apply, and if only advanced settings
 settings**. **Clear** or Escape in the search box restores the previous expansion state. Filtering leaves edits intact.
 Save and Reset to defaults apply to the whole form, including hidden settings.
 
+**Expand all** and **Collapse all** appear above the settings, on the row of **Show advanced settings**, while the
+form has two or more parts that open and close: groups, lists, maps and choices picked from a game-value source. Parts
+a search leaves out count towards the two; those hidden by a condition or by **Show advanced settings** do not. The
+buttons open or close every part, nested and hidden ones included; during a search the choice also becomes the state
+that clearing the search restores. Entries added during that search follow it too; outside a search a new entry starts
+as usual: groups open, except advanced ones, and everything else closed. What is closed during a search stays closed
+until its words change. A league's own **League settings** section stays as it is.
+
 - On/off switches; text with length and pattern checks; single and multiple choices, including typed game-value sources.
 - Numbers with exact-value boxes and sliders when bounded; percentages and multipliers are displayed in their declared units,
   and durations are edited in seconds. Step sizes and integer restrictions are checked before saving.
@@ -2079,6 +2090,7 @@ When a monitored server or the client stops, Waypoint checks the current workspa
 | `LiveScript.cs` | `LiveRequest` (the buttons as `live.ps1` switches) and the PowerShell runner |
 | `ServiceMonitor.cs` | the services, found by WMI every two seconds, sampled every second |
 | `Shell.xaml`, `Theme.cs`, `ThemePalette.cs`, `WaypointArtwork.cs`, `WindowFrame.cs`, `SnapCaption.cs`, `MainWindow.xaml` | the look: Material Design's controls restyled, the palette and the `Shell.*` colours, the emblem, the sidebar, header and status strip |
+| `ChristmasTheme.cs`, `ChristmasPalette.cs`, `ChristmasSnowOverlay.cs`, `ChristmasFrostOverlay.cs`, `ChristmasLogoEffect.cs` | the Windows-only Christmas theme overlay: toggle state and adaptive VSync heartbeat, Light/Dark holiday palettes, falling snow, fairy lights and card snow caps, and the frozen emblem |
 | `Dialog.cs`, `DialogWindow.xaml`, `FormWindow.cs` | the message boxes; the dialogs with fields (the first start's checkout chooser, the close choice, the diagnostic preview) |
 | `AppearanceDialog.cs`, `ColorPickerDialog.cs`, `AccountActionDialog.cs`, `WindowBehaviorChoices.cs` | the appearance, an account change, the close choices |
 | `Workspace.cs`, `OutputPanel.xaml` | the app's side of the adapter: the last inspection, the operations and their output |
