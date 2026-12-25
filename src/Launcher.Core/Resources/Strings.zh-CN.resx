@@ -4868,7 +4868,7 @@
     <value>dev host 未能启动（logs\launcher-host.err）：{0}</value>
   </data>
   <data name="Text_2c360ac2abb6" xml:space="preserve">
-    <value>可移动、赋权与添加词缀的工艺通货，其中包括传奇物品的词缀、墓地、符文锻造、迷宫附魔与亵渎词缀，以及吸虹宝珠旁的禁忌吸虹宝珠。</value>
+    <value>新增可转移、强化和添加词缀的工艺通货，支持传奇物品词缀、死寂亡城、符文锻造、迷宫附魔和灾魇词缀。还加入了可与虹吸石共存的禁忌虹吸石。</value>
   </data>
   <data name="Text_2c36a0c96851" xml:space="preserve">
     <value>圣甲虫、碎片与裂片</value>
@@ -5597,7 +5597,7 @@
     <value>共享设置</value>
   </data>
   <data name="Text_32884b4a8d01" xml:space="preserve">
-    <value>幻影联盟（3.28）：法里敦的被困灯灵、许愿与地图中的幻影区域，适用于所有联盟及标准模式。</value>
+    <value>沙海幻境联盟（3.28）。在所有联盟（包括标准联盟）的地图中加入被法里顿囚禁的巨灵、许愿和幻境区域。</value>
   </data>
   <data name="Text_329bee12161e" xml:space="preserve">
     <value>游戏设置配置文件：</value>
@@ -6018,7 +6018,7 @@
     <value>所选操作将直接执行，不再显示关闭对话框。</value>
   </data>
   <data name="Text_3665edd76e68" xml:space="preserve">
-    <value>控制掉落装备的插槽数量、连接组与插槽颜色，可配置范围、模式与稀有度过滤。</value>
+    <value>调整掉落装备的插槽数量、连接分组和插槽颜色。可设置数值范围、调整模式和稀有度筛选条件。</value>
   </data>
   <data name="Text_3668da5afb14" xml:space="preserve">
     <value>闪电穿透（辅）</value>
@@ -9442,7 +9442,7 @@
     <value>每次击杀的额外通货</value>
   </data>
   <data name="Text_55c4a556c6ec" xml:space="preserve">
-    <value>幻影</value>
+    <value>沙海幻境</value>
   </data>
   <data name="Text_55c9b17b7aea" xml:space="preserve">
     <value>辛迪加徽章</value>
@@ -9840,7 +9840,7 @@
     <value>安装包</value>
   </data>
   <data name="Text_59de6283e697" xml:space="preserve">
-    <value>传奇收藏追踪</value>
+    <value>传奇收藏追踪器</value>
   </data>
   <data name="Text_59e08c28a6d9" xml:space="preserve">
     <value>装备稀有度</value>
@@ -14300,7 +14300,7 @@ Waypoint 会先创建备份。已装备物品、药剂、插槽/宝石、天赋�
     <value>瓦尔：迅捷</value>
   </data>
   <data name="Text_831290135435" xml:space="preserve">
-    <value>用可配置的地表光柱、小地图图标与聊天提示高亮你传奇仓库页中缺失的掉落传奇物品（中英文）。</value>
+    <value>高亮显示掉落时尚未收录在传奇仓库页中的传奇物品。可设置地面光柱、小地图图标和中英文聊天提醒。</value>
   </data>
   <data name="Text_8317475bd4bf" xml:space="preserve">
     <value>命名工匠</value>

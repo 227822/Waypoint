@@ -76,12 +76,11 @@ public partial class ModsTab : UserControl
             Dispatcher.BeginInvoke(() =>
             {
                 FillSources();
+                _pageGeneration++;
+                _pageReadme = "";
                 Render();
                 if (PageOpen && (_pageItem is not null || _pageEntry is not null))
-                {
-                    _pageReadme = "";
                     _ = LoadReadmeAsync(_pageItem, _pageEntry);
-                }
             });
         };
         IsVisibleChanged += async (_, e) =>
@@ -1223,10 +1222,10 @@ public partial class ModsTab : UserControl
     {
         int generation = _pageGeneration;
         string text = await _browser.ReadmeAsync(item, entry);
-        // The player may have opened another mod while it was read.
-        if (generation != _pageGeneration || text.Length == 0) return;
+        // The player may have opened another mod or switched language while it was read.
+        if (generation != _pageGeneration) return;
         _pageReadme = text;
-        ShowOverview(text);
+        ShowOverview(text.Length > 0 ? text : PageDescription.Text);
     }
 
     async Task LoadChangelogAsync(BrowseItem? item, ModEntry? entry)

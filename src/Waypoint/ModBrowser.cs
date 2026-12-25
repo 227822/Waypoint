@@ -1126,7 +1126,8 @@ sealed class ModBrowser(Shared shared) : IDisposable
         {
             installed?.Folder ?? "",
             installed?.Project is { Length: > 0 } p && shared.Workspace.Latest is { } state ? ModCatalog.SourceModRoot(state.Root, p) : "",
-        }.Where(f => !string.IsNullOrWhiteSpace(f)).Distinct(StringComparer.OrdinalIgnoreCase)];
+        }.Where(f => !string.IsNullOrWhiteSpace(f))
+          .Distinct(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal)];
         // Language-specific docs win over the online README so a translated doc survives a listed mod's English repository.
         string[] localized = [.. Launcher.Core.L.LocalizedDocNames("README").SkipLast(1)];
         foreach (string folder in folders)
@@ -1145,8 +1146,9 @@ sealed class ModBrowser(Shared shared) : IDisposable
     /// A missing or unreadable file falls through to the next candidate instead of throwing.</summary>
     static async Task<string?> ReadLocalDocAsync(string folder, IReadOnlyList<string> names)
     {
+        if (!ModCatalog.Physical(folder)) return null;
         string[] files;
-        try { files = Directory.EnumerateFiles(folder, "*.md").ToArray(); }
+        try { files = Directory.EnumerateFiles(folder).Where(f => Path.GetExtension(f).Equals(".md", StringComparison.OrdinalIgnoreCase)).ToArray(); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         foreach (string name in names)
             foreach (string file in files)

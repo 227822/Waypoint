@@ -6,9 +6,10 @@ namespace Launcher.Core.LootFilter;
 
 /// <summary>A heading between rules in a section's list. <see cref="Text"/> stays the canonical English source;
 /// <see cref="DisplayText"/> is what the window shows in the current language.</summary>
-public sealed record EditorHeading(string Text)
+public sealed record EditorHeading(string Text, string? Display = null)
 {
-    public string DisplayText => L.Text(Text);
+    /// <summary>Localizes each " › "-separated segment; a caller with an already formatted message passes <see cref="Display"/>.</summary>
+    public string DisplayText => Display ?? L.TextPath(Text);
 }
 
 /// <summary>An entry of the editor's left list: one section of a chapter, with its headings and rules in order.</summary>
@@ -267,6 +268,7 @@ public sealed partial class FilterEditor
         string? path = null;
         foreach (var rule in Rules.Where(r => words.All(w => r.Title.Contains(w, StringComparison.OrdinalIgnoreCase)
             || r.CanonicalTitle.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Path.Contains(w, StringComparison.OrdinalIgnoreCase)
+            || L.TextPath(r.Path).Contains(w, StringComparison.OrdinalIgnoreCase)
             || r.Id.Contains(w, StringComparison.OrdinalIgnoreCase) || r.Description?.Contains(w, StringComparison.OrdinalIgnoreCase) == true
             || r.Option.Description?.Contains(w, StringComparison.OrdinalIgnoreCase) == true
             || r.Items.Any(i => i.Contains(w, StringComparison.OrdinalIgnoreCase) || L.Text(i).Contains(w, StringComparison.OrdinalIgnoreCase)))))
@@ -350,7 +352,9 @@ public sealed partial class FilterEditor
         var custom = Snapshot();
         return Drops(custom, areaLevel, (_, catalog) => DropSimulation.Named(catalog.ByName.Values
             .Where(i => i.BaseType.Contains(text, StringComparison.OrdinalIgnoreCase) || L.Text(i.BaseType).Contains(text, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(i => i.BaseType.StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1).ThenBy(i => i.BaseType.Length).Take(6).Select(i => i.BaseType), areaLevel, catalog));
+            .OrderBy(i => i.BaseType.StartsWith(text, StringComparison.OrdinalIgnoreCase)
+                || L.Text(i.BaseType).StartsWith(text, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .ThenBy(i => i.BaseType.Length).Take(6).Select(i => i.BaseType), areaLevel, catalog));
     }
 
     async Task<IReadOnlyList<EditorDrop>> Drops(FilterCustomization custom, int areaLevel, Func<FilterDocument, ItemCatalog, IEnumerable<SimItem>> sample)

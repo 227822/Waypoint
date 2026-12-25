@@ -41,12 +41,17 @@ public sealed class L : INotifyPropertyChanged
     static Dictionary<(string Language, string Source), string?> _textCache = [];
     static string? CachedText(string source)
     {
-        var key = (_language, source);
+        // Capture the language once: a concurrent SetLanguage must never store one language's string under another's key.
+        string lang = _language;
         lock (_cacheLock)
+        {
+            var key = (lang, source);
             if (_textCache.TryGetValue(key, out string? cached)) return cached;
-        string? found = Resources.GetString(ResourceKey(source), CultureInfo.GetCultureInfo(_language));
-        lock (_cacheLock) _textCache[key] = found;
-        return found;
+            // The English catalog is the source text itself; no lookup or hashing needed.
+            string? found = lang == "en" ? null : Resources.GetString(ResourceKey(source), CultureInfo.GetCultureInfo(lang));
+            _textCache[key] = found;
+            return found;
+        }
     }
     public static string Text(string source, params object?[] arguments)
     {
@@ -60,6 +65,15 @@ public sealed class L : INotifyPropertyChanged
                 return string.Format(Current.Culture, literal, arguments);
         }
         return arguments.Length == 0 ? source : string.Format(Current.Culture, source, arguments);
+    }
+    /// <summary>Translates a " › "-joined breadcrumb path one segment at a time, so every segment is a catalog key.</summary>
+    public static string TextPath(string path)
+    {
+        if (path.Length == 0 || _language == "en") return path;
+        if (!path.Contains(" › ", StringComparison.Ordinal)) return Text(path);
+        var parts = path.Split(" › ");
+        for (int i = 0; i < parts.Length; i++) parts[i] = Text(parts[i]);
+        return string.Join(" › ", parts);
     }
     /// <summary>The English source text behind shown text. A mod's own data (an item name in a map setting, a monster id)
     /// is only shown translated, so what a text box holds comes back to the canonical source when saved.</summary>
@@ -77,6 +91,7 @@ public sealed class L : INotifyPropertyChanged
     static volatile Dictionary<string, string[]> _shownCache = new(StringComparer.Ordinal);
     static Dictionary<string, string[]> BuildShown(string language)
     {
+        if (language == "en") return [];
         var found = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var culture = CultureInfo.GetCultureInfo(language);
         if (Resources.GetResourceSet(CultureInfo.InvariantCulture, true, false) is not { } english) return [];
@@ -89,10 +104,11 @@ public sealed class L : INotifyPropertyChanged
         return found.ToDictionary(g => g.Key, g => g.Value.ToArray(), StringComparer.Ordinal);
     }
     /// <summary>Language-tagged candidates for a localizable document (e.g. README.zh-CN.md, README.zh-Hans.md,
-    /// README.zh.md, README.md), in the same culture order as the resource catalogs. The last one is the English default.</summary>
+    /// README.zh.md, README.md), in the same culture order as the resource catalogs. The last one is the English default;
+    /// English has no localized candidate, so README.en.md cannot shadow the online README.</summary>
     public static IEnumerable<string> LocalizedDocNames(string stem)
     {
-        for (var culture = Current.Culture; culture.Name.Length > 0; culture = culture.Parent)
+        for (var culture = Current.Culture; culture.Name.Length > 0 && culture.Name != "en"; culture = culture.Parent)
             yield return $"{stem}.{culture.Name}.md";
         yield return $"{stem}.md";
     }
@@ -162,14 +178,15 @@ public sealed class L : INotifyPropertyChanged
     {
         string selected = Choose(language, SystemCulture.Name);
         var culture = CultureInfo.GetCultureInfo(selected);
-        if (Language == selected) { Culture = culture; return; }
+        Culture = culture;
+        // Always set the UI culture, even when the selected language matches the initial one (e.g. fr-FR -> en).
+        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
+        if (Language == selected) return;
         // Build the new reverse lookup before publishing the language, so a reader never sees a half-switched cache.
         var shown = BuildShown(selected);
         lock (_cacheLock) _textCache.Clear();
         _shownCache = shown;
         _language = selected;
-        Culture = culture;
-        CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
     }
 }

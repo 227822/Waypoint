@@ -106,6 +106,8 @@ public sealed partial class EditorRule(FilterEditor editor, OptionRule option, F
     public string? Description => option.Description is { } d ? L.Text(d) : null;
     /// <summary>Where it is, for the search: chapter › section › subsection.</summary>
     public string Path { get; internal set; } = "";
+    /// <summary>The same path with each segment localized for display.</summary>
+    public string DisplayPath => L.TextPath(Path);
     public bool HasItems => option.TierList is not null;
 
     RuleChange? Change => editor.Custom.Rules.GetValueOrDefault(option.Id);

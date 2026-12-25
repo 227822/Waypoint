@@ -358,7 +358,7 @@ public partial class LootFilterWindow : FormWindow
         IReadOnlyList<EditorDrop> drops = [];
         if (text.Length < 2 || !await RunAsync(async () => drops = await _editor.LookupAsync(text, Area))) return;
         if (run != _searches || SearchBox.Text.Trim() != text || drops.Count == 0) return;
-        SetRows([new EditorHeading(L.Text("Where these items go, as a plain drop at area level {0}", Area)), .. drops, .. _editor.Search(text)]);
+        SetRows([new EditorHeading("Where these items go, as a plain drop at area level {0}", L.Text("Where these items go, as a plain drop at area level {0}", Area)), .. drops, .. _editor.Search(text)]);
     }
 
     void RuleChosen(object sender, SelectionChangedEventArgs e)
@@ -397,7 +397,7 @@ public partial class LootFilterWindow : FormWindow
         AddBox.Text = "";
         AddProblem.Visibility = Visibility.Collapsed;
         RuleTitle.Text = rule.Title;
-        RulePath.Text = rule.Path;
+        RulePath.Text = rule.DisplayPath;
         RuleNote.Text = rule.Description ?? "";
         ItemPanel.Visibility = rule.HasItems ? Visibility.Visible : Visibility.Collapsed;
         _filling = true;
@@ -682,12 +682,8 @@ public partial class LootFilterWindow : FormWindow
         Suggestions.Visibility = _suggested.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
-    /// <summary>Resolve typed text (English or shown) to a canonical name without borrowing a highlighted suggestion.</summary>
-    string ResolveTyped(string typed)
-    {
-        string text = typed.Trim();
-        return _suggested.FirstOrDefault(n => L.Text(n).Equals(text, StringComparison.OrdinalIgnoreCase)) ?? L.Source(text);
-    }
+    /// <summary>Trim the typed text and leave canonical resolution to the rule-scoped lookup in FilterEditor.Check.</summary>
+    string ResolveTyped(string typed) => typed.Trim();
 
     void AddKey(object sender, KeyEventArgs e)
     {
