@@ -37,6 +37,7 @@ partial class ModsTab : UserControl
     IReadOnlyList<ModCommand> _pageCommands = [];
     int _pageGeneration;
     int _readmeGeneration;
+    (int, int) _readmeLoadKey = (-1, -1);
     int _browseGeneration;
     ModSettingsForm? _form;
     SettingsEditor? _settingsEditor;
@@ -1201,6 +1202,10 @@ partial class ModsTab : UserControl
     {
         int generation = _pageGeneration;
         int readmeGeneration = _readmeGeneration;
+        // Render() and a language switch can both ask for the same generation; load once per snapshot.
+        var key = (generation, readmeGeneration);
+        if (_readmeLoadKey == key) return;
+        _readmeLoadKey = key;
         string text = await _browser.ReadmeAsync(item, entry);
         // The player may have opened another mod or switched language while it was read.
         if (generation != _pageGeneration || readmeGeneration != _readmeGeneration) return;

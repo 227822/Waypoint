@@ -42,10 +42,8 @@ public sealed class L : INotifyPropertyChanged
     // and hashing them each time would dominate the search. Cleared together on a language switch.
     static readonly object _cacheLock = new();
     static Dictionary<(string Language, string Source), string?> _textCache = [];
-    static string? CachedText(string source)
+    static string? CachedText(State state, string source)
     {
-        // Capture the state once: a concurrent SetLanguage must never store one language's string under another's key.
-        State state = _state;
         string lang = state.Language;
         var key = (lang, source);
         lock (_cacheLock)
@@ -60,14 +58,16 @@ public sealed class L : INotifyPropertyChanged
     }
     public static string Text(string source, params object?[] arguments)
     {
-        var culture = _state.Culture;
-        if (CachedText(source) is { } format)
+        // Capture the state once per call so a concurrent SetLanguage never splits culture and catalog.
+        State state = _state;
+        var culture = state.Culture;
+        if (CachedText(state, source) is { } format)
             return arguments.Length == 0 ? format : string.Format(culture, format, arguments);
         // External labels can contain literal braces. Catalogs escape them for CompositeFormat validation.
         if (arguments.Length == 0 && source.AsSpan().ContainsAny('{', '}'))
         {
             string escaped = source.Replace("{", "{{").Replace("}", "}}");
-            if (CachedText(escaped) is { } literal)
+            if (CachedText(state, escaped) is { } literal)
                 return string.Format(culture, literal, arguments);
         }
         return arguments.Length == 0 ? source : string.Format(culture, source, arguments);
@@ -75,7 +75,8 @@ public sealed class L : INotifyPropertyChanged
     /// <summary>Translates a " › "-joined breadcrumb path one segment at a time, so every segment is a catalog key.</summary>
     public static string TextPath(string path)
     {
-        if (path.Length == 0 || _state.Language == "en") return path;
+        State state = _state;
+        if (path.Length == 0 || state.Language == "en") return path;
         if (!path.Contains(" › ", StringComparison.Ordinal)) return Text(path);
         var parts = path.Split(" › ");
         for (int i = 0; i < parts.Length; i++) parts[i] = Text(parts[i]);
@@ -85,10 +86,11 @@ public sealed class L : INotifyPropertyChanged
     /// is only shown translated, so what a text box holds comes back to the canonical source when saved.</summary>
     public static string Source(string shown, string source = "")
     {
+        State state = _state;
         if (shown == source) return source;
         if (source.Length > 0 && shown == Text(source)) return source;
-        if (_state.Language == "en") return shown;
-        return Sources(shown).FirstOrDefault() ?? shown;
+        if (state.Language == "en") return shown;
+        return state.Shown.TryGetValue(shown, out var found) ? found.FirstOrDefault() ?? shown : shown;
     }
     /// <summary>Every canonical source that can be shown as <paramref name="shown"/>. Distinct English base types can share a
     /// translation, so reversing the catalog is a set, never a single first hit.</summary>
@@ -113,7 +115,8 @@ public sealed class L : INotifyPropertyChanged
     /// English has no localized candidate, so README.en.md cannot shadow the online README.</summary>
     public static IEnumerable<string> LocalizedDocNames(string stem)
     {
-        for (var culture = _state.Culture; culture.Name.Length > 0 && culture.Name != "en"; culture = culture.Parent)
+        State state = _state;
+        for (var culture = state.Culture; culture.Name.Length > 0 && culture.Name != "en"; culture = culture.Parent)
             yield return $"{stem}.{culture.Name}.md";
         yield return $"{stem}.md";
     }
@@ -188,10 +191,14 @@ public sealed class L : INotifyPropertyChanged
             // Always set the UI culture, even when the selected language matches the initial one (e.g. fr-FR -> en).
             CultureInfo.CurrentUICulture = CultureInfo.DefaultThreadCurrentUICulture = culture;
             if (_state.Language == selected) return;
-            // Build the new reverse lookup and publish language, culture and lookup in one atomic state swap.
+            // Build the new reverse lookup and publish language, culture and lookup in one atomic state swap,
+            // under the same lock as the cache clear so no concurrent miss can re-insert an old-language entry.
             var shown = BuildShown(selected);
-            lock (_cacheLock) _textCache.Clear();
-            _state = new State(selected, culture, shown);
+            lock (_cacheLock)
+            {
+                _textCache.Clear();
+                _state = new State(selected, culture, shown);
+            }
         }
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Language)));
     }
